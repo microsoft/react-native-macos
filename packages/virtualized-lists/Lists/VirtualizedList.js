@@ -962,15 +962,11 @@ class VirtualizedList extends StateSafePureComponent<
     const {ListEmptyComponent, ListFooterComponent, ListHeaderComponent} =
       this.props;
     const {data, horizontal} = this.props;
-    // macOS's old architecture inverts a ScrollView natively, so needs no inversion style. On the
-    // new architecture its ScrollView takes the style as iOS does, and inverts natively from it.
-    const inversionStyle =
-      this.props.inverted &&
-      (Platform.OS !== 'macos' || global.nativeFabricUIManager != null) // [macOS]
-        ? horizontalOrDefault(this.props.horizontal)
-          ? styles.horizontallyInverted
-          : styles.verticallyInverted
-        : null;
+    const inversionStyle = this.props.inverted
+      ? horizontalOrDefault(this.props.horizontal)
+        ? styles.horizontallyInverted
+        : styles.verticallyInverted
+      : null;
     const cells: Array<any | React.Node> = [];
     const stickyIndicesFromProps = new Set(this.props.stickyHeaderIndices);
     const stickyHeaderIndices = [];
@@ -1023,10 +1019,8 @@ class VirtualizedList extends StateSafePureComponent<
         <ListEmptyComponent />
       )): any);
       cells.push(
-        // $FlowFixMe[incompatible-type] React.Element internal inspection
         <VirtualizedListCellContextProvider
           cellKey={this._getCellKey() + '-empty'}
-          collapsable={Platform.OS !== 'macos'} // [macOS]
           key="$empty">
           {this._renderEmptyComponent(element, inversionStyle)}
         </VirtualizedListCellContextProvider>,
@@ -1076,7 +1070,6 @@ class VirtualizedList extends StateSafePureComponent<
             lastMetrics.offset + lastMetrics.length - firstMetrics.offset;
           cells.push(
             <View
-              collapsable={Platform.OS !== 'macos'} // [macOS]
               key={`$spacer-${section.first}`}
               // $FlowFixMe[incompatible-type]
               style={{[spacerKey]: spacerSize}}
@@ -1118,7 +1111,6 @@ class VirtualizedList extends StateSafePureComponent<
           cellKey={this._getFooterCellKey()}
           key="$footer">
           <View
-            collapsable={Platform.OS !== 'macos'} // [macOS]
             onLayout={this._onLayoutFooter}
             style={StyleSheet.compose(
               inversionStyle,

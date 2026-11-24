@@ -143,7 +143,7 @@ type OptionalFlatListProps<ItemT> = {
   initialSelectedIndex?: ?number,
   // macOS]
   /**
-   * Reverses the direction of scroll. Uses native inversion on macOS and scale transforms of -1 elsewhere
+   * Reverses the direction of scroll. Uses scale transforms of -1.
    */
   inverted?: ?boolean,
   /**

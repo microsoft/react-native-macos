@@ -20,7 +20,7 @@ import {VirtualizedListCellContextProvider} from './VirtualizedListContext.js';
 import invariant from 'invariant';
 import * as React from 'react';
 import {isValidElement} from 'react';
-import {Platform, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 export type Props<ItemT> = {
   CellRendererComponent?: ?React.ComponentType<CellRendererProps<ItemT>>,
@@ -216,7 +216,7 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
       : horizontal
         ? [styles.row, inversionStyle]
         : inversionStyle;
-    let result: any = !CellRendererComponent ? ( // [macOS]
+    const result = !CellRendererComponent ? (
       <View
         style={cellStyle}
         onFocusCapture={this._onCellFocusCapture}
@@ -236,11 +236,6 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
         {itemSeparator}
       </CellRendererComponent>
     );
-
-    if (Platform.OS === 'macos') {
-      // [macOS
-      result = React.cloneElement(result, {collapsable: false});
-    } // macOS]
 
     return (
       <VirtualizedListCellContextProvider cellKey={this.props.cellKey}>
