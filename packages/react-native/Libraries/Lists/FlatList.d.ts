@@ -9,7 +9,7 @@
 
 import type * as React from 'react';
 import type {
-  ListRenderItem,
+  ListRenderItemInfo, // [macOS] FlatList renders with FlatListRenderItem rather than ListRenderItem
   ViewToken,
   VirtualizedListProps,
   ViewabilityConfig,
@@ -18,6 +18,22 @@ import type {ScrollViewComponent} from '../Components/ScrollView/ScrollView';
 import type {StyleProp} from '../StyleSheet/StyleSheet';
 import type {ViewStyle} from '../StyleSheet/StyleSheetTypes';
 import type {View} from '../Components/View/View';
+
+// [macOS
+export interface FlatListRenderItemInfo<ItemT>
+  extends ListRenderItemInfo<ItemT> {
+  /**
+   * Whether the row is selected, when `enableSelectionOnKeyPress` is set.
+   *
+   * @platform macos
+   */
+  isSelected?: boolean | undefined;
+}
+
+export type FlatListRenderItem<ItemT> = (
+  info: FlatListRenderItemInfo<ItemT>,
+) => React.ReactElement | null;
+// macOS]
 
 export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
   /**
@@ -87,6 +103,46 @@ export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
    */
   initialScrollIndex?: number | null | undefined;
 
+  // [macOS
+  /**
+   * Allows rows to be selected with the arrow keys. See FlatList.js for the keys.
+   *
+   * @platform macos
+   */
+  enableSelectionOnKeyPress?: boolean | null | undefined;
+
+  /**
+   * The initially selected row, if `enableSelectionOnKeyPress` is set.
+   *
+   * @platform macos
+   */
+  initialSelectedIndex?: number | null | undefined;
+
+  /**
+   * Called when the selected row changes.
+   *
+   * @platform macos
+   */
+  onSelectionChanged?:
+    | ((info: {
+        previousSelection: number;
+        newSelection: number;
+        item: ItemT | ReadonlyArray<ItemT> | null | undefined;
+      }) => void)
+    | null
+    | undefined;
+
+  /**
+   * Called when Enter is pressed while a row is selected.
+   *
+   * @platform macos
+   */
+  onSelectionEntered?:
+    | ((item: ItemT | ReadonlyArray<ItemT> | null | undefined) => void)
+    | null
+    | undefined;
+  // macOS]
+
   /**
    * Used to extract a unique key for a given item at the specified index. Key is used for caching
    * and as the react key to track item re-ordering. The default extractor checks `item.key`, then
@@ -140,7 +196,7 @@ export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
    * ```
    * Provides additional metadata like `index` if you need it.
    */
-  renderItem: ListRenderItem<ItemT> | null | undefined;
+  renderItem: FlatListRenderItem<ItemT> | null | undefined; // [macOS]
 
   /**
    * See `ViewabilityHelper` for flow type and further documentation.
@@ -222,6 +278,15 @@ export abstract class FlatListComponent<
    * Displays the scroll indicators momentarily.
    */
   flashScrollIndicators: () => void;
+
+  // [macOS
+  /**
+   * Selects the row at `index`, or clears the selection when `index` is -1.
+   *
+   * @platform macos
+   */
+  selectRowAtIndex: (index: number) => void;
+  // macOS]
 
   /**
    * Provides a handle to the underlying scroll responder.

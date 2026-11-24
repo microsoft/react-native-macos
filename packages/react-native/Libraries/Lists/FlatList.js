@@ -10,9 +10,17 @@
 
 import typeof ScrollViewNativeComponent from '../Components/ScrollView/ScrollViewNativeComponent';
 import type {ViewStyleProp} from '../StyleSheet/StyleSheet';
+// [macOS
 import type {
-  ListRenderItem,
+  HandledKeyEvent,
+  KeyEvent,
+  LayoutChangeEvent,
+  ScrollEvent,
+} from '../Types/CoreEventTypes';
+// macOS]
+import type {
   ListRenderItemInfo,
+  // [macOS] FlatList renders with FlatListRenderItem rather than ListRenderItem
   ListViewToken,
   ViewabilityConfigCallbackPair,
   VirtualizedListProps,
@@ -21,6 +29,14 @@ import type {
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
 import {type ScrollResponderType} from '../Components/ScrollView/ScrollView';
 import View from '../Components/View/View';
+import {
+  ListSelectionRow,
+  ListSelectionStore,
+  SELECTION_KEY_DOWN_EVENTS,
+  clampSelection,
+  getOffsetToShowRow,
+  getSelectionKeyAction,
+} from './ListSelection'; // [macOS]
 import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
 import memoizeOne from 'memoize-one';
 import * as React from 'react';
@@ -40,6 +56,22 @@ type RequiredFlatListProps<ItemT> = {
    */
   data: ?$ReadOnly<$ArrayLike<ItemT>>,
 };
+// [macOS
+export type FlatListRenderItemInfo<ItemT> = {
+  ...ListRenderItemInfo<ItemT>,
+  /**
+   * Whether the row is selected, when `enableSelectionOnKeyPress` is set.
+   *
+   * @platform macos
+   */
+  +isSelected?: boolean,
+  ...
+};
+
+export type FlatListRenderItem<ItemT> = (
+  info: FlatListRenderItemInfo<ItemT>,
+) => React.Node;
+// macOS]
 type OptionalFlatListProps<ItemT> = {
   /**
    * Takes an item from `data` and renders it into the list. Example usage:
@@ -67,7 +99,7 @@ type OptionalFlatListProps<ItemT> = {
    * `highlight` and `unhighlight` (which set the `highlighted: boolean` prop) are insufficient for
    * your use-case.
    */
-  renderItem?: ?ListRenderItem<ItemT>,
+  renderItem?: ?FlatListRenderItem<ItemT>, // [macOS]
 
   /**
    * Optional custom style for multi-item rows generated when numColumns > 1.
@@ -83,13 +115,33 @@ type OptionalFlatListProps<ItemT> = {
    * - ArrowUp: Select row above current selected row
    * - ArrowDown: Select row below current selected row
    * - Option+ArrowUp: Select the first row
-   * - Opton+ArrowDown: Select the last 'realized' row
+   * - Option+ArrowDown: Select the last row
+   * - Enter: Call `onSelectionEntered` with the selected row
    * - Home: Scroll to top of list
    * - End: Scroll to end of list
+   *
+   * In a vertical inverted list, the keys follow the screen: ArrowUp selects the row above.
    *
    * @platform macos
    */
   enableSelectionOnKeyPress?: ?boolean,
+  /**
+   * Called when the selected row changes.
+   *
+   * @platform macos
+   */
+  onSelectionChanged?: ?(info: {
+    previousSelection: number,
+    newSelection: number,
+    item: ?(ItemT | $ReadOnlyArray<ItemT>),
+    ...
+  }) => void,
+  /**
+   * Called when Enter is pressed while a row is selected.
+   *
+   * @platform macos
+   */
+  onSelectionEntered?: ?(item: ?(ItemT | $ReadOnlyArray<ItemT>)) => void,
   // macOS]
   /**
    * A marker property for telling the list to re-render (since it implements `PureComponent`). If
@@ -411,14 +463,19 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
 
   // [macOS
   /**
-   * Move selection to the specified index
+   * Selects the row at `index`, or clears the selection when `index` is -1.
    *
    * @platform macos
    */
   selectRowAtIndex(index: number) {
-    if (this._listRef) {
-      this._listRef.selectRowAtIndex(index);
+    const itemCount = this._getItemCount(this.props.data);
+    if (index !== -1 && clampSelection(index, itemCount) !== index) {
+      console.warn(
+        `selectRowAtIndex: index ${index} is out of range 0 to ${itemCount - 1}`,
+      );
+      return;
     }
+    this._selectRowAtIndex(index);
   }
   // macOS]
 
@@ -459,6 +516,14 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   constructor(props: FlatListProps<ItemT>) {
     super(props);
     this._checkProps(this.props);
+    // [macOS
+    this._selection = new ListSelectionStore(
+      clampSelection(
+        this.props.initialSelectedIndex,
+        this._getItemCount(this.props.data),
+      ),
+    );
+    // macOS]
     if (this.props.viewabilityConfigCallbackPairs) {
       this._virtualizedListPairs =
         this.props.viewabilityConfigCallbackPairs.map(pair => ({
@@ -512,6 +577,14 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     );
 
     this._checkProps(this.props);
+
+    // [macOS Keep the selection inside the data when the data shrinks.
+    const itemCount = this._getItemCount(this.props.data);
+    const selectedIndex = this._selection.get();
+    if (selectedIndex >= itemCount) {
+      this._selectRowAtIndex(itemCount - 1);
+    }
+    // macOS]
   }
 
   _listRef: ?VirtualizedList;
@@ -520,6 +593,105 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   _captureRef = (ref: ?VirtualizedList) => {
     this._listRef = ref;
   };
+
+  // [macOS
+  _selection: ListSelectionStore;
+  _selectionViewport: {offset: number, visibleLength: number} = {
+    offset: 0,
+    visibleLength: 0,
+  };
+
+  _selectRowAtIndex(index: number) {
+    const previousSelection = this._selection.get();
+    if (index === previousSelection) {
+      return;
+    }
+    this._selection.set(index);
+    if (index >= 0) {
+      this._ensureRowIsVisible(index);
+    }
+    this.props.onSelectionChanged?.({
+      previousSelection,
+      newSelection: index,
+      item: index >= 0 ? this._getItem((this.props.data: any), index) : null,
+    });
+  }
+
+  _ensureRowIsVisible(index: number) {
+    const list = this._listRef;
+    if (list == null || this._selectionViewport.visibleLength <= 0) {
+      return;
+    }
+    const listMetrics = list.__getListMetrics();
+    const offset = getOffsetToShowRow(
+      listMetrics.getCellMetricsApprox(index, list.props),
+      this._selectionViewport,
+      listMetrics.getContentLength(),
+    );
+    if (offset != null) {
+      this._selectionViewport.offset = offset;
+      list.scrollToOffset({offset});
+    }
+  }
+
+  _onSelectionKeyDown = (event: KeyEvent) => {
+    this.props.onKeyDown?.(event);
+    if (event.isDefaultPrevented()) {
+      return;
+    }
+    const action = getSelectionKeyAction(
+      event.nativeEvent,
+      this._selection.get(),
+      this._getItemCount(this.props.data),
+      this.props.inverted === true && this.props.horizontal !== true,
+    );
+    if (action == null) {
+      return;
+    }
+    switch (action.type) {
+      case 'select':
+        this._selectRowAtIndex(action.index);
+        break;
+      case 'enter':
+        this.props.onSelectionEntered?.(
+          this._getItem((this.props.data: any), action.index),
+        );
+        break;
+      case 'scrollToStart':
+        this.scrollToOffset({animated: true, offset: 0});
+        break;
+      case 'scrollToEnd':
+        this.scrollToEnd({animated: true});
+        break;
+    }
+  };
+
+  _onSelectionLayout = (event: LayoutChangeEvent) => {
+    const {width, height} = event.nativeEvent.layout;
+    this._selectionViewport.visibleLength =
+      this.props.horizontal === true ? width : height;
+    this.props.onLayout?.(event);
+  };
+
+  _onSelectionScroll = (event: ScrollEvent) => {
+    const {contentOffset, layoutMeasurement} = event.nativeEvent;
+    const horizontal = this.props.horizontal === true;
+    this._selectionViewport = {
+      offset: horizontal ? contentOffset.x : contentOffset.y,
+      visibleLength: horizontal
+        ? layoutMeasurement.width
+        : layoutMeasurement.height,
+    };
+    this.props.onScroll?.(event);
+  };
+
+  _selectionKeyDownEvents: (
+    keyDownEvents: ?$ReadOnlyArray<HandledKeyEvent>,
+  ) => $ReadOnlyArray<HandledKeyEvent> = memoizeOne(keyDownEvents => [
+    ...SELECTION_KEY_DOWN_EVENTS,
+    ...(keyDownEvents ?? []),
+  ]);
+  // macOS]
 
   // $FlowFixMe[missing-local-annot]
   _checkProps(props: FlatListProps<ItemT>) {
@@ -652,10 +824,11 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
 
   _renderer = (
     ListItemComponent: ?(React.ComponentType<any> | React.MixedElement),
-    renderItem: ?ListRenderItem<ItemT>,
+    renderItem: ?FlatListRenderItem<ItemT>, // [macOS]
     columnWrapperStyle: ?ViewStyleProp,
     numColumns: ?number,
     extraData: ?any,
+    selection: ?ListSelectionStore, // [macOS]
     // $FlowFixMe[missing-local-annot]
   ) => {
     const cols = numColumnsOrDefault(numColumns);
@@ -674,6 +847,24 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     };
 
     const renderProp = (info: ListRenderItemInfo<ItemT>) => {
+      // [macOS
+      if (selection != null) {
+        return (
+          <ListSelectionRow
+            store={selection}
+            index={info.index}
+            render={isSelected => renderRow(info, isSelected)}
+          />
+        );
+      }
+      return renderRow(info, undefined);
+    };
+
+    const renderRow = (
+      info: ListRenderItemInfo<ItemT>,
+      isSelected: ?boolean,
+    ) => {
+      // macOS]
       if (cols > 1) {
         const {item, index} = info;
         invariant(
@@ -687,7 +878,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
                 // $FlowFixMe[incompatible-type]
                 item: it,
                 index: index * cols + kk,
-                isSelected: info.isSelected, // [macOS]
+                isSelected, // [macOS]
                 separators: info.separators,
               });
               return element != null ? (
@@ -697,7 +888,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
           </View>
         );
       } else {
-        return render(info);
+        return render(isSelected == null ? info : {...info, isSelected}); // [macOS]
       }
     };
 
@@ -714,15 +905,34 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
       columnWrapperStyle,
       removeClippedSubviews: _removeClippedSubviews,
       strictMode = false,
+      // [macOS
+      enableSelectionOnKeyPress,
+      initialSelectedIndex: _initialSelectedIndex,
+      onSelectionChanged: _onSelectionChanged,
+      onSelectionEntered: _onSelectionEntered,
+      // macOS]
       ...restProps
     } = this.props;
 
     const renderer = strictMode ? this._memoizedRenderer : this._renderer;
+    // [macOS
+    const selectionEnabled = enableSelectionOnKeyPress === true;
+    const selectionProps = selectionEnabled
+      ? {
+          focusable: this.props.focusable ?? true,
+          keyDownEvents: this._selectionKeyDownEvents(this.props.keyDownEvents),
+          onKeyDown: this._onSelectionKeyDown,
+          onLayout: this._onSelectionLayout,
+          onScroll: this._onSelectionScroll,
+        }
+      : null;
+    // macOS]
 
     return (
       // $FlowFixMe[incompatible-exact] - `restProps` (`Props`) is inexact.
       <VirtualizedList
         {...restProps}
+        {...selectionProps} // [macOS]
         getItem={this._getItem}
         getItemCount={this._getItemCount}
         keyExtractor={this._keyExtractor}
@@ -737,6 +947,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
           columnWrapperStyle,
           numColumns,
           this.props.extraData,
+          selectionEnabled ? this._selection : null, // [macOS]
         )}
       />
     );

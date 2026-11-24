@@ -33,7 +33,6 @@ export type Props<ItemT> = {
   horizontal: ?boolean,
   index: number,
   inversionStyle: StyleProp<ViewStyle>,
-  isSelected: ?boolean, // [macOS]
   item: ItemT,
   onCellLayout?: (
     event: LayoutChangeEvent,
@@ -142,7 +141,6 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
     ListItemComponent: any,
     item: ItemT,
     index: number,
-    isSelected: ?boolean, // [macOS]
   ): React.Node {
     if (renderItem && ListItemComponent) {
       console.warn(
@@ -165,7 +163,6 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
       return renderItem({
         item,
         index,
-        isSelected, // [macOS]
         separators: this._separators,
       });
     }
@@ -186,7 +183,6 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
       item,
       index,
       inversionStyle,
-      isSelected, // [macOS]
       onCellLayout,
       renderItem,
     } = this.props;
@@ -195,7 +191,6 @@ export default class CellRenderer<ItemT> extends React.PureComponent<
       ListItemComponent,
       item,
       index,
-      isSelected, // [macOS]
     );
 
     // NOTE: that when this is a sticky header, `onLayout` will get automatically extracted and
