@@ -17,6 +17,6 @@ export const version: $ReadOnly<{
 }> = {
   major: 0,
   minor: 81,
-  patch: 10,
+  patch: 11,
   prerelease: null,
 };
