@@ -69,6 +69,7 @@ jobs:
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          permission-contents: write # create and push the version branch
           permission-pull-requests: write # version PRs (Changesets)
 
       - name: Version packages
