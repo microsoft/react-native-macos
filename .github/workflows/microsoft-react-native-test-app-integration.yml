@@ -38,11 +38,12 @@ jobs:
         id: versions
         run: node .github/scripts/export-versions.mts
 
-      - name: Pack local react-native-macos
-        working-directory: packages/react-native
+      - name: Pack local React Native macOS packages
         run: |
           set -eox pipefail
-          yarn pack -o ${{ runner.temp }}/react-native-macos.tgz
+          # A release commit can pin a sibling package not yet published to npm.
+          yarn workspace react-native-macos pack -o "$RUNNER_TEMP/react-native-macos.tgz"
+          yarn workspace @react-native-macos/virtualized-lists pack -o "$RUNNER_TEMP/virtualized-lists.tgz"
 
       - name: Clone react-native-test-app
         run: |
@@ -53,7 +54,7 @@ jobs:
         run: |
           node ../app/scripts/internal/set-react-version.mts ${{ steps.versions.outputs.react_native_version }} --overrides '{ "react-native-macos": "file:${{ runner.temp }}/react-native-macos.tgz" }'
 
-      - name: Pin @types/react to avoid duplicate react-native-macos
+      - name: Pin integration test dependencies
         working-directory: react-native-test-app
         run: |
           # The test app tree carries both @types/react 19.1.x (example-macos)
@@ -65,6 +66,8 @@ jobs:
             const root = JSON.parse(fs.readFileSync('package.json', 'utf8'));
             root.resolutions = root.resolutions || {};
             root.resolutions['@types/react'] = '~19.1.0';
+            root.resolutions['@react-native-macos/virtualized-lists'] =
+              'file:' + process.env.RUNNER_TEMP + '/virtualized-lists.tgz';
             fs.writeFileSync('package.json', JSON.stringify(root, null, 2) + '\n');
           "
 
