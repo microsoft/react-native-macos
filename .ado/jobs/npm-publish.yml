@@ -1,68 +1,70 @@
 jobs:
-- job: NPMPublish
-  displayName: NPM Publish
-  # Also disable direct template consumers until ADO publication is re-enabled.
-  condition: false
-  pool:
-    name: cxeiss-ubuntu-20-04-large
-    image: cxe-ubuntu-20-04-1es-pt
-    os: linux
-  variables:
-    - name: BUILDSECMON_OPT_IN
-      value: true
-
-  timeoutInMinutes: 90
-  cancelTimeoutInMinutes: 5
-  templateContext:
-    outputs:
-      - output: pipelineArtifact
-        targetPath: $(System.DefaultWorkingDirectory)
-        artifactName: github-npm-js-publish
-  steps:
-    - checkout: self
-      clean: true
-      fetchFilter: blob:none
-      persistCredentials: true
-
-    - task: UseNode@1
+  - job: PublishPackages
+    displayName: Publish npm packages
+    pool:
+      name: Azure-Pipelines-1ESPT-ExDShared
+      image: ubuntu-latest
+      os: linux
+    variables:
+      packagesArtifactPath: $(Agent.BuildDirectory)/packed-tarballs
+      releaseToolArtifactPath: $(Agent.BuildDirectory)/release-api-tool
+    templateContext:
+      type: releaseJob
+      isProduction: true
       inputs:
-        version: '22.22.0'
-      displayName: 'Use Node.js 22.22.0'
+        - input: pipelineArtifact
+          artifactName: packed-tarballs
+          targetPath: $(packagesArtifactPath)
+        - input: pipelineArtifact
+          artifactName: release-api-tool
+          targetPath: $(releaseToolArtifactPath)
+    steps:
+      - task: UseNode@1
+        inputs:
+          version: '22.22.0'
 
-    - template: /.ado/templates/configure-git.yml@self
+      - task: AzureCLI@2
+        displayName: Get credentials for staging blob storage
+        inputs:
+          azureSubscription: $(esrpStagingAzureSubscription)
+          scriptType: bash
+          scriptLocation: inlineScript
+          addSpnToEnvironment: true
+          inlineScript: |
+            set -eu
+            echo "##vso[task.setvariable variable=STAGING_TENANT_ID]$tenantId"
+            echo "##vso[task.setvariable variable=STAGING_CLIENT_ID]$servicePrincipalId"
+            echo "##vso[task.setvariable variable=STAGING_ID_TOKEN;issecret=true]$idToken"
 
-    - script: |
-        yarn install
-      displayName: Install npm dependencies
+      - task: AzureKeyVault@2
+        displayName: Get ESRP certificates from Key Vault
+        inputs:
+          azureSubscription: $(esrpReleaseAzureSubscription)
+          KeyVaultName: $(esrpReleaseKeyVaultName)
+          SecretsFilter: OGX-JSHost-Auth4,OGX-JSHost-Sign3
 
-    - script: |
-        node .ado/scripts/configure-publish.mts --verbose
-      displayName: Verify release config
-
-    # Disable Nightly publishing on the main branch
-    - ${{ if endsWith(variables['Build.SourceBranchName'], '-stable') }}:
-      - script: |
-          yarn config set npmPublishAccess public
-          yarn config set npmPublishRegistry "https://registry.npmjs.org"
-          yarn config set npmAuthToken $(npmAuthToken)
-        displayName: Configure yarn for npm publishing
-        condition: and(succeeded(), eq(variables['publish_react_native_macos'], '1'))
-
-      - script: |
-          yarn workspaces foreach -vv --all --topological --no-private npm publish --tag $(publishTag) --tolerate-republish
-        displayName: Publish packages
-        condition: and(succeeded(), eq(variables['publish_react_native_macos'], '1'))
-
-      - script: |
-          node .ado/scripts/apply-additional-tags.mjs --tags "$(additionalTags)"
-        displayName: Apply additional dist-tags
-        condition: and(succeeded(), eq(variables['publish_react_native_macos'], '1'))
+      - bash: |
+          set -euo pipefail
+          if [[ -z "$ESRP_USER" || -z "$ESRP_APPROVERS" ||
+                "$ESRP_USER" == '$(esrpUser)' || "$ESRP_APPROVERS" == '$(esrpApprovers)' ]]; then
+            echo 'Configure the esrpUser and esrpApprovers pipeline variables before publishing.' >&2
+            exit 1
+          fi
+          node "$RELEASE_TOOL_PATH/index.mjs"
+        displayName: Publish packages using ESRP Release API
+        retryCountOnTaskFailure: 3
         env:
-          NODE_AUTH_TOKEN: $(npmAuthToken)
-
-    - script: |
-        yarn config unset npmPublishAccess || true
-        yarn config unset npmAuthToken || true
-        yarn config unset npmPublishRegistry || true
-      displayName: Remove NPM auth configuration
-      condition: always()
+          RELEASE_TOOL_PATH: $(releaseToolArtifactPath)
+          PACKED_PACKAGES_PATH: $(packagesArtifactPath)
+          ESRP_PRODUCT_NAME: react-native-macos
+          ESRP_NPM_TAG: 0.81-stable
+          ESRP_USER: $(esrpUser)
+          ESRP_APPROVERS: $(esrpApprovers)
+          ESRP_TENANT_ID: $(esrpReleaseTenantId)
+          ESRP_CLIENT_ID: $(esrpReleaseClientId)
+          ESRP_AUTH_CERT: $(OGX-JSHost-Auth4)
+          ESRP_REQUEST_SIGNING_CERT: $(OGX-JSHost-Sign3)
+          STAGING_STORAGE_ACCOUNT_NAME: $(esrpStagingStorageAccount)
+          STAGING_CLIENT_ID: $(STAGING_CLIENT_ID)
+          STAGING_TENANT_ID: $(STAGING_TENANT_ID)
+          STAGING_ID_TOKEN: $(STAGING_ID_TOKEN)
