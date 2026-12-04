@@ -28,7 +28,9 @@ if (
   lists.version !== version ||
   (siblingDependency !== 'workspace:*' && siblingDependency !== version)
 ) {
-  throw new Error('Expected matching 0.81 patch versions and an exact workspace dependency');
+  throw new Error(
+    'Expected matching 0.81 patch versions and an exact workspace dependency',
+  );
 }
 
 const outputDir = resolve(output);
