@@ -47,6 +47,15 @@ async function getBaseBranch(): Promise<string> {
     return `${remote}/${process.env['GITHUB_BASE_REF']}`;
   }
 
+  // Locally, read baseBranch from .changeset/config.json and map its remote
+  if (fs.existsSync('.changeset/config.json')) {
+    const config = fs.readJsonSync('.changeset/config.json');
+    if (typeof config.baseBranch === 'string' && config.baseBranch.length > 0) {
+      const branch = config.baseBranch.replace(/^[^/]+\//, '');
+      return `${remote}/${branch}`;
+    }
+  }
+
   return `${remote}/main`;
 }
 
@@ -62,23 +71,34 @@ async function getChangesetStatus(baseBranch: string): Promise<{ data: Changeset
   return { data, exitCode: result.exitCode ?? 1 };
 }
 
-function checkMajorBumps(releases: ChangesetStatusOutput['releases']): void {
-  const majorBumps = releases.filter((r) => r.type === 'major');
-  if (majorBumps.length === 0) return;
+function checkDisallowedBumps(
+  releases: ChangesetStatusOutput['releases'],
+  baseBranch: string,
+): void {
+  const isStable = baseBranch.endsWith('-stable');
+  const disallowed = releases.filter(
+    (r) => r.type === 'major' || (isStable && r.type === 'minor'),
+  );
+  if (disallowed.length === 0) return;
 
-  log.error('Major version bumps detected!\n');
-  for (const release of majorBumps) {
-    log.error(`  ${release.name}: major`);
+  const label = isStable ? 'Major or minor' : 'Major';
+  log.error(`${label} version bumps detected!\n`);
+  for (const release of disallowed) {
+    log.error(`  ${release.name}: ${release.type}`);
     if (release.changesets.length > 0) {
       log.error(`    (from changesets: ${release.changesets.join(', ')})`);
     }
   }
-  log.error('\nMajor version bumps are not allowed.');
-  log.warn('If you need to make a breaking change, please discuss with the team first.\n');
+  log.error(
+    isStable
+      ? '\nMajor and minor version bumps are not allowed on stable branches.'
+      : '\nMajor version bumps are not allowed.',
+  );
+  log.warn('If you need to make a breaking or minor version change, please discuss with the team first.\n');
   process.exit(1);
 }
 
-/** Validate that all changed public packages have changesets and no major bumps are introduced. */
+/** Validate that all changed public packages have changesets and no disallowed bumps are introduced. */
 async function runCheck(baseBranch: string): Promise<void> {
   log.info(`Validating changesets against ${baseBranch}...\n`);
 
@@ -90,7 +110,7 @@ async function runCheck(baseBranch: string): Promise<void> {
     process.exit(1);
   }
 
-  checkMajorBumps(data.releases);
+  checkDisallowedBumps(data.releases, baseBranch);
 
   const packages = data.releases.map((r) => r.name).join(', ');
   log.success(packages ? `All validations passed (${packages})` : 'All validations passed');
