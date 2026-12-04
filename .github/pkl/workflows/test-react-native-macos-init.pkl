@@ -1,0 +1,104 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "Test react-native-macos init"
+
+on {
+  workflow_call {}
+}
+
+jobs {
+  ["test-react-native-macos-init"] {
+    name = "Test react-native-macos init"
+    `runs-on` = toolchain.runners.macos
+    `timeout-minutes` = 60
+    steps {
+      (common.checkout) {
+        with {
+          lfs = false
+          clean = true
+        }
+      }
+      ...(common.setupToolchain) { platform = "macos" }.steps
+      new {
+        name = "Install npm dependencies"
+        run = "yarn install"
+      }
+      new {
+        name = "Build community CLI plugin"
+        run =
+          """
+          yarn build
+          # yarn build rewrites package.json exports; restore them
+          git checkout -- packages/*/package.json
+          """
+      }
+      new {
+        name = "Build react-native-macos-init"
+        `working-directory` = "packages/react-native-macos-init"
+        run = "yarn build"
+      }
+      new {
+        name = "Determine React Native version"
+        id = "rn-version"
+        run =
+          """
+          RN_VERSION=$(node -e "
+            const pkg = require('./packages/react-native/package.json');
+            console.log(pkg.peerDependencies['react-native']);
+          ")
+          echo "version=$RN_VERSION" >> "$GITHUB_OUTPUT"
+          """
+      }
+      new {
+        name = "Initialize new project"
+        `working-directory` = "${{ runner.temp }}"
+        run =
+          """
+          set -eox pipefail
+          npx --yes @react-native-community/cli init testcli --version ${{ steps.rn-version.outputs.version }}
+          """
+      }
+      new {
+        name = "Pack local react-native-macos"
+        `working-directory` = "packages/react-native"
+        run =
+          """
+          set -eox pipefail
+          # Use a tarball instead of a direct path to avoid symlinks
+          yarn pack -o ${{ runner.temp }}/react-native-macos.tgz
+          """
+      }
+      new {
+        name = "Install local react-native-macos"
+        `working-directory` = "${{ runner.temp }}/testcli"
+        run =
+          """
+          set -eox pipefail
+          npm install ${{ runner.temp }}/react-native-macos.tgz
+          """
+      }
+      new {
+        name = "Apply macOS template"
+        `working-directory` = "${{ runner.temp }}/testcli"
+        run =
+          """
+          set -eox pipefail
+          node ${{ github.workspace }}/packages/react-native-macos-init/bin.js --verbose --overwrite --prerelease
+          pod install --project-directory=macos
+          """
+      }
+      new {
+        name = "Build macOS app"
+        `working-directory` = "${{ runner.temp }}/testcli"
+        run =
+          """
+          set -eox pipefail
+          npx react-native build-macos
+          """
+      }
+    }
+  }
+}

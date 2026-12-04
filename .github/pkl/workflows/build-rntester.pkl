@@ -1,0 +1,105 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "Build RNTester"
+
+on {
+  workflow_call {}
+}
+
+jobs {
+  ["build-rntester"] {
+    name = "${{ matrix.platform }}, ${{ matrix.linkage }}"
+    `runs-on` = toolchain.runners.macos
+    `timeout-minutes` = 90
+    // Note: com.github.actions@1.9.2 types Step.`continue-on-error` as `Boolean?`,
+    // whereas Job.`continue-on-error` accepts `(Boolean | String)?`.
+    `continue-on-error` = "${{ matrix.linkage == 'dynamic' }}"
+    strategy {
+      `fail-fast` = false
+      matrix {
+        ["platform"] {
+          "macos"
+          "ios"
+          "visionos"
+        }
+        ["linkage"] {
+          "static"
+          "dynamic"
+        }
+        ["include"] {
+          new Dynamic {
+            platform = "macos"
+            sdk = "macosx"
+            scheme = "RNTester-macOS"
+            packager_platform = "macos"
+          }
+          new Dynamic {
+            platform = "ios"
+            sdk = "iphonesimulator"
+            scheme = "RNTester"
+            packager_platform = "ios"
+          }
+          new Dynamic {
+            platform = "visionos"
+            sdk = "xrsimulator"
+            scheme = "RNTester-visionOS"
+            packager_platform = "ios"
+          }
+          new Dynamic {
+            linkage = "static"
+            use_frameworks = ""
+          }
+          new Dynamic {
+            linkage = "dynamic"
+            use_frameworks = "dynamic"
+          }
+        }
+      }
+    }
+    steps {
+      common.checkout
+      ...(common.setupToolchain) {
+        platform = "${{ matrix.platform }}"
+        projectRoot = "packages/rn-tester"
+      }.steps
+      new {
+        name = "Install npm dependencies"
+        run = "yarn install"
+      }
+      new {
+        name = "Install Pods"
+        `working-directory` = "packages/rn-tester"
+        env {
+          ["RCT_NEW_ARCH_ENABLED"] = "1"
+          ["USE_FRAMEWORKS"] = "${{ matrix.use_frameworks }}"
+        }
+        run =
+          """
+          set -eox pipefail
+          # USE_FRAMEWORKS is empty for static-library builds; unset it so the
+          # Podfile keeps its default (static libraries) instead of coercing an
+          # empty linkage value.
+          if [[ -z "$USE_FRAMEWORKS" ]]; then
+            unset USE_FRAMEWORKS
+          fi
+          bundle install
+          bundle exec pod install --verbose
+          """
+      }
+      new {
+        name = "Build ${{ matrix.scheme }}"
+        env {
+          ["USE_CCACHE"] = 0
+        }
+        run =
+          """
+          set -eox pipefail
+          .ado/scripts/xcodebuild.sh packages/rn-tester/RNTesterPods.xcworkspace ${{ matrix.sdk }} Debug ${{ matrix.scheme }} build
+          """
+      }
+    }
+  }
+}

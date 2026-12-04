@@ -1,0 +1,170 @@
+/// Shared GitHub Actions step builders used across `microsoft-*.yml` workflows.
+///
+/// Replaces `.github/actions/microsoft-setup-toolchain/action.yml` with typed,
+/// compile-time specialized step lists so every action gets SHA-pinned by
+/// `DependabotManagedActions` and jobs only include steps for their platform.
+module microsoft.ci.steps
+
+import "@com.github.actions/AbstractStep.pkl"
+import "@com.github.actions/catalog.pkl"
+import "@com.github.actions/Step.pkl"
+import "toolchain.pkl"
+
+/// Default `actions/checkout@v6` step with `persist-credentials: false`,
+/// `filter: blob:none`, and `fetch-depth: 0`.
+///
+/// Amend inline when a job needs different inputs:
+///   (steps.checkout) { name = "Checkout"; with { clean = true } }
+checkout = (catalog.`actions/checkout@v6`) {
+  with {
+    `fetch-depth` = 0
+    filter = "blob:none"
+    `persist-credentials` = false
+  }
+}
+
+/// Default `actions/create-github-app-token@v2` step.
+createGithubAppToken = (catalog.`actions/create-github-app-token@v2`) {
+  name = "Generate GitHub App token"
+  id = "app-token"
+  with {
+    `app-id` = "${{ vars.APP_ID }}"
+    `private-key` = "${{ secrets.GH_APP_PRIVATE_KEY }}"
+  }
+}
+
+/// Configurable toolchain setup builder (replaces `./.github/actions/microsoft-setup-toolchain`).
+///
+/// Usage:
+///   ...steps.setupToolchain.steps
+///   ...(steps.setupToolchain) { platform = "macos"; projectRoot = "packages/rn-tester" }.steps
+class SetupToolchain {
+  platform: String? = null
+  projectRoot: String? = null
+  cacheKeyPrefix: String? = null
+  cacheNpmDependencies: String? = "yarn"
+  nodeVersion: String = toolchain.nodeVersion
+  javaVersion: String = toolchain.javaVersion
+  xcodeDeveloperDir: String = toolchain.xcodeDeveloperDir
+  cmakeVersion: String? = if (platform != null) toolchain.cmakeVersion else null
+  stepIf: String? = null
+
+  local isMatrixPlatform: Boolean = platform != null && platform.contains("${{")
+  local rawPlatform: String = (platform ?? "").replaceAll("${{", "").replaceAll("}}", "").trim()
+  local isAppleLiteral: Boolean = platform == "macos" || platform == "ios" || platform == "visionos"
+  local isVisionOsLiteral: Boolean = platform == "visionos"
+  local isJavaLiteral: Boolean = platform == "android" || platform == "node"
+  local appleExpr: String = "${{ \(rawPlatform) == 'ios' || \(rawPlatform) == 'macos' || \(rawPlatform) == 'visionos' }}"
+  local visionOsExpr: String = "${{ \(rawPlatform) == 'visionos' }}"
+
+  local function combineIf(cond: String?): String? =
+    if (stepIf == null) cond
+    else if (cond == null) stepIf
+    else "${{ (\(stepIf.replaceAll("${{", "").replaceAll("}}", "").trim())) && (\(cond.replaceAll("${{", "").replaceAll("}}", "").trim())) }}"
+
+  steps: Listing<AbstractStep> = new Listing {
+    when (cmakeVersion != null && cmakeVersion != "system") {
+      new Step {
+        name = "Install cmake"
+        `if` = stepIf
+        uses = "jwlawson/actions-setup-cmake@v2"
+        with {
+          ["cmake-version"] = cmakeVersion
+        }
+      }
+    }
+
+    when (projectRoot != null && (isAppleLiteral || isMatrixPlatform)) {
+      new Step {
+        name = "Set up Ccache"
+        id = "setup-ccache"
+        `if` = if (isMatrixPlatform) combineIf(appleExpr) else stepIf
+        shell = "bash"
+        run =
+          """
+          podfile_lock="\(projectRoot)/\(platform)/Podfile.lock"
+          if [[ -f $(git rev-parse --show-toplevel)/.ccache/ccache.conf ]] && [[ -f "$podfile_lock" ]]; then
+            if ! command -v ccache 1> /dev/null; then
+              brew install ccache
+            fi
+
+            CCACHE_HOME=$(dirname $(dirname $(which ccache)))/opt/ccache
+
+            echo "CCACHE_DIR=$(git rev-parse --show-toplevel)/.ccache" >> $GITHUB_ENV
+
+            echo "CC=${CCACHE_HOME}/libexec/clang" >> $GITHUB_ENV
+            echo "CXX=${CCACHE_HOME}/libexec/clang++" >> $GITHUB_ENV
+            echo "CMAKE_C_COMPILER_LAUNCHER=$(which ccache)" >> $GITHUB_ENV
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=$(which ccache)" >> $GITHUB_ENV
+
+            ccache --zero-stats 1> /dev/null
+
+            clang --version > .clang-version
+            input=$(find . -maxdepth 1 -name .clang-version -o -name .yarnrc.yml | sort)
+            echo "cache-key=$(cat "$podfile_lock" $input | shasum -a 256 | awk '{ print $1 }')" >> $GITHUB_OUTPUT
+          fi
+          """
+      }
+    }
+
+    when (isJavaLiteral) {
+      (catalog.`actions/setup-java@v5`) {
+        name = "Set up JDK"
+        `if` = stepIf
+        with {
+          distribution = "temurin"
+          `java-version` = javaVersion
+        }
+      }
+    }
+
+    (catalog.`actions/setup-node@v4`) {
+      name = "Set up Node.js"
+      `if` = stepIf
+      with {
+        `node-version` = nodeVersion
+        cache = if (cacheNpmDependencies == "") null else cacheNpmDependencies
+        `registry-url` = "https://registry.npmjs.org"
+      }
+    }
+
+    when (isAppleLiteral || isMatrixPlatform) {
+      new Step {
+        name = "Set up Xcode"
+        `if` = if (isMatrixPlatform) combineIf(appleExpr) else stepIf
+        shell = "bash"
+        run = "sudo xcode-select --switch \(xcodeDeveloperDir)"
+      }
+    }
+
+    when (isVisionOsLiteral || isMatrixPlatform) {
+      new Step {
+        name = "Download visionOS SDK"
+        `if` = if (isMatrixPlatform) combineIf(visionOsExpr) else stepIf
+        shell = "bash"
+        run =
+          """
+          # https://github.com/actions/runner-images/issues/10559
+          sudo xcodebuild -runFirstLaunch
+          sudo xcrun simctl list
+          sudo xcodebuild -downloadPlatform visionOS
+          sudo xcodebuild -runFirstLaunch
+          """
+      }
+    }
+
+    when (projectRoot != null && (isAppleLiteral || isMatrixPlatform)) {
+      (catalog.`actions/cache@v4`) {
+        name = "Cache /.ccache"
+        `if` = combineIf("steps.setup-ccache.outputs.cache-key")
+        with {
+          path = ".ccache"
+          key = "${{ runner.os }}-\(cacheKeyPrefix ?? "")-ccache-${{ steps.setup-ccache.outputs.cache-key }}"
+        }
+      }
+    }
+  }
+}
+
+/// Default toolchain instance for Linux/Node jobs.
+setupToolchain: SetupToolchain = new {}

@@ -1,0 +1,239 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "@com.github.actions/catalog.pkl"
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+local coreHashExpr =
+  "${{ hashFiles('packages/react-native/Package.swift', 'packages/react-native/scripts/ios-prebuild/*.js', 'packages/react-native/scripts/ios-prebuild.js', 'packages/react-native/React/**/*', 'packages/react-native/ReactApple/**/*', 'packages/react-native/ReactCommon/**/*', 'packages/react-native/Libraries/**/*') }}"
+
+local saveCacheIf =
+  "${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/') && endsWith(github.ref, '-stable') }}"
+
+name = "Prebuild macOS Core"
+
+on {
+  workflow_call {}
+}
+
+jobs {
+  ["resolve-hermes"] {
+    name = "Resolve Hermes"
+    uses = "./.github/workflows/microsoft-resolve-hermes.yml"
+  }
+
+  ["build"] {
+    name = "Build ${{ matrix.platform }}"
+    needs {
+      "resolve-hermes"
+    }
+    `runs-on` = toolchain.runners.macos
+    `timeout-minutes` = 60
+    strategy {
+      `fail-fast` = false
+      matrix {
+        ["platform"] {
+          "ios"
+          "ios-simulator"
+          "macos"
+          "visionos"
+          "visionos-simulator"
+        }
+      }
+    }
+    steps {
+      common.checkout
+      (catalog.`actions/cache/restore@v4`) {
+        name = "Restore slice cache"
+        id = "cache-slice"
+        with {
+          key = "v1-macos-core-${{ matrix.platform }}-Debug-\(coreHashExpr)"
+          pathList {
+            "packages/react-native/.build/output/spm/Debug/Build/Products"
+            "packages/react-native/.build/headers"
+          }
+        }
+      }
+      ...(common.setupToolchain) {
+        platform = "${{ matrix.platform }}"
+        stepIf = "steps.cache-slice.outputs.cache-hit != 'true'"
+      }.steps
+      new {
+        name = "Install npm dependencies"
+        `if` = "steps.cache-slice.outputs.cache-hit != 'true'"
+        run = "yarn install"
+      }
+      (catalog.`actions/download-artifact@v5`) {
+        name = "Download Hermes artifacts"
+        `if` = "steps.cache-slice.outputs.cache-hit != 'true'"
+        with {
+          name = "hermes-artifacts"
+          path = "packages/react-native/.build/artifacts/hermes/destroot"
+        }
+      }
+      new {
+        name = "Create Hermes version marker"
+        `if` = "steps.cache-slice.outputs.cache-hit != 'true'"
+        `working-directory` = "packages/react-native"
+        run = #"echo "prebuilt-Debug" > .build/artifacts/hermes/version.txt"#
+      }
+      new {
+        name = "Setup workspace (using prebuilt Hermes)"
+        `if` = "steps.cache-slice.outputs.cache-hit != 'true'"
+        `working-directory` = "packages/react-native"
+        env {
+          ["HERMES_VERSION"] = "prebuilt"
+        }
+        run = "node scripts/ios-prebuild.js -s -f Debug"
+      }
+      new {
+        name = "Build (${{ matrix.platform }})"
+        `if` = "steps.cache-slice.outputs.cache-hit != 'true'"
+        `working-directory` = "packages/react-native"
+        run = "node scripts/ios-prebuild.js -b -f Debug -p ${{ matrix.platform }}"
+      }
+      (catalog.`actions/cache/save@v4`) {
+        name = "Save slice cache"
+        `if` = saveCacheIf
+        with {
+          key = "v1-macos-core-${{ matrix.platform }}-Debug-\(coreHashExpr)"
+          pathList {
+            "packages/react-native/.build/output/spm/Debug/Build/Products"
+            "packages/react-native/.build/headers"
+          }
+        }
+      }
+      (catalog.`actions/upload-artifact@v4`) {
+        name = "Upload headers"
+        with {
+          name = "prebuild-macos-core-headers-Debug-${{ matrix.platform }}"
+          path = "packages/react-native/.build/headers"
+        }
+      }
+      (catalog.`actions/upload-artifact@v4`) {
+        name = "Upload slice artifacts"
+        with {
+          name = "prebuild-macos-core-slice-Debug-${{ matrix.platform }}"
+          path = "packages/react-native/.build/output/spm/Debug/Build/Products"
+        }
+      }
+    }
+  }
+
+  ["compose-xcframework"] {
+    name = "Compose XCFramework (Debug)"
+    needs {
+      "build"
+    }
+    `if` = "${{ always() && !cancelled() && !failure() }}"
+    `runs-on` = toolchain.runners.macos
+    `timeout-minutes` = 30
+    steps {
+      (common.checkout) {
+        with {
+          `fetch-depth` = null
+        }
+      }
+      (catalog.`actions/cache/restore@v4`) {
+        name = "Restore compose cache"
+        id = "cache-xcframework"
+        with {
+          key = "v1-macos-core-xcframework-Debug-\(coreHashExpr)"
+          pathList {
+            "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.xcframework.tar.gz"
+            "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.framework.dSYM.tar.gz"
+          }
+        }
+      }
+      ...(common.setupToolchain) {
+        platform = "ios"
+        stepIf = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+      }.steps
+      new {
+        name = "Install npm dependencies"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        run = "yarn install"
+      }
+      (catalog.`actions/download-artifact@v5`) {
+        name = "Download slice artifacts"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        with {
+          pattern = "prebuild-macos-core-slice-Debug-*"
+          path = "packages/react-native/.build/output/spm/Debug/Build/Products"
+          `merge-multiple` = true
+        }
+      }
+      (catalog.`actions/download-artifact@v5`) {
+        name = "Download headers"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        with {
+          pattern = "prebuild-macos-core-headers-Debug-*"
+          path = "packages/react-native/.build/headers"
+          `merge-multiple` = true
+        }
+      }
+      new {
+        name = "Verify downloaded artifacts"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        run =
+          """
+          echo "=== Products directory ==="
+          ls -R packages/react-native/.build/output/spm/Debug/Build/Products/ | head -40
+          echo "=== Headers directory ==="
+          ls packages/react-native/.build/headers/ | head -20
+          """
+      }
+      new {
+        name = "Create XCFramework"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        `working-directory` = "packages/react-native"
+        run = "node scripts/ios-prebuild -c -f Debug"
+      }
+      new {
+        name = "Compress XCFramework"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        run =
+          """
+          cd packages/react-native/.build/output/xcframeworks/Debug
+          tar -cz -f ../ReactCoreDebug.xcframework.tar.gz React.xcframework
+          """
+      }
+      new {
+        name = "Compress dSYMs"
+        `if` = "steps.cache-xcframework.outputs.cache-hit != 'true'"
+        run =
+          """
+          cd packages/react-native/.build/output/xcframeworks/Debug/Symbols
+          tar -cz -f ../../ReactCoreDebug.framework.dSYM.tar.gz .
+          """
+      }
+      (catalog.`actions/cache/save@v4`) {
+        name = "Save compose cache"
+        `if` = saveCacheIf
+        with {
+          key = "v1-macos-core-xcframework-Debug-\(coreHashExpr)"
+          pathList {
+            "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.xcframework.tar.gz"
+            "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.framework.dSYM.tar.gz"
+          }
+        }
+      }
+      (catalog.`actions/upload-artifact@v4`) {
+        name = "Upload XCFramework"
+        with {
+          name = "ReactCoreDebug.xcframework.tar.gz"
+          path = "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.xcframework.tar.gz"
+          `retention-days` = 14
+        }
+      }
+      (catalog.`actions/upload-artifact@v4`) {
+        name = "Upload dSYMs"
+        with {
+          name = "ReactCoreDebug.framework.dSYM.tar.gz"
+          path = "packages/react-native/.build/output/xcframeworks/ReactCoreDebug.framework.dSYM.tar.gz"
+          `retention-days` = 14
+        }
+      }
+    }
+  }
+}

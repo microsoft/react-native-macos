@@ -1,0 +1,224 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "PR"
+
+on {
+  pull_request {
+    types {
+      "opened"
+      "synchronize"
+      "edited"
+    }
+    branches {
+      "main"
+      "*-stable"
+      "release/*"
+      "*-merge"
+    }
+  }
+}
+
+concurrency {
+  group = "${{ github.workflow }}-${{ github.ref }}-${{ github.head_ref || github.run_id }}"
+  `cancel-in-progress` = true
+}
+
+jobs {
+  ["lint-title"] {
+    name = "Lint PR title"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    steps {
+      common.checkout
+      ...(common.setupToolchain) { cacheNpmDependencies = "" }.steps
+      new {
+        name = "Lint PR title"
+        env {
+          ["PR_TITLE"] = "${{ github.event.pull_request.title }}"
+        }
+        run =
+          """
+          echo "$PR_TITLE" | npx @rnx-kit/commitlint-lite@2.0.0
+          """
+      }
+    }
+  }
+
+  ["build-website"] {
+    name = "Build the website"
+    permissions {}
+    `if` = "github.base_ref == 'main'"
+    uses = "./.github/workflows/microsoft-build-website.yml"
+  }
+
+  ["npm-publish-dry-run"] {
+    name = "NPM Publish (Dry Run)"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    steps {
+      common.checkout
+      ...common.setupToolchain.steps
+      new {
+        name = "Install dependencies"
+        run = "yarn"
+      }
+      new {
+        name = "Show pending version bumps"
+        run = "yarn changeset status || true"
+      }
+      new {
+        name = "Build packages"
+        run = "yarn build"
+      }
+      new {
+        name = "Simulate publish (dry run)"
+        run =
+          """
+          yarn workspaces foreach -vv --all --topological --no-private npm publish --tag dry-run --tolerate-republish --dry-run
+          """
+      }
+    }
+  }
+
+  ["check-changesets"] {
+    name = "Check for Changesets"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    `if` = "${{ endsWith(github.base_ref, '-stable') && !startsWith(github.head_ref, 'changeset-release/') }}"
+    steps {
+      common.checkout
+      ...common.setupToolchain.steps
+      new {
+        name = "Install dependencies"
+        run = "yarn install --immutable"
+      }
+      new {
+        name = "Validate changesets"
+        run = "yarn change:check"
+      }
+    }
+  }
+
+  ["yarn-constraints"] {
+    name = "Check Yarn Constraints"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    steps {
+      common.checkout
+      ...common.setupToolchain.steps
+      new {
+        name = "Install dependencies"
+        run = "yarn"
+      }
+      new {
+        name = "Check constraints"
+        run = "yarn constraints"
+      }
+    }
+  }
+
+  ["javascript-tests"] {
+    name = "JavaScript Tests"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    steps {
+      common.checkout
+      ...common.setupToolchain.steps
+      new {
+        name = "Install npm dependencies"
+        run = "yarn install"
+      }
+      new {
+        name = "Run Jest tests"
+        run = "yarn test-ci"
+      }
+      new {
+        name = "Run Flow type checker"
+        run = "yarn flow-check"
+      }
+      new {
+        name = "Run ESLint"
+        run = "yarn lint"
+      }
+      new {
+        name = "Run Prettier format check"
+        run = "yarn format-check"
+      }
+      new {
+        name = "Check agent knowledge"
+        run = "node .agents/knowledge/tools/knowledge.mts check --ci"
+      }
+      new {
+        name = "Test agent knowledge tools"
+        run = "node --test .agents/knowledge/tools/knowledge.test.mts"
+      }
+      new {
+        name = "Lint agent knowledge Markdown"
+        run =
+          #"yarn markdownlint-cli2 --no-globs AGENTS.md ".agents/knowledge/**/*.md" ".agents/skills/rnmacos-*/**/*.md" .github/copilot-instructions.md"#
+      }
+    }
+  }
+
+  ["build-rntester"] {
+    name = "Build RNTester"
+    permissions {}
+    uses = "./.github/workflows/microsoft-build-rntester.yml"
+  }
+
+  ["prebuild-macos-core"] {
+    name = "Prebuild macOS Core"
+    permissions {}
+    uses = "./.github/workflows/microsoft-prebuild-macos-core.yml"
+  }
+
+  ["test-react-native-macos-init"] {
+    name = "Test react-native-macos init"
+    permissions {}
+    `if` = "${{ endsWith(github.base_ref, '-stable') }}"
+    uses = "./.github/workflows/microsoft-test-react-native-macos-init.yml"
+  }
+
+  ["react-native-test-app-integration"] {
+    name = "Test react-native-test-app integration"
+    permissions {}
+    `if` = "${{ endsWith(github.base_ref, '-stable') }}"
+    uses = "./.github/workflows/microsoft-react-native-test-app-integration.yml"
+  }
+
+  ["PR"] {
+    name = "PR"
+    `if` = "always()"
+    permissions {}
+    `runs-on` = toolchain.runners.ubuntu
+    needs {
+      "lint-title"
+      "npm-publish-dry-run"
+      "check-changesets"
+      "yarn-constraints"
+      "javascript-tests"
+      "build-rntester"
+      "prebuild-macos-core"
+      "test-react-native-macos-init"
+      "react-native-test-app-integration"
+    }
+    steps {
+      new {
+        name = "Check for failures or cancellations"
+        `if` = "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+        run =
+          """
+          echo "One or more required jobs failed or were cancelled."
+          exit 1
+          """
+      }
+      new {
+        name = "All required jobs passed"
+        run = #"echo "All required jobs completed successfully.""#
+      }
+    }
+  }
+}

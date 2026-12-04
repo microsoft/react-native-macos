@@ -1,0 +1,6 @@
+# Generated from .github/pkl/toolchain.pkl. DO NOT EDIT.
+variables:
+  nodeVersion: 22.22.0
+  javaVersion: '17'
+  xcodeDeveloperDir: /Applications/Xcode_26.2.app
+  cmakeVersion: 3.31.9

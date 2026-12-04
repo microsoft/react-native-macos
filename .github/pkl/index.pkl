@@ -1,0 +1,45 @@
+/// Entrypoint that generates all `microsoft-*.yml` GitHub Actions workflows,
+/// `workflows/__lockfile__.yml`, and `.github/dependabot.yml`.
+///
+/// Run from repository root:
+///   pkl eval --project-dir .github/pkl -m .github .github/pkl/index.pkl
+amends "@pkl.github.dependabotManagedActions/DependabotManagedActions.pkl"
+
+dependabot = import("dependabot.pkl")
+
+dependabotGitHubActions {
+  groups {
+    ["all"] {
+      patterns {
+        "*"
+      }
+    }
+  }
+}
+
+local function normalizeWorkflow(w) = (w) {
+  // Work around com.github.actions@1.9.2 emitting `steps: []` on reusable
+  // workflow caller jobs (`uses: ./.github/workflows/...`).
+  output {
+    renderer {
+      omitNullProperties = true
+      converters {
+        ["jobs[*].steps"] = (it) -> if (it.isEmpty) null else it
+      }
+    }
+  }
+}
+
+workflows {
+  ["workflows/microsoft-pr.yml"] = normalizeWorkflow(import("workflows/pr.pkl"))
+  ["workflows/microsoft-build-rntester.yml"] = normalizeWorkflow(import("workflows/build-rntester.pkl"))
+  ["workflows/microsoft-build-website.yml"] = normalizeWorkflow(import("workflows/build-website.pkl"))
+  ["workflows/microsoft-prebuild-macos-core.yml"] = normalizeWorkflow(import("workflows/prebuild-macos-core.pkl"))
+  ["workflows/microsoft-resolve-hermes.yml"] = normalizeWorkflow(import("workflows/resolve-hermes.pkl"))
+  ["workflows/microsoft-test-react-native-macos-init.yml"] = normalizeWorkflow(import("workflows/test-react-native-macos-init.pkl"))
+  ["workflows/microsoft-react-native-test-app-integration.yml"] = normalizeWorkflow(import("workflows/react-native-test-app-integration.pkl"))
+  ["workflows/microsoft-publish.yml"] = normalizeWorkflow(import("workflows/publish.pkl"))
+  ["workflows/microsoft-npm-publish.yml"] = normalizeWorkflow(import("workflows/npm-publish.pkl"))
+  ["workflows/microsoft-changesets-version.yml"] = normalizeWorkflow(import("workflows/changesets-version.pkl"))
+  ["workflows/microsoft-backport.yml"] = normalizeWorkflow(import("workflows/backport.pkl"))
+}

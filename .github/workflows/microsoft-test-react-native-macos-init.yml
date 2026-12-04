@@ -1,77 +1,75 @@
+# Generated from Workflow.pkl. DO NOT EDIT.
 name: Test react-native-macos init
-
-on:
-  workflow_call:
-
+'on':
+  workflow_call: {}
 jobs:
   test-react-native-macos-init:
-    name: "Test react-native-macos init"
+    name: Test react-native-macos init
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-        with:
-          filter: blob:none
-          fetch-depth: 0
-          lfs: false
-          clean: true
-
-      - name: Setup toolchain
-        uses: ./.github/actions/microsoft-setup-toolchain
-        with:
-          node-version: '22'
-          platform: 'macos'
-
-      - name: Install npm dependencies
-        run: yarn install
-
-      - name: Build community CLI plugin
-        run: |
-          yarn build
-          # yarn build rewrites package.json exports; restore them
-          git checkout -- packages/*/package.json
-
-      - name: Build react-native-macos-init
-        working-directory: packages/react-native-macos-init
-        run: yarn build
-
-      - name: Determine React Native version
-        id: rn-version
-        run: |
-          RN_VERSION=$(node -e "
-            const pkg = require('./packages/react-native/package.json');
-            console.log(pkg.peerDependencies['react-native']);
-          ")
-          echo "version=$RN_VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Initialize new project
-        run: |
-          set -eox pipefail
-          npx --yes @react-native-community/cli init testcli --version ${{ steps.rn-version.outputs.version }}
-        working-directory: ${{ runner.temp }}
-
-      - name: Pack local react-native-macos
-        working-directory: packages/react-native
-        run: |
-          set -eox pipefail
-          # Use a tarball instead of a direct path to avoid symlinks
-          yarn pack -o ${{ runner.temp }}/react-native-macos.tgz
-
-      - name: Install local react-native-macos
-        working-directory: ${{ runner.temp }}/testcli
-        run: |
-          set -eox pipefail
-          npm install ${{ runner.temp }}/react-native-macos.tgz
-
-      - name: Apply macOS template
-        working-directory: ${{ runner.temp }}/testcli
-        run: |
-          set -eox pipefail
-          node ${{ github.workspace }}/packages/react-native-macos-init/bin.js --verbose --overwrite --prerelease
-          pod install --project-directory=macos
-
-      - name: Build macOS app
-        working-directory: ${{ runner.temp }}/testcli
-        run: |
-          set -eox pipefail
-          npx react-native build-macos
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+        persist-credentials: false
+        clean: true
+        filter: blob:none
+        fetch-depth: 0
+        lfs: false
+    - name: Install cmake
+      uses: jwlawson/actions-setup-cmake@0d6a7d60b009d01c9e7523be22153ff8f19460d3 # v2
+      with:
+        cmake-version: 3.31.9
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22.22.0
+        registry-url: https://registry.npmjs.org
+        cache: yarn
+    - name: Set up Xcode
+      shell: bash
+      run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+    - name: Install npm dependencies
+      run: yarn install
+    - name: Build community CLI plugin
+      run: |-
+        yarn build
+        # yarn build rewrites package.json exports; restore them
+        git checkout -- packages/*/package.json
+    - name: Build react-native-macos-init
+      working-directory: packages/react-native-macos-init
+      run: yarn build
+    - name: Determine React Native version
+      id: rn-version
+      run: |-
+        RN_VERSION=$(node -e "
+          const pkg = require('./packages/react-native/package.json');
+          console.log(pkg.peerDependencies['react-native']);
+        ")
+        echo "version=$RN_VERSION" >> "$GITHUB_OUTPUT"
+    - name: Initialize new project
+      working-directory: ${{ runner.temp }}
+      run: |-
+        set -eox pipefail
+        npx --yes @react-native-community/cli init testcli --version ${{ steps.rn-version.outputs.version }}
+    - name: Pack local react-native-macos
+      working-directory: packages/react-native
+      run: |-
+        set -eox pipefail
+        # Use a tarball instead of a direct path to avoid symlinks
+        yarn pack -o ${{ runner.temp }}/react-native-macos.tgz
+    - name: Install local react-native-macos
+      working-directory: ${{ runner.temp }}/testcli
+      run: |-
+        set -eox pipefail
+        npm install ${{ runner.temp }}/react-native-macos.tgz
+    - name: Apply macOS template
+      working-directory: ${{ runner.temp }}/testcli
+      run: |-
+        set -eox pipefail
+        node ${{ github.workspace }}/packages/react-native-macos-init/bin.js --verbose --overwrite --prerelease
+        pod install --project-directory=macos
+    - name: Build macOS app
+      working-directory: ${{ runner.temp }}/testcli
+      run: |-
+        set -eox pipefail
+        npx react-native build-macos

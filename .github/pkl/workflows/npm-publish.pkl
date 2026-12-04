@@ -1,0 +1,69 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "Publish to npm"
+
+on {
+  push {
+    branches {
+      "*-stable"
+    }
+  }
+}
+
+jobs {
+  ["publish"] {
+    name = "Publish to npm"
+    `runs-on` = toolchain.runners.ubuntu
+    `if` = "github.repository == 'microsoft/react-native-macos'"
+    environment = "npm-publish"
+    permissions {
+      contents = "read"
+      `id-token` = "write"
+    }
+    steps {
+      (common.checkout) { name = "Checkout" }
+      ...common.setupToolchain.steps
+      new {
+        name = "Install dependencies"
+        run = "yarn install --immutable"
+      }
+      new {
+        name = "Verify release config"
+        id = "configure-publish"
+        run = "node .ado/scripts/configure-publish.mts --verbose"
+      }
+      new {
+        name = "Configure yarn for npm publishing"
+        `if` = "steps.configure-publish.outputs.publish_react_native_macos == '1'"
+        run =
+          """
+          yarn config set npmPublishAccess public
+          yarn config set npmPublishRegistry "https://registry.npmjs.org"
+          """
+      }
+      new {
+        name = "Publish packages"
+        `if` = "steps.configure-publish.outputs.publish_react_native_macos == '1'"
+        run =
+          """
+          yarn workspaces foreach -vv --all --topological --no-private npm publish \
+            --provenance \
+            --tag "${{ steps.configure-publish.outputs.publishTag }}" \
+            --tolerate-republish
+          """
+      }
+      new {
+        name = "Remove npm auth configuration"
+        `if` = "always()"
+        run =
+          """
+          yarn config unset npmPublishAccess || true
+          yarn config unset npmPublishRegistry || true
+          """
+      }
+    }
+  }
+}

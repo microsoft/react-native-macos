@@ -1,0 +1,61 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "@com.github.actions/catalog.pkl"
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "Build Website"
+
+on {
+  workflow_call {
+    outputs {
+      ["build-path"] {
+        description = "Path to the build directory"
+        value = "${{ jobs.build.outputs.build-path }}"
+      }
+    }
+  }
+}
+
+jobs {
+  ["build"] {
+    name = "Build the website"
+    `runs-on` = toolchain.runners.ubuntu24
+    outputs {
+      ["build-path"] = "./build"
+    }
+    steps {
+      (common.checkout) {
+        name = "Checkout"
+        with {
+          `fetch-depth` = null
+          filter = null
+        }
+      }
+      (catalog.`actions/setup-node@v4`) {
+        name = "Setup Node.js"
+        with {
+          `node-version` = toolchain.nodeVersion
+        }
+      }
+      new {
+        name = "Install dependencies"
+        run = "yarn"
+        `working-directory` = "./docsite"
+      }
+      new {
+        name = "Build website"
+        run = "yarn build"
+        `working-directory` = "./docsite"
+      }
+      (catalog.`actions/upload-artifact@v4`) {
+        name = "Upload build artifacts"
+        with {
+          name = "website-build"
+          path = "./docsite/build"
+          `retention-days` = 1
+        }
+      }
+    }
+  }
+}

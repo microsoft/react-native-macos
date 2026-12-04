@@ -1,81 +1,121 @@
+# Generated from Workflow.pkl. DO NOT EDIT.
 name: Build RNTester
-
-on:
-  workflow_call:
-
+'on':
+  workflow_call: {}
 jobs:
   build-rntester:
-    name: "${{ matrix.platform }}, ${{ matrix.linkage }}"
+    name: ${{ matrix.platform }}, ${{ matrix.linkage }}
+    strategy:
+      matrix:
+        platform:
+        - macos
+        - ios
+        - visionos
+        linkage:
+        - static
+        - dynamic
+        include:
+        - platform: macos
+          sdk: macosx
+          scheme: RNTester-macOS
+          packager_platform: macos
+        - platform: ios
+          sdk: iphonesimulator
+          scheme: RNTester
+          packager_platform: ios
+        - platform: visionos
+          sdk: xrsimulator
+          scheme: RNTester-visionOS
+          packager_platform: ios
+        - linkage: static
+          use_frameworks: ''
+        - linkage: dynamic
+          use_frameworks: dynamic
+      fail-fast: false
     runs-on: macos-26
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [macos, ios, visionos]
-        # React Native 0.83 removed the legacy architecture; the New Architecture
-        # is the only supported runtime path, so we only build/test new arch.
-        linkage: [static, dynamic]
-        include:
-          # Platform-specific properties
-          - platform: macos
-            sdk: macosx
-            scheme: RNTester-macOS
-            packager_platform: macos
-          - platform: ios
-            sdk: iphonesimulator
-            scheme: RNTester
-            packager_platform: ios
-          - platform: visionos
-            sdk: xrsimulator
-            scheme: RNTester-visionOS
-            packager_platform: ios
-          # Linkage-specific properties
-          - linkage: static
-            use_frameworks: ''
-          - linkage: dynamic
-            use_frameworks: 'dynamic'
-
     steps:
-      - uses: actions/checkout@v4
-        with:
-          filter: blob:none
-          fetch-depth: 0
-
-      - name: Setup toolchain
-        uses: ./.github/actions/microsoft-setup-toolchain
-        with:
-          node-version: '22'
-          platform: ${{ matrix.platform }}
-          project-root: 'packages/rn-tester'
-
-      - name: Install npm dependencies
-        run: yarn install
-
-      - name: Install Pods
-        working-directory: packages/rn-tester
-        # Dynamic frameworks are still a work in progress on this fork (see RCT-Folly /
-        # header plumbing). Run those jobs for coverage but don't let pod install / build
-        # failures fail the check; the real result is still visible in the step logs.
-        # Static builds stay strict/required.
-        continue-on-error: ${{ matrix.linkage == 'dynamic' }}
-        env:
-          RCT_NEW_ARCH_ENABLED: '1'
-          USE_FRAMEWORKS: ${{ matrix.use_frameworks }}
-        run: |
-          set -eox pipefail
-          # USE_FRAMEWORKS is empty for static-library builds; unset it so the
-          # Podfile keeps its default (static libraries) instead of coercing an
-          # empty linkage value.
-          if [[ -z "$USE_FRAMEWORKS" ]]; then
-            unset USE_FRAMEWORKS
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+        persist-credentials: false
+        filter: blob:none
+        fetch-depth: 0
+    - name: Install cmake
+      uses: jwlawson/actions-setup-cmake@0d6a7d60b009d01c9e7523be22153ff8f19460d3 # v2
+      with:
+        cmake-version: 3.31.9
+    - name: Set up Ccache
+      id: setup-ccache
+      if: ${{ matrix.platform == 'ios' || matrix.platform == 'macos' || matrix.platform == 'visionos' }}
+      shell: bash
+      run: |-
+        podfile_lock="packages/rn-tester/${{ matrix.platform }}/Podfile.lock"
+        if [[ -f $(git rev-parse --show-toplevel)/.ccache/ccache.conf ]] && [[ -f "$podfile_lock" ]]; then
+          if ! command -v ccache 1> /dev/null; then
+            brew install ccache
           fi
-          bundle install
-          bundle exec pod install --verbose
 
-      - name: Build ${{ matrix.scheme }}
-        continue-on-error: ${{ matrix.linkage == 'dynamic' }} # [macOS] Dynamic frameworks WIP; keep the check green while building for coverage
-        env:
-          USE_CCACHE: 0
-        run: |
-          set -eox pipefail
-          .ado/scripts/xcodebuild.sh packages/rn-tester/RNTesterPods.xcworkspace ${{ matrix.sdk }} Debug ${{ matrix.scheme }} build
+          CCACHE_HOME=$(dirname $(dirname $(which ccache)))/opt/ccache
+
+          echo "CCACHE_DIR=$(git rev-parse --show-toplevel)/.ccache" >> $GITHUB_ENV
+
+          echo "CC=${CCACHE_HOME}/libexec/clang" >> $GITHUB_ENV
+          echo "CXX=${CCACHE_HOME}/libexec/clang++" >> $GITHUB_ENV
+          echo "CMAKE_C_COMPILER_LAUNCHER=$(which ccache)" >> $GITHUB_ENV
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=$(which ccache)" >> $GITHUB_ENV
+
+          ccache --zero-stats 1> /dev/null
+
+          clang --version > .clang-version
+          input=$(find . -maxdepth 1 -name .clang-version -o -name .yarnrc.yml | sort)
+          echo "cache-key=$(cat "$podfile_lock" $input | shasum -a 256 | awk '{ print $1 }')" >> $GITHUB_OUTPUT
+        fi
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22.22.0
+        registry-url: https://registry.npmjs.org
+        cache: yarn
+    - name: Set up Xcode
+      if: ${{ matrix.platform == 'ios' || matrix.platform == 'macos' || matrix.platform == 'visionos' }}
+      shell: bash
+      run: sudo xcode-select --switch /Applications/Xcode_26.2.app
+    - name: Download visionOS SDK
+      if: ${{ matrix.platform == 'visionos' }}
+      shell: bash
+      run: |-
+        # https://github.com/actions/runner-images/issues/10559
+        sudo xcodebuild -runFirstLaunch
+        sudo xcrun simctl list
+        sudo xcodebuild -downloadPlatform visionOS
+        sudo xcodebuild -runFirstLaunch
+    - name: Cache /.ccache
+      if: steps.setup-ccache.outputs.cache-key
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .ccache
+        key: ${{ runner.os }}--ccache-${{ steps.setup-ccache.outputs.cache-key }}
+    - name: Install npm dependencies
+      run: yarn install
+    - name: Install Pods
+      env:
+        RCT_NEW_ARCH_ENABLED: '1'
+        USE_FRAMEWORKS: ${{ matrix.use_frameworks }}
+      working-directory: packages/rn-tester
+      run: |-
+        set -eox pipefail
+        # USE_FRAMEWORKS is empty for static-library builds; unset it so the
+        # Podfile keeps its default (static libraries) instead of coercing an
+        # empty linkage value.
+        if [[ -z "$USE_FRAMEWORKS" ]]; then
+          unset USE_FRAMEWORKS
+        fi
+        bundle install
+        bundle exec pod install --verbose
+    - name: Build ${{ matrix.scheme }}
+      env:
+        USE_CCACHE: 0
+      run: |-
+        set -eox pipefail
+        .ado/scripts/xcodebuild.sh packages/rn-tester/RNTesterPods.xcworkspace ${{ matrix.sdk }} Debug ${{ matrix.scheme }} build
+    continue-on-error: ${{ matrix.linkage == 'dynamic' }}

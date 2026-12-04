@@ -1,46 +1,42 @@
+# Generated from Workflow.pkl. DO NOT EDIT.
 name: Changesets Version Bump
-
-on:
+'on':
   push:
     branches:
-      - "*-stable"
-  workflow_dispatch:
-
+    - '*-stable'
+  workflow_dispatch: {}
 jobs:
   version:
     name: Create Version Bump PR
-    runs-on: ubuntu-latest
-
     if: ${{ github.repository == 'microsoft/react-native-macos' }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          filter: blob:none
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup toolchain
-        uses: ./.github/actions/microsoft-setup-toolchain
-        with:
-          node-version: '22'
-
-      - name: Install dependencies
-        run: yarn install --immutable
-
-      - name: Generate token for version PR
-        uses: actions/create-github-app-token@v2
-        id: app-token
-        with:
-          app-id: ${{ vars.APP_ID }}
-          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
-          permission-contents: write # for GH releases and Git tags (Changesets)
-          permission-pull-requests: write # version PRs (Changesets)
-
-      - name: Create Version Bump PR
-        uses: changesets/action@v1
-        with:
-          version: yarn changeset:version
-          createGithubReleases: false
-        env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+    - name: Checkout
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+        persist-credentials: false
+        filter: blob:none
+        fetch-depth: 0
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22.22.0
+        registry-url: https://registry.npmjs.org
+        cache: yarn
+    - name: Install dependencies
+      run: yarn install --immutable
+    - name: Generate token for version PR
+      id: app-token
+      uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+      with:
+        app-id: ${{ vars.APP_ID }}
+        private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+    - name: Create Version Bump PR
+      env:
+        GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+      uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1
+      with:
+        version: yarn changeset:version
+        createGithubReleases: false

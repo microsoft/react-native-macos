@@ -1,0 +1,50 @@
+/// Dependabot configuration for npm packages controlled by this fork.
+///
+/// The `github-actions` update rule is automatically appended by
+/// `DependabotManagedActions` in `.github/pkl/index.pkl`.
+amends "@com.github.dependabot/v2/Dependabot.pkl"
+
+updates {
+  new {
+    `package-ecosystem` = "npm"
+    directory = "/docsite"
+    cooldown {
+      `default-days` = 7
+    }
+    schedule {
+      interval = "weekly"
+    }
+    groups {
+      ["all"] {
+        patterns {
+          "*"
+        }
+      }
+    }
+  }
+
+  // Only monitor packages we control — forked @react-native/* packages
+  // should stay in sync via upstream merges.
+  new {
+    `package-ecosystem` = "npm"
+    directories {
+      "/packages/react-native"
+      "/packages/react-native-macos-init"
+      "/packages/virtualized-lists"
+    }
+    cooldown {
+      `default-days` = 7
+    }
+    schedule {
+      interval = "weekly"
+    }
+    groups {
+      ["all"] {
+        patterns {
+          "*"
+        }
+      }
+    }
+    `versioning-strategy` = "lockfile-only"
+  }
+}
