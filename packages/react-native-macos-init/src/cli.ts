@@ -19,6 +19,11 @@ const argv = yargs.version(false).options({
     type: 'string',
     describe: 'The version of react-native-macos to use',
   },
+  'use-installed': {
+    type: 'boolean',
+    conflicts: 'version',
+    describe: 'Use the installed react-native-macos without querying npm',
+  },
   verbose: {type: 'boolean', describe: 'Enables logging'},
   overwrite: {
     type: 'boolean',
@@ -265,10 +270,16 @@ async function validatePeerDependencies(
 (async () => {
   try {
     const {overwrite, verbose} = argv;
-    let version = argv.version;
-
     const name = getReactNativeAppName();
     const reactNativeVersion = getReactNativeVersion();
+    if (argv['use-installed']) {
+      getPackageVersion(MACOSPKG);
+      const generateMacOS = require(reactNativeMacOSGeneratePath());
+      generateMacOS(process.cwd(), name, {overwrite, verbose});
+      return;
+    }
+
+    let version = argv.version;
     const reactNativeMacOSVersion = getReactNativeMacOSVersion();
     const reactNativeMacOSLatestVersion =
       await getLatestMatchingReactNativeMacOSVersion('latest');

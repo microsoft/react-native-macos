@@ -3,7 +3,11 @@
   "private": true,
   "version": "1000.0.0",
   "license": "MIT",
-  "packageManager": "yarn@4.13.0",
+  "packageManager": "yarn@4.18.1",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/microsoft/react-native-macos"
+  },
   "scripts": {
     "android": "yarn --cwd packages/rn-tester android",
     "build-android": "./gradlew :packages:react-native:ReactAndroid:build",
@@ -34,7 +38,11 @@
     "test": "jest",
     "fantom": "./scripts/fantom.sh",
     "trigger-react-native-release": "node ./scripts/releases-local/trigger-react-native-release.js",
-    "update-lock": "npx yarn-deduplicate"
+    "update-lock": "npx yarn-deduplicate",
+    "change": "node .github/scripts/change.mts",
+    "change:check": "node .github/scripts/change.mts --check",
+    "changeset": "changeset",
+    "changeset:version": "node .github/scripts/changeset-version-with-postbump.mts"
   },
   "workspaces": [
     "packages/*",
@@ -53,12 +61,12 @@
     "@babel/plugin-transform-regenerator": "^7.24.7",
     "@babel/preset-env": "^7.25.3",
     "@babel/preset-flow": "^7.24.7",
+    "@changesets/cli": "^3.0.3",
     "@electron/packager": "^18.3.6",
     "@jest/create-cache-key-function": "^29.7.0",
     "@microsoft/api-extractor": "^7.52.2",
-    "@nx/js": "^22.6.5",
-    "@react-native/metro-babel-transformer": "0.81.6",
-    "@react-native/metro-config": "0.81.6",
+    "@react-native/metro-babel-transformer": "workspace:*",
+    "@react-native/metro-config": "workspace:*",
     "@tsconfig/node22": "22.0.2",
     "@types/react": "^19.1.4",
     "@typescript-eslint/parser": "^7.1.1",
@@ -102,7 +110,6 @@
     "micromatch": "^4.0.4",
     "node-fetch": "^2.2.0",
     "nullthrows": "^1.1.1",
-    "nx": "21.4.1",
     "prettier": "2.8.8",
     "prettier-plugin-hermes-parser": "0.29.1",
     "react": "19.1.4",
