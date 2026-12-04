@@ -1,54 +1,40 @@
+# Generated from Workflow.pkl. DO NOT EDIT.
 name: Deploy to GitHub Pages
-
-on:
-  # Runs on pushes targeting the default branch
+'on':
   push:
-    branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
-
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+    branches:
+    - main
+  workflow_dispatch: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
 permissions:
   contents: read
-  pages: write
   id-token: write
-
-# Allow only one concurrent deployment, skipping runs queued between the run
-# in-progress and latest queued. However, do NOT cancel in-progress runs as we
-# want to allow these production deployments to complete.
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
-
+  pages: write
 jobs:
-  # Build job
   build:
     uses: ./.github/workflows/microsoft-build-website.yml
-
-  # Prepare for Pages deployment
   prepare-pages:
-    runs-on: ubuntu-24.04
     needs: build
+    runs-on: ubuntu-24.04
     steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: website-build
-          path: ./docsite/build
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./docsite/build
-
-  # Deployment job
+    - name: Download build artifacts
+      uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      with:
+        name: website-build
+        path: ./docsite/build
+    - name: Upload Pages artifact
+      uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      with:
+        path: ./docsite/build
   deploy:
+    needs: prepare-pages
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-24.04
-    needs: prepare-pages
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

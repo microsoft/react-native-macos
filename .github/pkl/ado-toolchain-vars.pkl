@@ -1,0 +1,23 @@
+/// Generates `.ado/templates/toolchain-vars.yml` from `.github/pkl/toolchain.pkl`.
+///
+/// Run from repository root:
+///   pkl eval --project-dir .github/pkl .github/pkl/ado-toolchain-vars.pkl -o .ado/templates/toolchain-vars.yml
+module microsoft.ci.adoToolchainVars
+
+import "toolchain.pkl"
+
+variables {
+  nodeVersion = toolchain.nodeVersion
+  javaVersion = toolchain.javaVersion
+  xcodeDeveloperDir = toolchain.xcodeDeveloperDir
+  cmakeVersion = toolchain.cmakeVersion
+}
+
+output {
+  text =
+    """
+    # Generated from .github/pkl/toolchain.pkl. DO NOT EDIT.
+    \(super.text)
+    """
+  renderer = new YamlRenderer {}
+}

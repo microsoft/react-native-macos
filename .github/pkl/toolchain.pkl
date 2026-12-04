@@ -1,0 +1,29 @@
+/// Single source of truth for CI toolchain versions and runner images.
+///
+/// Consumed by:
+/// - GitHub Actions workflows in `.github/pkl/workflows/*.pkl`
+/// - Azure Pipelines via `.github/pkl/ado-toolchain-vars.pkl` -> `.ado/templates/toolchain-vars.yml`
+module microsoft.ci.toolchain
+
+/// Exact Node.js version used in Azure Pipelines (`UseNode@1`) and GitHub Actions (`setup-node`).
+nodeVersion: String = "22.22.0"
+
+/// Major Node.js version when a workflow only pins the major line.
+nodeMajor: String = "22"
+
+/// Java JDK version for Android / Node tooling jobs.
+javaVersion: String = "17"
+
+/// Active Xcode developer directory on macOS runners.
+xcodeDeveloperDir: String = "/Applications/Xcode_26.2.app"
+
+/// CMake version installed on Apple / native build jobs.
+cmakeVersion: String = "3.31.9"
+
+/// Standard GitHub-hosted runner labels.
+runners {
+  ubuntu = "ubuntu-latest"
+  ubuntu24 = "ubuntu-24.04"
+  macos = "macos-26"
+  macosHermes = "macos-15"
+}

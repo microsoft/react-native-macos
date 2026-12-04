@@ -1,59 +1,46 @@
+# Generated from Workflow.pkl. DO NOT EDIT.
 name: Publish to npm
-
-on:
+'on':
   push:
     branches:
-      - "*-stable"
-
+    - '*-stable'
 jobs:
   publish:
     name: Publish to npm
-    runs-on: ubuntu-latest
-
     if: github.repository == 'microsoft/react-native-macos'
-
-    # Matches the environment name registered as a Trusted Publisher on npmjs.com.
-    environment: npm-publish
-
     permissions:
       contents: read
       id-token: write
-
+    runs-on: ubuntu-latest
+    environment: npm-publish
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          filter: blob:none
-          fetch-depth: 0
-
-      - name: Setup toolchain
-        uses: ./.github/actions/microsoft-setup-toolchain
-        with:
-          node-version: "22"
-
-      - name: Install dependencies
-        run: yarn install --immutable
-
-      - name: Verify release config
-        id: configure-publish
-        run: node .ado/scripts/configure-publish.mts --verbose
-
-      - name: Configure yarn for npm publishing
-        if: steps.configure-publish.outputs.publish_react_native_macos == '1'
-        run: |
-          yarn config set npmPublishAccess public
-          yarn config set npmPublishRegistry "https://registry.npmjs.org"
-
-      - name: Publish packages
-        if: steps.configure-publish.outputs.publish_react_native_macos == '1'
-        run: |
-          yarn workspaces foreach -vv --all --topological --no-private npm publish \
-            --provenance \
-            --tag "${{ steps.configure-publish.outputs.publishTag }}" \
-            --tolerate-republish
-
-      - name: Remove npm auth configuration
-        if: always()
-        run: |
-          yarn config unset npmPublishAccess || true
-          yarn config unset npmPublishRegistry || true
+    - name: Checkout
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      with:
+        persist-credentials: false
+        filter: blob:none
+        fetch-depth: 0
+    - name: Set up Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22.22.0
+        registry-url: https://registry.npmjs.org
+        cache: yarn
+    - name: Install dependencies
+      run: yarn install --immutable
+    - name: Verify release config
+      id: configure-publish
+      run: node .ado/scripts/configure-publish.mts --verbose
+    - name: Configure yarn for npm publishing
+      if: steps.configure-publish.outputs.publish_react_native_macos == '1'
+      run: |-
+        yarn config set npmPublishAccess public
+        yarn config set npmPublishRegistry "https://registry.npmjs.org"
+    - name: Publish packages
+      if: steps.configure-publish.outputs.publish_react_native_macos == '1'
+      run: yarn workspaces foreach -vv --all --topological --no-private npm publish   --provenance   --tag "${{ steps.configure-publish.outputs.publishTag }}"   --tolerate-republish
+    - name: Remove npm auth configuration
+      if: always()
+      run: |-
+        yarn config unset npmPublishAccess || true
+        yarn config unset npmPublishRegistry || true

@@ -1,0 +1,67 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "@com.github.actions/catalog.pkl"
+import "../toolchain.pkl"
+
+name = "Deploy to GitHub Pages"
+
+on {
+  push {
+    branches {
+      "main"
+    }
+  }
+  workflow_dispatch {}
+}
+
+permissions {
+  contents = "read"
+  pages = "write"
+  `id-token` = "write"
+}
+
+concurrency {
+  group = "pages"
+  `cancel-in-progress` = false
+}
+
+jobs {
+  ["build"] {
+    uses = "./.github/workflows/microsoft-build-website.yml"
+  }
+
+  ["prepare-pages"] {
+    `runs-on` = toolchain.runners.ubuntu24
+    needs = "build"
+    steps {
+      (catalog.`actions/download-artifact@v5`) {
+        name = "Download build artifacts"
+        with {
+          name = "website-build"
+          path = "./docsite/build"
+        }
+      }
+      (catalog.`actions/upload-pages-artifact@v3`) {
+        name = "Upload Pages artifact"
+        with {
+          path = "./docsite/build"
+        }
+      }
+    }
+  }
+
+  ["deploy"] {
+    environment {
+      name = "github-pages"
+      url = "${{ steps.deployment.outputs.page_url }}"
+    }
+    `runs-on` = toolchain.runners.ubuntu24
+    needs = "prepare-pages"
+    steps {
+      (catalog.`actions/deploy-pages@v4`) {
+        name = "Deploy to GitHub Pages"
+        id = "deployment"
+      }
+    }
+  }
+}

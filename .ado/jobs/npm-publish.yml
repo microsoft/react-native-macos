@@ -6,6 +6,7 @@ jobs:
     image: cxe-ubuntu-20-04-1es-pt
     os: linux
   variables:
+    - template: /.ado/templates/toolchain-vars.yml@self
     - name: BUILDSECMON_OPT_IN
       value: true
 
@@ -24,8 +25,8 @@ jobs:
 
     - task: UseNode@1
       inputs:
-        version: '22.22.0'
-      displayName: 'Use Node.js 22.22.0'
+        version: '$(nodeVersion)'
+      displayName: 'Use Node.js $(nodeVersion)'
 
     - template: /.ado/templates/configure-git.yml@self
 

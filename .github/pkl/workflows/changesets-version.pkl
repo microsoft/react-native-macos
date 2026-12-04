@@ -1,0 +1,49 @@
+amends "@com.github.actions/Workflow.pkl"
+
+import "../steps.pkl" as common
+import "../toolchain.pkl"
+
+name = "Changesets Version Bump"
+
+on {
+  push {
+    branches {
+      "*-stable"
+    }
+  }
+  workflow_dispatch {}
+}
+
+jobs {
+  ["version"] {
+    name = "Create Version Bump PR"
+    `runs-on` = toolchain.runners.ubuntu
+    `if` = "${{ github.repository == 'microsoft/react-native-macos' }}"
+    steps {
+      (common.checkout) { name = "Checkout" }
+      ...common.setupToolchain.steps
+      new {
+        name = "Install dependencies"
+        run = "yarn install --immutable"
+      }
+      (common.createGithubAppToken) {
+        name = "Generate token for version PR"
+        with {
+          `permission-contents` = "write"
+          `permission-pull-requests` = "write"
+        }
+      }
+      new {
+        name = "Create Version Bump PR"
+        uses = "changesets/action@v1"
+        with {
+          ["version"] = "yarn changeset:version"
+          ["createGithubReleases"] = false
+        }
+        env {
+          ["GITHUB_TOKEN"] = "${{ steps.app-token.outputs.token }}"
+        }
+      }
+    }
+  }
+}
