@@ -24,7 +24,7 @@ jobs:
       contents: read # to check out repo (actions/checkout)
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false # recommended: do not persist git credentials on disk
 
@@ -36,7 +36,7 @@ jobs:
 
       - name: Select Changesets mode
         id: select-mode
-        uses: changesets/action/select-mode@v2
+        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2
 
   version:
     if: needs.select-mode.outputs.mode == 'version' && github.repository == 'microsoft/react-native-macos'
@@ -49,7 +49,7 @@ jobs:
       pull-requests: write # to create pull request (changesets/action/version)
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false # recommended: do not persist git credentials on disk
 
@@ -64,7 +64,7 @@ jobs:
         run: node .ado/scripts/configure-publish.mts --verbose
 
       - name: Generate token for version PR
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         id: app-token
         with:
           app-id: ${{ vars.APP_ID }}
@@ -74,7 +74,7 @@ jobs:
 
       - name: Version packages
         id: version
-        uses: changesets/action/version@v2
+        uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: yarn changeset:version
@@ -92,7 +92,7 @@ jobs:
       id-token: write # for trusted publishing (changesets/action/publish)
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false # recommended: do not persist git credentials on disk
 
@@ -107,7 +107,7 @@ jobs:
         run: node .ado/scripts/configure-publish.mts --verbose
   
       - name: Generate token for release
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         id: app-token
         with:
           app-id: ${{ vars.APP_ID }}
@@ -116,7 +116,7 @@ jobs:
 
       - name: Publish packages
         if: steps.configure-publish.outputs.publish_react_native_macos == '1'
-        uses: changesets/action/publish@v2
+        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: yarn changeset publish --tag "${{ steps.configure-publish.outputs.publishTag }}"
