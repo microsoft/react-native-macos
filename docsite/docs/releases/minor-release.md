@@ -10,9 +10,7 @@ Let's assume that React Native macOS is currently at `0.76`, and React Native `0
 Roughly, the steps look like so:
 
 1. Find the commit that upstreams' `0.77-stable` branched off from `main`. You can use [git merge-base](https://git-scm.com/docs/git-merge-base) to do this, or manually inspect the commit history in the React Native repo.
-2. Merge that commit, which will result in a lot of merge conflicts. Resolving these merge conflicts is the bulk of the work. There's a couple of ways to go about this:
-    1. Resolve all merge conflicts in place there and listing that in your PR notes
-    2. Resolve enough conflictsto make a commit with git diff markers and do the rest as followup to make it easier for reviewers.
+2. Merge that commit, which will result in a lot of merge conflicts. Resolving these merge conflicts is the bulk of the work. Resolve all of them in the merge commit itself and list the conflicted files in your PR notes. Don't commit git conflict markers to resolve in follow-up commits; if a conflict needs a real macOS port, put that port in a separate, well-named commit after the merge.
 3. When your PR is approved and ready to be merged, make sure to choose the option "Create a merge commit", as this preserves commit history and ensures git (and Github) accurately list hwo many commits ahead or behind of React Native we are: 
     - ![Github ahead behind](../../static/img/github_ahead_behind.png)
 

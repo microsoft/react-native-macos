@@ -10,7 +10,7 @@ sources:
   - packages/rn-tester/js/utils/RNTesterList.macos.js
   - .yarnrc.yml#nodeLinker
   - packages/community-cli-plugin/src/commands/start/middleware.js#cli-server-api
-verified: 2026-11-10
+verified: 2026-12-03
 rules: [build-like-ci, open-workspace]
 related: [tooling.commands]
 ---
@@ -49,6 +49,7 @@ NODE_PATH="$PWD/node_modules" node ../react-native/cli.js start
 - The [RNTester build workflow](../../../.github/workflows/microsoft-build-rntester.yml) is the source of truth for the CI runner, schemes, SDKs, and build configuration.
 - When using CocoaPods, the Podfile requires cmake and installs it with Homebrew if it's missing and Homebrew is available. It builds for iOS, macOS, and visionOS.
 - The macOS example list re-exports the iOS list, so an example added to the iOS list also appears on macOS.
+- CI runs `xcodebuild … build` on the RNTester schemes and runs no native unit-test target. A new native unit test isn't run, so prove macOS behavior with an RNTester example instead.
 
 ## Pitfalls
 

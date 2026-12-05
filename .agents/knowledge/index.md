@@ -17,9 +17,11 @@ Vocabulary, budgets, and routes are in [taxonomy.yaml](taxonomy.yaml). The table
 | [a11y.roles](a11y/roles.md) | Changing or debugging how role or accessibilityRole maps to an NSAccessibility role | How role and accessibilityRole become NSAccessibility roles in Paper and Fabric, where the tables differ, and rules for changing them. |
 | [a11y.state](a11y/state.md) | Changing how accessibilityState, AXEnabled, AXSelected, AXExpanded, or AXPress behave on macOS | How accessibilityState and accessibility actions reach macOS AX clients in Paper and Fabric, the gaps on main, and rules for exposing them. |
 | [a11y.text-input](a11y/text-input.md) | Changing TextInput editable, readOnly, disabled, or accessibility behavior on macOS | How TextInput's editable, readOnly, and accessibility props behave on macOS compared with other platforms, and the AX traps of its backing views. |
+| [apple.rctuikit](apple/rctuikit.md) | Writing or reviewing native code that uses UIKit or AppKit types, or changing RCTUIKit | When to use RCTPlatform aliases, RCTUI subclasses, or a new shim when native code must compile against both UIKit and AppKit. |
 | [evals.knowledge-checks](evals/knowledge-checks.md) | A knowledge check fails, or you are changing knowledge.mts or its checks | Catalog of the KC checks that knowledge.mts runs on agent knowledge files, with severity and how to fix each failure. |
-| [fork.diff-tags](fork/diff-tags.md) | Changing a file that upstream React Native also has, or adding a fork-only file | How to mark macOS changes in shared upstream files so merges and audits can find every fork diff. |
+| [fork.diff-tags](fork/diff-tags.md) | Changing a file that upstream React Native also has, or adding a fork-only file | How to change shared upstream files and mark every macOS change so merges and audits can find each fork diff. |
 | [fork.ownership](fork/ownership.md) | Adding a file, choosing where fork content goes, or editing configs that upstream also ships | Which paths the fork owns, which it shares with upstream, and which it must never edit. |
+| [fork.upstream-merge](fork/upstream-merge.md) | Preparing, resolving, or reviewing a PR that merges upstream React Native commits into the fork | Rules for preparing and reviewing a PR that merges upstream React Native commits into main, a merge branch, or a stable branch. |
 | [fork.upstream-sync](fork/upstream-sync.md) | Reviewing a large upstream version merge or deciding which release fixes to forward-port to main | Classify local fixes from a version-sync branch before forwarding them to main. |
 | [process.pull-requests](process/pull-requests.md) | Writing a commit or PR title or body, adding a Changeset, or backporting to a stable branch | PR titles, the PR body template, Changesets, and backport conventions for react-native-macos. |
 | [testing.ax-probes](testing/ax-probes.md) | Verifying a macOS accessibility, focus, or Tab-order change in a running app | Check what macOS accessibility clients see in RNTester-macOS with a small out-of-process AX probe, osascript keys, and testIDs. |
@@ -36,6 +38,7 @@ Vocabulary, budgets, and routes are in [taxonomy.yaml](taxonomy.yaml). The table
 | Skill | Use when |
 | --- | --- |
 | [`rnmacos-organize-knowledge`](../skills/rnmacos-organize-knowledge/SKILL.md) | Record, update, move, or retire react-native-macos agent knowledge in AGENTS.md, .agents/knowledge topics, rnmacos-* skills, and path pointers. |
+| [`rnmacos-review-pr`](../skills/rnmacos-review-pr/SKILL.md) | Review a react-native-macos pull request, branch, or local diff against the fork's standards, including upstream merge PRs and backports. |
 
 <!-- END GENERATED: skills -->
 
