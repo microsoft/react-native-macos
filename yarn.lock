@@ -6782,23 +6782,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@react-native-macos/virtualized-lists@workspace:*, @react-native-macos/virtualized-lists@workspace:packages/virtualized-lists":
-  version: 0.0.0-use.local
-  resolution: "@react-native-macos/virtualized-lists@workspace:packages/virtualized-lists"
-  dependencies:
-    invariant: "npm:^2.2.4"
-    nullthrows: "npm:^1.1.1"
-    react-test-renderer: "npm:19.2.0"
-  peerDependencies:
-    "@types/react": ^19.2.0
-    react: "*"
-    react-native: "*"
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-  languageName: unknown
-  linkType: soft
-
 "@react-native/assets-registry@workspace:*, @react-native/assets-registry@workspace:packages/assets":
   version: 0.0.0-use.local
   resolution: "@react-native/assets-registry@workspace:packages/assets"
@@ -7178,6 +7161,23 @@ __metadata:
 "@react-native/typescript-config@workspace:packages/typescript-config":
   version: 0.0.0-use.local
   resolution: "@react-native/typescript-config@workspace:packages/typescript-config"
+  languageName: unknown
+  linkType: soft
+
+"@react-native/virtualized-lists@workspace:*, @react-native/virtualized-lists@workspace:packages/virtualized-lists":
+  version: 0.0.0-use.local
+  resolution: "@react-native/virtualized-lists@workspace:packages/virtualized-lists"
+  dependencies:
+    invariant: "npm:^2.2.4"
+    nullthrows: "npm:^1.1.1"
+    react-test-renderer: "npm:19.2.0"
+  peerDependencies:
+    "@types/react": ^19.2.0
+    react: "*"
+    react-native: "*"
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
   languageName: unknown
   linkType: soft
 
@@ -21148,13 +21148,13 @@ __metadata:
   resolution: "react-native-macos@workspace:packages/react-native"
   dependencies:
     "@jest/create-cache-key-function": "npm:^29.7.0"
-    "@react-native-macos/virtualized-lists": "workspace:*"
     "@react-native/assets-registry": "workspace:*"
     "@react-native/codegen": "workspace:*"
     "@react-native/community-cli-plugin": "workspace:*"
     "@react-native/gradle-plugin": "workspace:*"
     "@react-native/js-polyfills": "workspace:*"
     "@react-native/normalize-colors": "workspace:*"
+    "@react-native/virtualized-lists": "workspace:*"
     abort-controller: "npm:^3.0.0"
     anser: "npm:^1.4.9"
     ansi-regex: "npm:^5.0.0"

@@ -24,7 +24,7 @@ import type {
   ListViewToken,
   ViewabilityConfigCallbackPair,
   VirtualizedListProps,
-} from '@react-native-macos/virtualized-lists'; // [macOS]
+} from '@react-native/virtualized-lists';
 
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
 import {type ScrollResponderType} from '../Components/ScrollView/ScrollView';
@@ -37,7 +37,7 @@ import {
   getOffsetToShowRow,
   getSelectionKeyAction,
 } from './ListSelection'; // [macOS]
-import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
+import VirtualizedLists from '@react-native/virtualized-lists';
 import memoizeOne from 'memoize-one';
 import * as React from 'react';
 
