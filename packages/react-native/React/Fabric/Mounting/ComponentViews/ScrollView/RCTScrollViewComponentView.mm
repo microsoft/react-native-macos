@@ -97,9 +97,11 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
   [view setFrameOrigin:origin];
 }
 
-// The document view, which counts from the bottom while the list is inverted.
+// The document view, which counts from the bottom while vertically inverted and mirrors its
+// content horizontally while horizontally inverted.
 @interface RCTScrollViewContainerView : RCTUIView
 @property (nonatomic, assign) BOOL inverted;
+@property (nonatomic, assign) BOOL invertsSubviewsHorizontally;
 @end
 
 @implementation RCTScrollViewContainerView
@@ -115,6 +117,32 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
   RCTRelayoutLayer(self);
   for (RCTPlatformView *subview in self.subviews) {
     RCTRelayoutLayer(subview);
+  }
+}
+
+- (void)setInvertsSubviewsHorizontally:(BOOL)invertsSubviewsHorizontally
+{
+  if (_invertsSubviewsHorizontally == invertsSubviewsHorizontally) {
+    return;
+  }
+  _invertsSubviewsHorizontally = invertsSubviewsHorizontally;
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyFrameForSuperview];
+    }
+  }
+}
+
+- (void)setFrame:(CGRect)frame
+{
+  BOOL widthChanged = self.frame.size.width != frame.size.width;
+  [super setFrame:frame];
+  if (widthChanged && _invertsSubviewsHorizontally) {
+    for (RCTPlatformView *subview in self.subviews) {
+      if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+        [(RCTViewComponentView *)subview applyFrameForSuperview];
+      }
+    }
   }
 }
 
@@ -143,6 +171,7 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
 @implementation RCTScrollViewComponentView {
 #if TARGET_OS_OSX // [macOS
   BOOL _isInverted;
+  BOOL _isHorizontallyInverted;
 #endif // macOS]
   ScrollViewShadowNode::ConcreteState::Shared _state;
   CGSize _contentSize;
@@ -204,7 +233,7 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
     [self addSubview:_scrollView];
 
 #if !TARGET_OS_OSX // [macOS]
-    _containerView = [[RCTUIView alloc] initWithFrame:CGRectZero];
+    _containerView = [[UIView alloc] initWithFrame:CGRectZero];
     [_scrollView addSubview:_containerView];
 #else // [macOS
     _containerView = [[RCTScrollViewContainerView alloc] initWithFrame:CGRectZero];
@@ -393,6 +422,12 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
            oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics
 {
+#if TARGET_OS_OSX // [macOS
+  BOOL preserveHorizontalInversion =
+      _isHorizontallyInverted && layoutMetrics.frame.size.width != oldLayoutMetrics.frame.size.width;
+  CGFloat logicalOffsetX =
+      preserveHorizontalInversion ? ([self _maxHorizontalOffset] - _scrollView.contentOffset.x) : 0;
+#endif // macOS]
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
   if (layoutMetrics.layoutDirection != oldLayoutMetrics.layoutDirection) {
     CGAffineTransform transform = (layoutMetrics.layoutDirection == LayoutDirection::LeftToRight)
@@ -404,18 +439,41 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     _scrollView.transform = transform;
 #endif // [macOS]
   }
+#if TARGET_OS_OSX // [macOS
+  if (preserveHorizontalInversion) {
+    _scrollView.contentSize = [self _containerSizeForContentSize:_contentSize];
+    _scrollView.contentOffset =
+        CGPointMake([self _maxHorizontalOffset] - logicalOffsetX, _scrollView.contentOffset.y);
+  }
+#endif // macOS]
 }
 
 #if TARGET_OS_OSX // [macOS
-// An inverted list gives its ScrollView scaleY(-1), as on iOS. Here the document view and the
-// content count from the bottom instead (see RCTViewComponentView's invertsSubviewsVertically),
-// so AppKit's scrolling, hit-testing and pointer tracking match what is drawn, and a content
-// offset still counts from the list's first item.
+- (CGFloat)_maxHorizontalOffset
+{
+  return fmax(0.0, _scrollView.contentSize.width - _scrollView.bounds.size.width);
+}
+
+- (CGSize)_containerSizeForContentSize:(CGSize)contentSize
+{
+  if (_isHorizontallyInverted) {
+    return CGSizeMake(fmax(contentSize.width, _scrollView.bounds.size.width), contentSize.height);
+  }
+  return contentSize;
+}
+
+// An inverted list gives its ScrollView scaleY(-1) (vertical) or scaleX(-1) (horizontal), as on
+// iOS. Here the document view and content invert natively instead (see RCTViewComponentView's
+// invertsSubviewsVertically / invertsSubviewsHorizontally), so AppKit's scrolling, hit-testing,
+// pointer tracking and accessibility frames match what is drawn, and a content offset still
+// counts from the list's first item.
 - (void)setTransform3D:(CATransform3D)transform3D
 {
   BOOL isInverted = CATransform3DEqualToTransform(transform3D, CATransform3DMakeScale(1, -1, 1));
-  [super setTransform3D:isInverted ? CATransform3DIdentity : transform3D];
+  BOOL isHorizontallyInverted = CATransform3DEqualToTransform(transform3D, CATransform3DMakeScale(-1, 1, 1));
+  [super setTransform3D:(isInverted || isHorizontallyInverted) ? CATransform3DIdentity : transform3D];
   [self applyInversion:isInverted];
+  [self applyHorizontalInversion:isHorizontallyInverted];
 }
 
 - (void)applyInversion:(BOOL)isInverted
@@ -435,6 +493,27 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   _scrollView.documentView = nil;
   _scrollView.documentView = _containerView;
   _scrollView.contentOffset = contentOffset;
+  [self _forceDispatchNextScrollEvent];
+  [self scrollViewDidScroll:_scrollView];
+}
+
+- (void)applyHorizontalInversion:(BOOL)isHorizontallyInverted
+{
+  if (_isHorizontallyInverted == isHorizontallyInverted) {
+    return;
+  }
+  CGFloat currentX = _scrollView.contentOffset.x;
+  CGFloat oldMaxX = [self _maxHorizontalOffset];
+  _isHorizontallyInverted = isHorizontallyInverted;
+
+  ((RCTScrollViewContainerView *)_containerView).invertsSubviewsHorizontally = isHorizontallyInverted;
+  if ([_contentView isKindOfClass:[RCTViewComponentView class]]) {
+    ((RCTViewComponentView *)_contentView).invertsSubviewsHorizontally = isHorizontallyInverted;
+  }
+  _scrollView.contentSize = [self _containerSizeForContentSize:_contentSize];
+  CGFloat newMaxX = [self _maxHorizontalOffset];
+  _scrollView.contentOffset = CGPointMake(
+      isHorizontallyInverted ? (newMaxX - currentX) : (oldMaxX - currentX), _scrollView.contentOffset.y);
   [self _forceDispatchNextScrollEvent];
   [self scrollViewDidScroll:_scrollView];
 }
@@ -615,6 +694,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     // This is not easily done because we need to flip the order of method calls for
     // ShadowViewMutation::Insert. updateLayout must come before updateState.
 
+#if TARGET_OS_OSX // [macOS
+    if (_isHorizontallyInverted) {
+      contentOffset.x = [self _maxHorizontalOffset] - contentOffset.x;
+    }
+#endif // macOS]
     _scrollView.contentOffset = contentOffset;
   }
 
@@ -624,12 +708,28 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     return;
   }
 
+#if !TARGET_OS_OSX // [macOS]
   _contentSize = contentSize;
   _containerView.frame = CGRect{RCTCGPointFromPoint(data.contentBoundingRect.origin), contentSize};
 
   [self _preserveContentOffsetIfNeededWithBlock:^{
     self->_scrollView.contentSize = contentSize;
   }];
+#else // [macOS
+  CGFloat logicalOffsetX = _isHorizontallyInverted ? ([self _maxHorizontalOffset] - _scrollView.contentOffset.x) : 0;
+  _contentSize = contentSize;
+  CGSize containerSize = [self _containerSizeForContentSize:contentSize];
+  _containerView.frame = CGRect{RCTCGPointFromPoint(data.contentBoundingRect.origin), containerSize};
+
+  [self _preserveContentOffsetIfNeededWithBlock:^{
+    self->_scrollView.contentSize = containerSize;
+  }];
+
+  if (_isHorizontallyInverted) {
+    _scrollView.contentOffset =
+        CGPointMake([self _maxHorizontalOffset] - logicalOffsetX, _scrollView.contentOffset.y);
+  }
+#endif // macOS]
 }
 
 - (RCTPlatformView *)betterHitTest:(CGPoint)point withEvent:(UIEvent *)event // [macOS]
@@ -703,6 +803,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 #if TARGET_OS_OSX // [macOS
     if ([childComponentView isKindOfClass:[RCTViewComponentView class]]) {
       ((RCTViewComponentView *)childComponentView).invertsSubviewsVertically = _isInverted;
+      ((RCTViewComponentView *)childComponentView).invertsSubviewsHorizontally = _isHorizontallyInverted;
     }
 #endif // macOS]
   }
@@ -713,6 +814,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 #if TARGET_OS_OSX // [macOS
   if ([childComponentView isKindOfClass:[RCTViewComponentView class]]) {
     ((RCTViewComponentView *)childComponentView).invertsSubviewsVertically = NO;
+    ((RCTViewComponentView *)childComponentView).invertsSubviewsHorizontally = NO;
   }
 #endif // macOS]
   [childComponentView removeFromSuperview];
@@ -748,15 +850,26 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 {
   auto metrics = ScrollViewEventEmitter::Metrics{};
   metrics.contentSize = RCTSizeFromCGSize(_scrollView.contentSize);
+#if TARGET_OS_OSX // [macOS
+  if (_isHorizontallyInverted) {
+    metrics.contentSize = RCTSizeFromCGSize(_contentSize);
+  }
+#endif // macOS]
   metrics.contentOffset = RCTPointFromCGPoint(_scrollView.contentOffset);
   metrics.contentInset = RCTEdgeInsetsFromUIEdgeInsets(_scrollView.contentInset);
   metrics.containerSize = RCTSizeFromCGSize(_scrollView.bounds.size);
   metrics.zoomScale = _scrollView.zoomScale;
   metrics.timestamp = CACurrentMediaTime();
 
+#if !TARGET_OS_OSX // [macOS]
   if (_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) {
     metrics.contentOffset.x = metrics.contentSize.width - metrics.containerSize.width - metrics.contentOffset.x;
   }
+#else // [macOS
+  if ((_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) != _isHorizontallyInverted) {
+    metrics.contentOffset.x = [self _maxHorizontalOffset] - metrics.contentOffset.x;
+  }
+#endif // macOS]
 
   return metrics;
 }
@@ -835,6 +948,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   _avoidAdjustmentForMaintainVisibleContentPosition = enableImmediateUpdateModeForContentOffsetChanges;
 
   auto contentOffset = RCTPointFromCGPoint(_scrollView.contentOffset);
+#if TARGET_OS_OSX // [macOS
+  if (_isHorizontallyInverted) {
+    contentOffset.x = [self _maxHorizontalOffset] - contentOffset.x;
+  }
+#endif // macOS]
   BOOL isAccessibilityAPIUsed = _isAccessibilityAPIUsed;
   _state->updateState(
       [contentOffset, isAccessibilityAPIUsed](
@@ -1248,10 +1366,16 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 - (void)scrollToOffset:(CGPoint)offset animated:(BOOL)animated
 {
+#if !TARGET_OS_OSX // [macOS]
   if (_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) {
     // Adjusting offset.x in right to left layout direction.
     offset.x = self.contentSize.width - _scrollView.frame.size.width - offset.x;
   }
+#else // [macOS
+  if ((_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) != _isHorizontallyInverted) {
+    offset.x = [self _maxHorizontalOffset] - offset.x;
+  }
+#endif // macOS]
 
   if (CGPointEqualToPoint(_scrollView.contentOffset, offset)) {
     return;

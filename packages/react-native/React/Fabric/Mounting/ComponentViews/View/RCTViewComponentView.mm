@@ -936,6 +936,13 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
   if (_swiftUIWrapper != nullptr) {
     [_swiftUIWrapper updateLayoutWithBounds:self.bounds];
   }
+
+#if TARGET_OS_OSX // [macOS
+  [self applyFrameForSuperview];
+  if (_invertsSubviewsHorizontally && layoutMetrics.frame.size.width != oldLayoutMetrics.frame.size.width) {
+    [self updateSubviewFramesForHorizontalInversion];
+  }
+#endif // macOS]
 }
 
 - (BOOL)isJSResponder
@@ -2514,6 +2521,11 @@ static BOOL RCTIsVerticalFlip(CATransform3D transform)
   return CATransform3DEqualToTransform(transform, CATransform3DMakeScale(1, -1, 1));
 }
 
+static BOOL RCTIsHorizontalFlip(CATransform3D transform)
+{
+  return CATransform3DEqualToTransform(transform, CATransform3DMakeScale(-1, 1, 1));
+}
+
 // AppKit works out where a view's layer goes, flipped or not, when the view's frame is set.
 static void RCTRelayoutLayer(RCTPlatformView *view)
 {
@@ -2542,6 +2554,44 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
   }
 }
 
+- (void)setInvertsSubviewsHorizontally:(BOOL)invertsSubviewsHorizontally
+{
+  if (_invertsSubviewsHorizontally == invertsSubviewsHorizontally) {
+    return;
+  }
+  _invertsSubviewsHorizontally = invertsSubviewsHorizontally;
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyTransform3DForSuperview];
+      [(RCTViewComponentView *)subview applyFrameForSuperview];
+    }
+  }
+}
+
+- (void)updateSubviewFramesForHorizontalInversion
+{
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyFrameForSuperview];
+    }
+  }
+}
+
+- (void)applyFrameForSuperview
+{
+  if (_layoutMetrics == EmptyLayoutMetrics) {
+    return;
+  }
+  CGRect frame = RCTCGRectFromRect(_layoutMetrics.frame);
+  if ([self.superview respondsToSelector:@selector(invertsSubviewsHorizontally)] &&
+      [(id)self.superview invertsSubviewsHorizontally]) {
+    frame.origin.x = self.superview.bounds.size.width - frame.origin.x - frame.size.width;
+  }
+  if (!CGRectEqualToRect(self.frame, frame)) {
+    self.frame = frame;
+  }
+}
+
 - (void)setTransform3D:(CATransform3D)transform3D
 {
   _requestedTransform3D = transform3D;
@@ -2550,15 +2600,19 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
 
 - (CATransform3D)transform3DForSuperview
 {
-  BOOL isInvertedCell = RCTIsVerticalFlip(_requestedTransform3D) &&
-      [self.superview isKindOfClass:[RCTViewComponentView class]] &&
-      ((RCTViewComponentView *)self.superview).invertsSubviewsVertically;
-  return isInvertedCell ? CATransform3DIdentity : _requestedTransform3D;
+  if ([self.superview isKindOfClass:[RCTViewComponentView class]]) {
+    RCTViewComponentView *superview = (RCTViewComponentView *)self.superview;
+    if ((RCTIsVerticalFlip(_requestedTransform3D) && superview.invertsSubviewsVertically) ||
+        (RCTIsHorizontalFlip(_requestedTransform3D) && superview.invertsSubviewsHorizontally)) {
+      return CATransform3DIdentity;
+    }
+  }
+  return _requestedTransform3D;
 }
 
 - (void)applyTransform3DForSuperview
 {
-  if (RCTIsVerticalFlip(_requestedTransform3D)) {
+  if (RCTIsVerticalFlip(_requestedTransform3D) || RCTIsHorizontalFlip(_requestedTransform3D)) {
     [super setTransform3D:[self transform3DForSuperview]];
   }
 }
@@ -2567,6 +2621,7 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
 {
   [super viewDidMoveToSuperview];
   [self applyTransform3DForSuperview];
+  [self applyFrameForSuperview];
 }
 
 - (void)updateTrackingAreas
