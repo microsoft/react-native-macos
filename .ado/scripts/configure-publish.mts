@@ -226,6 +226,14 @@ if (isDirectRun) {
       const tagInfo = getPublishTags(stateInfo, branch, options.tag);
       log(`Expected npm tags: ${tagInfo.npmTags.join(', ')}`);
 
+      const releaseVersion = branch.replace(/-stable$/, '');
+      if (process.env['GITHUB_OUTPUT']) {
+        fs.appendFileSync(
+          process.env['GITHUB_OUTPUT'],
+          `releaseScope=${releaseVersion}, release\n`,
+        );
+      }
+
       await enablePublishing(tagInfo, options);
     } else {
       echo(`ℹ️ Branch '${branch}' is not main or a stable branch — skipping`);
