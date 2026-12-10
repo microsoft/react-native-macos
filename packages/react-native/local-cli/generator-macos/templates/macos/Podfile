@@ -1,28 +1,28 @@
-require 'pathname'
+# Resolve react-native-macos with node to allow for hoisting
+rn_macos_path = File.dirname(Pod::Executable.execute_command('node', ['-p',
+  'require.resolve(
+    "react-native-macos/package.json",
+    {paths: [process.argv[1]]},
+  )', __dir__]).strip)
 
-ws_dir = Pathname.new(__dir__)
-ws_dir = ws_dir.parent until
-  File.exist?("#{ws_dir}/node_modules/react-native-macos/scripts/react_native_pods.rb") ||
-  ws_dir.expand_path.to_s == '/'
-require "#{ws_dir}/node_modules/react-native-macos/scripts/react_native_pods.rb"
+require File.join(rn_macos_path, 'scripts/react_native_pods.rb')
 
 prepare_react_native_project!
 
 target 'HelloWorld-macOS' do
-  platform :macos, '14.0'
+  platform :macos, min_macos_version_supported
   use_native_modules!
 
-  # Flags change depending on the env values.
-  flags = get_default_flags()
-
   use_react_native!(
-    :path => '../node_modules/react-native-macos',
-    :fabric_enabled => ENV['RCT_NEW_ARCH_ENABLED'] == '1',
+    :path => rn_macos_path,
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
   post_install do |installer|
-    react_native_post_install(installer)
+    react_native_post_install(
+      installer,
+      rn_macos_path
+    )
   end
 end
