@@ -2325,8 +2325,6 @@ enum MouseEventType {
 
 - (void)mouseDown:(NSEvent *)event
 {
-  // Accept mouseDown on views that can't move the window, such as Pressable, so it isn't passed on
-  // to a text field beneath, whose tracking loop would consume the mouseUp the press needs.
   if (self.mouseDownCanMoveWindow) {
     [super mouseDown:event];
   }
