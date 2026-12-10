@@ -400,7 +400,19 @@
 
 - (CGFloat)lastBaselineForSize:(CGSize)size
 {
+#if TARGET_OS_OSX // [macOS
+  NSTextStorage *attributedText = [self textStorageAndLayoutManagerThatFitsSize:size exclusiveOwnership:NO];
+
+  // Yoga can request a descendant's baseline before measuring it during a measure-only pass.
+  if (size.height == CGFLOAT_MAX) {
+    NSLayoutManager *layoutManager = attributedText.layoutManagers.firstObject;
+    NSTextContainer *textContainer = layoutManager.textContainers.firstObject;
+    [layoutManager ensureLayoutForTextContainer:textContainer];
+    size.height = [layoutManager usedRectForTextContainer:textContainer].size.height;
+  }
+#else
   NSAttributedString *attributedText = [self textStorageAndLayoutManagerThatFitsSize:size exclusiveOwnership:NO];
+#endif // macOS]
 
   __block CGFloat maximumDescender = 0.0;
 
