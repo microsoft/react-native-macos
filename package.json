@@ -3,7 +3,11 @@
   "private": true,
   "version": "1000.0.0",
   "license": "MIT",
-  "packageManager": "yarn@4.12.0",
+  "packageManager": "yarn@4.18.1",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/microsoft/react-native-macos"
+  },
   "scripts": {
     "android": "yarn --cwd packages/rn-tester android",
     "build-android": "./gradlew :packages:react-native:ReactAndroid:build",
@@ -47,6 +51,7 @@
   "workspaces": [
     "packages/*",
     "tools/*",
+    "docsite",
     "private/*",
     "!packages/helloworld",
     "!packages/hermes-inspector-msggen",
@@ -65,7 +70,7 @@
     "@babel/runtime": "^7.25.2",
     "@babel/traverse": "^7.25.2",
     "@babel/types": "^7.25.2",
-    "@changesets/cli": "^2.28.1",
+    "@changesets/cli": "^3.0.3",
     "@electron/packager": "^18.3.6",
     "@expo/spawn-async": "^1.7.2",
     "@jest/create-cache-key-function": "^29.7.0",
@@ -162,8 +167,10 @@
     "on-headers": "1.1.0",
     "react-is": "19.2.0",
     "readable-stream": "^4.0.0 <4.4.2",
+    "serialize-javascript": "^7.0.3",
     "shell-quote": "^1.7.3",
-    "tough-cookie": "^4.1.3"
+    "tough-cookie": "^4.1.3",
+    "webpack": ">=5.104.1 <5.106.0"
   },
   "_justification": {
     "@grpc/proto-loader": "Resolves a security issue with protobufjs, one of its dependencies",
@@ -176,7 +183,9 @@
     "minimatch@npm:9.0.3": "Overrides exact 9.0.3 pins that Yarn does not match with a broader range descriptor",
     "minimatch@npm:>=9.0.0 <10.0.0": "Pins the 9.x major line to the latest patched release for recent ReDoS advisories",
     "readable-stream": "Eliminates dependency on outdated string_decoder component",
+    "serialize-javascript": "Earlier versions of serialize-javascript are affected by GHSA-5c6j-r48x-rmvq, and it's a transitive dependency of docusaurus, of which we are already using the latest version.",
     "shell-quote": "Versions prior to 1.7.3 have an RCE vulnerability. Should be removable once we upgrade CLI tools to ^8.0.0 with RN 0.69.",
-    "tough-cookie": "@definitelytyped/dtslint indirectly depends on this through an out-of-date library, and our particular use case doesn't need cookies"
+    "tough-cookie": "@definitelytyped/dtslint indirectly depends on this through an out-of-date library, and our particular use case doesn't need cookies",
+    "webpack": "Earlier versions of webpack are affected by CVE-2025-68458, but versions >=5.106.0 doesn't work with docusaurus, which is being worked on: https://github.com/facebook/docusaurus/issues/11923"
   }
 }

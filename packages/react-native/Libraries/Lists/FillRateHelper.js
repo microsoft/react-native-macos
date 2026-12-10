@@ -10,10 +10,10 @@
 
 'use strict';
 
-import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
+import VirtualizedLists from '@react-native/virtualized-lists';
 
 type FillRateHelperType = typeof VirtualizedLists.FillRateHelper;
 const FillRateHelper: FillRateHelperType = VirtualizedLists.FillRateHelper;
 
-export type {FillRateInfo} from '@react-native-macos/virtualized-lists'; // [macOS]
+export type {FillRateInfo} from '@react-native/virtualized-lists';
 export default FillRateHelper;
