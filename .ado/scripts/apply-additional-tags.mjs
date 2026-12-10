@@ -13,10 +13,7 @@ import * as util from "node:util";
  */
 
 const registry = "https://registry.npmjs.org/";
-const packages = [
-  "@react-native-macos/virtualized-lists",
-  "react-native-macos",
-];
+const packages = ["react-native-macos"];
 
 /**
  * @typedef {{
