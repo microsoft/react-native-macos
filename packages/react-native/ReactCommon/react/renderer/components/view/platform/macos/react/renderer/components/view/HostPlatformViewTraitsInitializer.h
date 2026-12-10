@@ -15,8 +15,6 @@
 namespace facebook::react::HostPlatformViewTraitsInitializer {
 
 inline bool formsStackingContext(const ViewProps& props) {
-  // The default allows mouse-down events to pass through to superviews.
-  // Disabling window dragging needs a native boundary, not enabling it.
   return props.allowsVibrancy || !props.mouseDownCanMoveWindow ||
       props.acceptsFirstMouse || props.hostPlatformEvents.bits.any() ||
       props.tooltip.has_value() || !props.draggedTypes.empty() ||
