@@ -45,5 +45,6 @@ This is Microsoft's macOS fork of React Native. Keep changes merge-friendly, and
 ### Skills
 
 - [`rnmacos-organize-knowledge`](.agents/skills/rnmacos-organize-knowledge/SKILL.md): record, fix, move, or retire agent instructions and knowledge.
+- [`rnmacos-review-pr`](.agents/skills/rnmacos-review-pr/SKILL.md): review a PR or local diff, including upstream merges and backports, against the fork's standards.
 
 <!-- macOS] -->
