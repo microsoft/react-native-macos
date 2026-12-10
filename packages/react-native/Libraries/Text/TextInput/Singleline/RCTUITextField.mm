@@ -225,8 +225,6 @@
 {
   BOOL sizeChanged = !NSEqualSizes(newSize, self.frame.size);
   [super setFrameSize:newSize];
-  // NSTextField resizes the field editor of a field being edited to the cell's drawing rect, which
-  // leaves out the title rect's padding and vertical centering, so the text jumped to the top.
   if (sizeChanged) {
     [self _relocateFieldEditor];
   }
