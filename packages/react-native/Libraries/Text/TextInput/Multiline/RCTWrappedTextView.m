@@ -14,9 +14,7 @@
 #import <React/RCTUITextView.h>
 #import <React/RCTTextAttributes.h>
 
-// NSScrollView keeps every scroll it is sent, even one it cannot follow, so a scroll view around a
-// multiline input stopped scrolling under the pointer. This one passes on what its text cannot
-// follow, deciding once per gesture so that the rest of it, momentum too, goes the same way.
+// Forwards scrollWheel: to nextResponder when the text view cannot scroll in that direction.
 @interface RCTWrappedTextScrollView : RCTUIScrollView
 @end
 
@@ -26,8 +24,6 @@
 
 - (void)scrollWheel:(NSEvent *)event
 {
-  // A wheel's notch has no phase and stands alone; a trackpad gesture starts with MayBegin
-  // (fingers down, no direction yet) or Began.
   BOOL startsGesture = event.phase == NSEventPhaseMayBegin || event.phase == NSEventPhaseBegan ||
       (event.phase == NSEventPhaseNone && event.momentumPhase == NSEventPhaseNone);
   if (startsGesture) {
@@ -47,7 +43,6 @@
     return NO;
   }
 
-  // A positive delta shows what is above or to the left.
   CGFloat up = self.contentView.isFlipped ? -1 : 1;
   CGFloat deltaX = event.scrollingDeltaX;
   CGFloat deltaY = event.scrollingDeltaY;
