@@ -201,7 +201,13 @@
   [self setNeedsLayout];
 #else // [macOS
   ((RCTUITextFieldCell*)self.cell).textContainerInset = _textContainerInset;
+  [self _relocateFieldEditor];
+#endif // macOS]
+}
 
+#if TARGET_OS_OSX // [macOS
+- (void)_relocateFieldEditor
+{
   if (self.currentEditor) {
     NSRange selectedRange = self.currentEditor.selectedRange;
 
@@ -213,8 +219,17 @@
                          start:selectedRange.location
                         length:selectedRange.length];
   }
-#endif // macOS]
 }
+
+- (void)setFrameSize:(NSSize)newSize
+{
+  BOOL sizeChanged = !NSEqualSizes(newSize, self.frame.size);
+  [super setFrameSize:newSize];
+  if (sizeChanged) {
+    [self _relocateFieldEditor];
+  }
+}
+#endif // macOS]
 
 #if TARGET_OS_OSX // [macOS
 
