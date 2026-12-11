@@ -47,11 +47,11 @@ does not undo a completed move or activate a window. Existing `focus()` and
 `blur()` are unchanged.
 
 `timeoutMs` defaults to 1000 ms, with a further 1000 ms for acknowledgment,
-not for moving focus. Omit `focusVisible` and `preventScroll` for AppKit's
-normal behavior. When focus would move, this implementation returns
-`failed` / `unsupported` for `focusVisible: false` or `preventScroll: true`
-rather than hiding a system cue or scrolling and restoring the position.
-An already-focused target ignores both overrides.
+not for moving focus. Set `preventScroll: true` to move focus without
+scrolling the target into view. Omit it or use `false` for normal scrolling.
+It does not suppress later scrolling while editing or navigating with Tab.
+macOS accepts but ignores `focusVisible`: AppKit's cue recommendation is
+reported in the receipt and focus events for either boolean value.
 
 `DesktopFocusFeatureFlags`, exported from `react-native-macos`, provides
 `supportsDesktopFocusEvent()`, `supportsViewRequestFocus()`, and

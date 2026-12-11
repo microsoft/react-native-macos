@@ -262,7 +262,9 @@ export type DesktopFocusEvent = FocusEvent & {
   readonly nativeEvent: {readonly desktopFocus: DesktopFocusState};
 };
 export interface FocusRequestOptions {
+  /** Accepted for portability; macOS leaves the focus cue to AppKit. */
   readonly focusVisible?: boolean | undefined;
+  /** Do not scroll the target into view as a result of this request. */
   readonly preventScroll?: boolean | undefined;
   readonly timeoutMs?: number | undefined;
 }

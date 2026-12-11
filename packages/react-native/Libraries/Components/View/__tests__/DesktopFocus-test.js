@@ -78,7 +78,7 @@ describe('confirmed macOS focus', () => {
       'mount',
       id,
       450,
-      true,
+      false,
       true,
     );
     cancel();
@@ -125,6 +125,10 @@ describe('confirmed macOS focus', () => {
     }
     // $FlowExpectedError[incompatible-call]
     expect(() => requestDesktopFocus(1, 'a', {preventScroll: 1})).toThrow(
+      TypeError,
+    );
+    // $FlowExpectedError[incompatible-call]
+    expect(() => requestDesktopFocus(1, 'a', {focusVisible: 1})).toThrow(
       TypeError,
     );
     await expect(requestDesktopFocus(null, 'a').result).resolves.toEqual({

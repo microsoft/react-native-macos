@@ -11,6 +11,7 @@
 #import <React/RCTBridge.h>
 #import <React/RCTBridgeModule.h>
 #import <React/RCTDesktopFocus.h>
+#import <React/RCTMultilineTextInputView.h>
 #import <React/RCTSinglelineTextInputView.h>
 #import <React/RCTUIKit.h>
 #import <React/RCTUtils.h>
@@ -113,13 +114,13 @@
         return receipt;
       };
 
-      NSDictionary *focused = request(1, @"original", deadline, NO, nil);
+      NSDictionary *focused = request(1, @"original", deadline, YES, nil);
       XCTAssertEqualObjects(focused[@"effect"], @"focused");
       XCTAssertEqual(window.firstResponder, view);
       XCTAssertEqualObjects(focused[@"state"], states.lastObject);
+      XCTAssertEqualObjects(focused[@"state"][@"visibility"], @"visible");
       XCTAssertEqualObjects(focused[@"state"][@"windowActive"], @NO);
       XCTAssertEqualObjects(request(1, @"original", deadline, YES, nil)[@"effect"], @"none");
-      XCTAssertEqualObjects(request(2, @"field", deadline, YES, nil)[@"reason"], @"unsupported");
       XCTAssertEqualObjects(request(2, @"field", 0, NO, nil)[@"reason"], @"timed-out");
       XCTAssertEqualObjects(
           request(
@@ -184,6 +185,104 @@
         XCTAssertFalse(field.reactOwnsDesktopFocus);
       }
     } @finally {
+      [window close];
+    }
+  });
+}
+
+- (void)testDesktopFocusPreventsOnlyTheRequestedReveal
+{
+  RCTUnsafeExecuteOnMainQueueSync(^{
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 240, 100)
+                                                   styleMask:NSWindowStyleMaskTitled
+                                                     backing:NSBackingStoreBuffered
+                                                       defer:NO];
+    window.releasedWhenClosed = NO;
+    NSMutableArray *observers = [NSMutableArray new];
+    @try {
+      NSScrollView * (^scroller)(NSView *, NSRect) = ^NSScrollView *(NSView *parent, NSRect frame) {
+        NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:frame];
+        scroll.documentView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 1000, 100)];
+        [parent addSubview:scroll];
+        return scroll;
+      };
+      NSScrollView *outer = scroller(window.contentView, window.contentView.bounds);
+      NSScrollView *inner = scroller(outer.documentView, NSMakeRect(500, 0, 240, 100));
+      RCTBridge *bridge = OCMClassMock(RCTBridge.class);
+      RCTView *view = [RCTView new];
+      view.focusable = YES;
+      RCTSinglelineTextInputView *field = [[RCTSinglelineTextInputView alloc] initWithBridge:bridge];
+      RCTMultilineTextInputView *text = [[RCTMultilineTextInputView alloc] initWithBridge:bridge];
+      text.selectTextOnFocus = YES;
+      NSMutableArray<NSView *> *targets = [@[ view, field, text ] mutableCopy];
+      Class fabricInput = NSClassFromString(@"RCTTextInputComponentView");
+      if (fabricInput) {
+        [targets addObject:[fabricInput new]];
+      }
+      for (NSView *target in targets) {
+        target.reactTag = @([targets indexOfObjectIdenticalTo:target] + 1);
+        target.desktopFocusMount = target.reactTag.stringValue;
+        target.frame = NSMakeRect(600, 0, 120, 40);
+        [inner.documentView addSubview:target];
+      }
+      NSTextView *editor = (NSTextView *)text.reactDesktopFocusResponder;
+      editor.string = @"select on focus";
+      RCTViewRegistry *registry = [RCTViewRegistry new];
+      [registry setBridgelessComponentViewProvider:^NSView *(NSNumber *tag) {
+        return targets[tag.unsignedIntegerValue - 1];
+      }];
+      id<DesktopFocusModuleForTest> module = [NSClassFromString(@"RCTDesktopFocusModule") new];
+      module.viewRegistry_DEPRECATED = registry;
+      void (^request)(NSView *, BOOL) = ^(NSView *target, BOOL preventScroll) {
+        XCTestExpectation *done = [self expectationWithDescription:@"focus and subsequent layout"];
+        [module request:target.reactTag.doubleValue
+                    mount:target.desktopFocusMount
+                       id:NSUUID.UUID.UUIDString
+                 deadline:NSProcessInfo.processInfo.systemUptime * 1000 + 5000
+                  hideCue:YES
+            preventScroll:preventScroll
+                  resolve:^(id receipt) {
+                    XCTAssertEqualObjects(receipt[@"status"], @"focused");
+                    XCTAssertEqualObjects(receipt[@"state"][@"visibility"], @"visible");
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                      [window.contentView layoutSubtreeIfNeeded];
+                      [done fulfill];
+                    });
+                  }
+                   reject:nil];
+        [self waitForExpectations:@[ done ] timeout:2];
+        XCTAssertTrue(target.reactOwnsDesktopFocus);
+      };
+
+      [window.contentView layoutSubtreeIfNeeded];
+      __block BOOL moved = NO;
+      for (NSClipView *clip in @[ outer.contentView, inner.contentView ]) {
+        [clip scrollToPoint:NSMakePoint(20, 0)];
+        NSPoint start = clip.bounds.origin;
+        clip.postsBoundsChangedNotifications = YES;
+        [observers
+            addObject:[NSNotificationCenter.defaultCenter addObserverForName:NSViewBoundsDidChangeNotification
+                                                                      object:clip
+                                                                       queue:nil
+                                                                  usingBlock:^(NSNotification *note) {
+                                                                    moved |= !NSEqualPoints(clip.bounds.origin, start);
+                                                                  }]];
+      }
+      for (NSView *target in targets) {
+        XCTAssertTrue(NSIsEmptyRect(target.visibleRect));
+        request(target, YES);
+        XCTAssertFalse(moved, @"%@ moved an ancestor during preventScroll", target.class);
+        if (target == text) {
+          XCTAssertTrue(NSEqualRanges(editor.selectedRange, NSMakeRange(0, editor.string.length)));
+        }
+      }
+      request(field, NO);
+      XCTAssertTrue(moved);
+      XCTAssertGreaterThan(inner.contentView.bounds.origin.x, 20);
+    } @finally {
+      for (id observer in observers) {
+        [NSNotificationCenter.defaultCenter removeObserver:observer];
+      }
       [window close];
     }
   });

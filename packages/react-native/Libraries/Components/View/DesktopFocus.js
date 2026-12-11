@@ -112,7 +112,7 @@ export function requestDesktopFocus(
           mount,
           id,
           deadline,
-          focusVisible === false,
+          false, // Keep the native ABI; AppKit owns focus visibility.
           preventScroll === true,
         )
         .then(

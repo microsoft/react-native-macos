@@ -8,6 +8,25 @@
 #if TARGET_OS_OSX
 #import <objc/runtime.h>
 
+static char RCTFocusScrollPolicyKey;
+
+BOOL RCTFocusPreventsScroll(NSResponder *target)
+{
+  return objc_getAssociatedObject(target, &RCTFocusScrollPolicyKey) != nil;
+}
+
+void RCTWithFocusScrollPolicy(NSResponder *target, BOOL preventScroll, dispatch_block_t focus)
+{
+  id previous = objc_getAssociatedObject(target, &RCTFocusScrollPolicyKey);
+  objc_setAssociatedObject(
+      target, &RCTFocusScrollPolicyKey, preventScroll ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  @try {
+    focus();
+  } @finally {
+    objc_setAssociatedObject(target, &RCTFocusScrollPolicyKey, previous, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+}
+
 NSDictionary *RCTDesktopFocusState(NSWindow *window, BOOL focused)
 {
   // AppKit recommends a cue for the focused control even when the app

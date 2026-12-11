@@ -6,6 +6,9 @@
  */
 
 #import <React/RCTUITextView.h>
+#if TARGET_OS_OSX
+#import <React/RCTDesktopFocus.h>
+#endif
 
 #import <React/RCTUtils.h>
 #import <React/UIView+React.h>
@@ -425,6 +428,11 @@ static RCTUIColor *defaultPlaceholderColor(void) // [macOS]
 // After restoring the previous cursor position, we manually trigger the scroll to the new cursor position (PR 38679).
 - (void)scrollRangeToVisible:(NSRange)range
 {
+#if TARGET_OS_OSX
+  if (RCTFocusPreventsScroll(self)) {
+    return;
+  }
+#endif
   [super scrollRangeToVisible:range];
 }
 

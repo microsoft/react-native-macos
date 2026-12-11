@@ -26,6 +26,8 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 FOUNDATION_EXPORT NSDictionary *RCTDesktopFocusState(NSWindow *_Nullable window, BOOL focused);
+FOUNDATION_EXPORT void RCTWithFocusScrollPolicy(NSResponder *target, BOOL preventScroll, dispatch_block_t focus);
+FOUNDATION_EXPORT BOOL RCTFocusPreventsScroll(NSResponder *target);
 
 NS_ASSUME_NONNULL_END
 #endif

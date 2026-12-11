@@ -120,20 +120,16 @@ RCT_EXPORT_METHOD(
         resolve(failed(@"host-blocked"));
         return;
       }
-      if (hideCue || preventScroll) {
-        // AppKit may reveal a field editor or enforce a system focus ring.
-        // Never attempt the move and then try to undo these effects.
-        resolve(failed(@"unsupported"));
-        return;
-      }
       if (NSProcessInfo.processInfo.systemUptime * 1000 >= deadline) {
         resolve(failed(@"timed-out"));
         return;
       }
-      [window makeFirstResponder:target];
-      if (view.window == window && [view.desktopFocusMount isEqualToString:mount] && view.reactOwnsDesktopFocus) {
-        [view reactDidRequestFocus];
-      }
+      RCTWithFocusScrollPolicy(target, preventScroll, ^{
+        [window makeFirstResponder:target];
+        if (view.window == window && [view.desktopFocusMount isEqualToString:mount] && view.reactOwnsDesktopFocus) {
+          [view reactDidRequestFocus];
+        }
+      });
     }
     if (view.window == window && [view.desktopFocusMount isEqualToString:mount] && view.reactOwnsDesktopFocus) {
       resolve(@{

@@ -332,7 +332,9 @@ export type DesktopFocusState =
       windowActive: boolean | 'unknown',
     }>;
 export type FocusRequestOptions = $ReadOnly<{
+  /** Accepted for portability; macOS leaves the focus cue to AppKit. */
   focusVisible?: boolean,
+  /** Do not scroll the target into view as a result of this request. */
   preventScroll?: boolean,
   timeoutMs?: number,
 }>;
