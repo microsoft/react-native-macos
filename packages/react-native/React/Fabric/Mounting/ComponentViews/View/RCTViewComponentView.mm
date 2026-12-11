@@ -2673,6 +2673,13 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
   [self emitMouseEvent:MouseLeave];
 }
 
+- (void)mouseDown:(NSEvent *)event
+{
+  if (self.mouseDownCanMoveWindow) {
+    [super mouseDown:event];
+  }
+}
+
 - (void)mouseUp:(NSEvent *)event
 {
   BOOL hasDoubleClickEventHandler = _props->hostPlatformEvents[HostPlatformViewEvents::Offset::DoubleClick];
