@@ -9,6 +9,8 @@
  */
 
 import type {HostInstance} from '../../../src/private/types/HostInstance';
+import {supportsTextInputRequestFocus} from '../../../src/private/featureflags/DesktopFocusFeatureFlags';
+import {useDesktopFocusRef} from '../View/DesktopFocus';
 import type {____TextStyle_Internal as TextStyleInternal} from '../../StyleSheet/StyleSheetTypes';
 import type {
   BlurEvent,
@@ -539,7 +541,11 @@ function InternalTextInput(props: TextInputProps): React.Node {
   );
 
   // $FlowExpectedError[incompatible-call]
-  const ref = useMergeRefs<HostInstance>(setLocalRef, props.forwardedRef);
+  const desktop = useDesktopFocusRef(
+    props.forwardedRef,
+    supportsTextInputRequestFocus(),
+  );
+  const ref = useMergeRefs<HostInstance>(setLocalRef, desktop.ref);
 
   const _onChange = (event: TextInputChangeEvent) => {
     const currentText = event.nativeEvent.text;
@@ -786,6 +792,7 @@ function InternalTextInput(props: TextInputProps): React.Node {
         ref={(ref: $FlowFixMe)}
         {...otherProps}
         {...eventHandlers}
+        desktopFocusMount={desktop.desktopFocusMount}
         acceptDragAndDropTypes={props.experimental_acceptDragAndDropTypes}
         accessibilityLabel={_accessibilityLabel}
         accessibilityState={_accessibilityState}

@@ -20,6 +20,8 @@ import processLegacyKeyProps, {
 } from '../../Utilities/normalizeLegacyHandledKeyEvents';
 // macOS]
 import ViewNativeComponent from './ViewNativeComponent';
+import {supportsViewRequestFocus} from '../../../src/private/featureflags/DesktopFocusFeatureFlags';
+import {useDesktopFocusRef} from './DesktopFocus';
 import * as React from 'react';
 import {use} from 'react';
 
@@ -35,6 +37,7 @@ component View(
   ...props: ViewProps
 ) {
   const hasTextAncestor = use(TextAncestorContext);
+  const desktop = useDesktopFocusRef(ref, supportsViewRequestFocus());
 
   // [macOS
   const legacyKeyOverrides = hasLegacyKeyProps(props)
@@ -184,7 +187,7 @@ component View(
       ref == null ? (
         <ViewNativeComponent {...processedProps} />
       ) : (
-        <ViewNativeComponent {...processedProps} ref={ref} />
+        <ViewNativeComponent {...processedProps} {...desktop} />
       );
   } else {
     const {
@@ -270,7 +273,7 @@ component View(
         // $FlowFixMe[exponential-spread]
         {...(otherProps.onKeyDown && {onKeyDown: _onKeyDown})} // [macOS]
         {...(otherProps.onKeyUp && {onKeyUp: _onKeyUp})} // [macOS]
-        ref={ref}
+        {...desktop}
       />
     );
   }

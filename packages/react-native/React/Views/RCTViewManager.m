@@ -644,6 +644,8 @@ RCT_REMAP_VIEW_PROPERTY(zIndex, reactZIndex, NSInteger)
 #pragma mark - macOS properties
 
 RCT_EXPORT_VIEW_PROPERTY(onFocus, RCTBubblingEventBlock)
+RCT_EXPORT_VIEW_PROPERTY(onDesktopFocusChange, RCTDirectEventBlock)
+RCT_EXPORT_VIEW_PROPERTY(desktopFocusMount, NSString)
 RCT_EXPORT_VIEW_PROPERTY(onBlur, RCTBubblingEventBlock)
 
 RCT_EXPORT_VIEW_PROPERTY(onDoubleClick, RCTDirectEventBlock)

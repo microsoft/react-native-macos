@@ -21,8 +21,16 @@ class HostPlatformViewEventEmitter : public BaseViewEventEmitter {
 
 #pragma mark - Focus Events
 
+  struct DesktopFocus {
+    bool focused;
+    std::optional<bool> windowActive;
+  };
+  static jsi::Object desktopFocusPayload(
+      jsi::Runtime& runtime,
+      DesktopFocus state);
   void onFocus() const;
   void onBlur() const;
+  void onFocusEvent(const char* name, DesktopFocus state) const;
 
 #pragma mark - Keyboard Events
 

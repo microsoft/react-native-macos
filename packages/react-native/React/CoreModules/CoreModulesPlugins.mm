@@ -31,6 +31,9 @@ Class RCTCoreModulesClassProvider(const char *name) {
     {"DevMenu", RCTDevMenuCls},
     {"DevSettings", RCTDevSettingsCls},
     {"DeviceInfo", RCTDeviceInfoCls},
+#if TARGET_OS_OSX
+    {"DesktopFocus", RCTDesktopFocusCls},
+#endif
     {"EventDispatcher", RCTEventDispatcherCls},
     {"ExceptionsManager", RCTExceptionsManagerCls},
     {"I18nManager", RCTI18nManagerCls},

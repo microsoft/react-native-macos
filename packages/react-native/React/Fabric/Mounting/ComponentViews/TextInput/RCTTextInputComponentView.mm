@@ -25,8 +25,9 @@
 #import <React/RCTUITextView.h>
 #import <React/RCTUtils.h>
 #if TARGET_OS_OSX // [macOS
-#import <React/RCTWrappedTextView.h>
+#import <React/RCTDesktopFocus.h>
 #import <React/RCTViewKeyboardEvent.h>
+#import <React/RCTWrappedTextView.h>
 #endif // macOS]
 
 #import "RCTConversions.h"
@@ -266,6 +267,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 - (BOOL)acceptsFirstResponder
 {
   return NO;
+}
+
+- (NSResponder *)reactDesktopFocusResponder
+{
+  return [_backedTextInputView respondsToSelector:@selector(responder)] ? _backedTextInputView.responder
+                                                                        : (NSResponder *)_backedTextInputView;
 }
 #endif // macOS]
 
@@ -556,7 +563,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 - (void)textInputDidBeginEditing
 {
   if (_eventEmitter) {
-    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onFocus([self _textInputMetrics]);
+    auto metrics = [self _textInputMetrics];
+#if TARGET_OS_OSX
+    metrics.desktopFocus = {{true, self.window ? std::optional<bool>(self.window.keyWindow) : std::nullopt}};
+    [self reactDesktopFocusChanged:YES];
+#endif
+    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onFocus(metrics);
   }
 }
 
@@ -573,7 +585,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
   if (_eventEmitter) {
     static_cast<const TextInputEventEmitter &>(*_eventEmitter).onEndEditing([self _textInputMetrics]);
-    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onBlur([self _textInputMetrics]);
+    auto metrics = [self _textInputMetrics];
+#if TARGET_OS_OSX
+    metrics.desktopFocus = {{false, self.window ? std::optional<bool>(self.window.keyWindow) : std::nullopt}};
+    [self reactDesktopFocusChanged:NO];
+#endif
+    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onBlur(metrics);
   }
 }
 
@@ -985,12 +1002,13 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [_backedTextInputView becomeFirstResponder];
 #else // [macOS
   NSWindow *window = [_backedTextInputView window];
-  NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
-      ? _backedTextInputView.responder
-      : (NSResponder *)_backedTextInputView;
-  [window makeFirstResponder:responder];
+  [window makeFirstResponder:self.reactDesktopFocusResponder];
 #endif // macOS]
+  [self reactDidRequestFocus];
+}
 
+- (void)reactDidRequestFocus
+{
   const auto &props = static_cast<const TextInputProps &>(*_props);
 
   if (props.traits.clearTextOnFocus) {

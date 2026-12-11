@@ -17,6 +17,7 @@ import {
   HandledKeyEvent, // [macOS]
   KeyEvent, // [macOS]
   BlurEvent,
+  DesktopFocusEvent,
   FocusEvent,
   LayoutChangeEvent,
   MouseEvent, // [macOS]
@@ -133,6 +134,8 @@ export type DraggedType = 'fileUrl' | 'image' | 'string';
 export type DraggedTypesType = DraggedType | DraggedType[];
 
 export interface ViewPropsMacOS {
+  /** Direct macOS notification, seeded on subscription. */
+  onDesktopFocusChange?: ((e: DesktopFocusEvent) => void) | null | undefined;
   acceptsFirstMouse?: boolean | undefined;
   allowsVibrancy?: boolean | undefined;
   mouseDownCanMoveWindow?: boolean | undefined;

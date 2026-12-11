@@ -14,6 +14,7 @@ import type {EdgeInsetsOrSizeProp} from '../../StyleSheet/EdgeInsetsPropType';
 import type {ViewStyleProp} from '../../StyleSheet/StyleSheet';
 import type {
   BlurEvent,
+  DesktopFocusEvent,
   FocusEvent,
   GestureResponderEvent,
   LayoutChangeEvent,
@@ -162,6 +163,8 @@ type PointerEventProps = $ReadOnly<{
 }>;
 
 type FocusEventProps = $ReadOnly<{
+  onDesktopFocusChange?: ?(event: DesktopFocusEvent) => void,
+  desktopFocusMount?: ?string, // Internal identity for macOS confirmed focus requests.
   onBlur?: ?(event: BlurEvent) => void,
   onBlurCapture?: ?(event: BlurEvent) => void,
   onFocus?: ?(event: FocusEvent) => void,

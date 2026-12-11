@@ -19,6 +19,7 @@ import {TextStyle} from '../../StyleSheet/StyleSheetTypes';
 import {
   BlurEvent,
   FocusEvent,
+  FocusRequestTarget,
   NativeSyntheticEvent,
   NativeTouchEvent,
   TargetedEvent,
@@ -1158,6 +1159,8 @@ declare const TextInputBase: Constructor<NativeMethods> &
   Constructor<TimerMixin> &
   typeof TextInputComponent;
 export class TextInput extends TextInputBase {
+  /** Available on macOS hosts advertising supportsTextInputRequestFocus. */
+  requestFocus?: FocusRequestTarget['requestFocus'] | undefined;
   /**
    * Access the current focus state.
    */

@@ -12,9 +12,10 @@
 #endif // [macOS]
 
 #import <React/RCTAssert.h> // [macOS]
+#import <React/RCTDesktopFocus.h>
+#import <React/RCTFocusChangeEvent.h> // [macOS]
 #import <React/RCTUtils.h>
 #import <React/UIView+React.h>
-#import <React/RCTFocusChangeEvent.h> // [macOS]
 
 #import <React/RCTTextShadowView.h>
 #import <React/RCTTouchHandler.h>
@@ -505,7 +506,10 @@
   }
 
   // If we've gained focus, notify listeners
-  [_eventDispatcher sendEvent:[RCTFocusChangeEvent focusEventWithReactTag:self.reactTag]];
+  [_eventDispatcher
+      sendEvent:[[RCTFocusChangeEvent alloc] initWithName:@"focus"
+                                                  viewTag:self.reactTag
+                                                     body:@{@"desktopFocus" : RCTDesktopFocusState(self.window, YES)}]];
 
   return YES;
 }

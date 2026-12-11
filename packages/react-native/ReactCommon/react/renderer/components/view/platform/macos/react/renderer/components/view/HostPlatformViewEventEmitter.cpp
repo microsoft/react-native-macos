@@ -15,11 +15,37 @@ namespace facebook::react {
 #pragma mark - Focus Events
 
 void HostPlatformViewEventEmitter::onFocus() const {
-  dispatchEvent("focus");
+  onFocusEvent("focus", {true, std::nullopt});
 }
 
 void HostPlatformViewEventEmitter::onBlur() const {
-  dispatchEvent("blur");
+  onFocusEvent("blur", {false, std::nullopt});
+}
+
+jsi::Object HostPlatformViewEventEmitter::desktopFocusPayload(
+    jsi::Runtime& runtime,
+    DesktopFocus state) {
+  jsi::Object value(runtime);
+  value.setProperty(runtime, "focused", state.focused);
+  value.setProperty(
+      runtime, "visibility", state.focused ? "visible" : "hidden");
+  if (state.windowActive.has_value()) {
+    value.setProperty(runtime, "windowActive", *state.windowActive);
+  } else {
+    value.setProperty(runtime, "windowActive", "unknown");
+  }
+  return value;
+}
+
+void HostPlatformViewEventEmitter::onFocusEvent(
+    const char* name,
+    DesktopFocus state) const {
+  dispatchEvent(name, [state](jsi::Runtime& runtime) {
+    jsi::Object payload(runtime);
+    payload.setProperty(
+        runtime, "desktopFocus", desktopFocusPayload(runtime, state));
+    return payload;
+  });
 }
 
 #pragma mark - Keyboard Events

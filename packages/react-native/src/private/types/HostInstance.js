@@ -8,6 +8,11 @@
  * @format
  */
 
+import type {
+  FocusRequest,
+  FocusRequestOptions,
+} from '../../../Libraries/Types/CoreEventTypes';
+
 export type MeasureOnSuccessCallback = (
   x: number,
   y: number,
@@ -51,6 +56,7 @@ export interface LegacyHostInstanceMethods {
    * will depend on the platform and type of view.
    */
   focus(): void;
+  requestFocus?: (options?: FocusRequestOptions) => FocusRequest;
   /**
    * Determines the location on screen, width, and height of the given view and
    * returns the values via an async callback. If successful, the callback will

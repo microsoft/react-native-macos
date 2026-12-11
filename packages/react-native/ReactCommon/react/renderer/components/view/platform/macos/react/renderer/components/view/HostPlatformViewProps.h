@@ -43,6 +43,7 @@ class HostPlatformViewProps : public BaseViewProps {
 
   bool focusable{false};
   bool enableFocusRing{true};
+  std::string desktopFocusMount{};
 
   std::vector<HandledKey> keyDownEvents{};
   std::vector<HandledKey> keyUpEvents{};

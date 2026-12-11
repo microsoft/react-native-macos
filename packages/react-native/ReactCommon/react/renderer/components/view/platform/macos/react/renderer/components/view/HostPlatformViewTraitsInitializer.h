@@ -20,7 +20,7 @@ inline bool formsStackingContext(const ViewProps& props) {
 }
 
 inline bool formsView(const ViewProps& props) {
-  return props.focusable;
+  return props.focusable || !props.desktopFocusMount.empty();
 }
 
 inline bool isKeyboardFocusable(const ViewProps& props) {

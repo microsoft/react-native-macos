@@ -318,9 +318,56 @@ export type TargetedEvent = $ReadOnly<{
   ...
 }>;
 
-export type BlurEvent = NativeSyntheticEvent<TargetedEvent>;
+export type FocusVisibility = 'visible' | 'hidden' | 'unknown';
+type FocusedState = $ReadOnly<{
+  focused: true,
+  visibility: FocusVisibility,
+  windowActive: boolean | 'unknown',
+}>;
+export type DesktopFocusState =
+  | FocusedState
+  | $ReadOnly<{
+      focused: false,
+      visibility: 'hidden',
+      windowActive: boolean | 'unknown',
+    }>;
+export type FocusRequestOptions = $ReadOnly<{
+  focusVisible?: boolean,
+  preventScroll?: boolean,
+  timeoutMs?: number,
+}>;
+export type FocusEffect = 'none' | 'focused' | 'changed';
+export type FocusFailureReason =
+  | 'not-mounted'
+  | 'not-ready'
+  | 'not-focusable'
+  | 'host-blocked'
+  | 'unsupported'
+  | 'cancelled'
+  | 'superseded'
+  | 'timed-out';
+export type FocusIndeterminateReason =
+  | 'transport-lost'
+  | 'acknowledgment-timeout'
+  | 'invalid-result';
+export type FocusResult =
+  | $ReadOnly<{status: 'focused', effect: FocusEffect, state: FocusedState}>
+  | $ReadOnly<{status: 'refused', effect: 'none' | 'changed'}>
+  | $ReadOnly<{status: 'failed', effect: 'none', reason: FocusFailureReason}>
+  | $ReadOnly<{status: 'indeterminate', reason: FocusIndeterminateReason}>;
+export type FocusRequest = $ReadOnly<{
+  id: string,
+  result: Promise<FocusResult>,
+  cancel: () => void,
+}>;
+export type DesktopFocusEvent = NativeSyntheticEvent<
+  $ReadOnly<{target: number, desktopFocus: DesktopFocusState}>,
+>;
+export type BlurEvent = FocusEvent;
 
-export type FocusEvent = NativeSyntheticEvent<TargetedEvent>;
+export type FocusEvent = NativeSyntheticEvent<
+  $ReadOnly<{...TargetedEvent, desktopFocus?: DesktopFocusState}>,
+>;
 
 export type MouseEvent = NativeSyntheticEvent<
   $ReadOnly<{

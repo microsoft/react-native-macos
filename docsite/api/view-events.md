@@ -23,6 +23,40 @@ Fired when the view loses focus. This is supported for all Views
 
 ---
 
+### `onDesktopFocusChange`
+
+On supported macOS 0.81 Paper and Fabric hosts, `View` and `TextInput`
+include `nativeEvent.desktopFocus` in focus and blur events. Its `focused`
+field describes the event target, not a parent handling a bubbled event.
+`visibility` is the native cue recommendation, independent of whether
+`enableFocusRing` lets AppKit paint it. `windowActive` reports whether the
+target's window is key. A non-key window can retain its focused control.
+
+Use the direct `onDesktopFocusChange` callback to receive the current state
+on attachment and subsequent changes, including key-window changes without
+focus movement. To draw a custom ring, disable the native ring and show yours
+when `focused`, `visibility === 'visible'`, and `windowActive === true`.
+
+### `ref.requestFocus(options?)`
+
+`View` and `TextInput` refs on supporting hosts return a handle immediately.
+Its `result` promise resolves to `focused`, `refused`, `failed`, or
+`indeterminate`. Only `focused` confirms that the mounted target owned local
+keyboard focus at the time of the request. `cancel()` stops pending work; it
+does not undo a completed move or activate a window. Existing `focus()` and
+`blur()` are unchanged.
+
+`timeoutMs` defaults to 1000 ms, with a further 1000 ms for acknowledgment,
+not for moving focus. Omit `focusVisible` and `preventScroll` for AppKit's
+normal behavior. When focus would move, this implementation returns
+`failed` / `unsupported` for `focusVisible: false` or `preventScroll: true`
+rather than hiding a system cue or scrolling and restoring the position.
+An already-focused target ignores both overrides.
+
+`DesktopFocusFeatureFlags`, exported from `react-native-macos`, provides
+`supportsDesktopFocusEvent()`, `supportsViewRequestFocus()`, and
+`supportsTextInputRequestFocus()`. Check the capability for the API you use;
+updated JavaScript alone does not add native support to an older binary.
 
 ## Keyboard
 

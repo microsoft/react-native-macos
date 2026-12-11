@@ -34,6 +34,7 @@ const bubblingEventTypes = {
 
 const directEventTypes = {
   ...PlatformBaseViewConfigIos.directEventTypes,
+  topDesktopFocusChange: {registrationName: 'onDesktopFocusChange'},
   topDoubleClick: {
     registrationName: 'onDoubleClick',
   },
@@ -61,6 +62,7 @@ const validAttributesForNonEventProps = {
   cursor: true,
   draggedTypes: true,
   enableFocusRing: true,
+  desktopFocusMount: true,
   focusable: true,
   tooltip: true,
   keyDownEvents: true,
@@ -76,6 +78,7 @@ const validAttributesForEventProps = ConditionallyIgnoredEventHandlers({
   onDragLeave: true,
   onDrop: true,
   onFocus: true,
+  onDesktopFocusChange: true,
   onKeyDown: true,
   onKeyUp: true,
   onMouseEnter: true,

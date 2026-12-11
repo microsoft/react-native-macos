@@ -404,6 +404,7 @@ export {default as StyleSheet} from './Libraries/StyleSheet/StyleSheet';
 export * as Systrace from './Libraries/Performance/Systrace';
 export {default as ToastAndroid} from './Libraries/Components/ToastAndroid/ToastAndroid';
 export * as TurboModuleRegistry from './Libraries/TurboModule/TurboModuleRegistry';
+export * as DesktopFocusFeatureFlags from './src/private/featureflags/DesktopFocusFeatureFlags';
 export {default as UIManager} from './Libraries/ReactNative/UIManager';
 export {unstable_batchedUpdates} from './Libraries/ReactNative/RendererProxy';
 export {default as useAnimatedValue} from './Libraries/Animated/useAnimatedValue';
@@ -417,6 +418,15 @@ export {default as Vibration} from './Libraries/Vibration/Vibration';
 
 export type {
   BlurEvent,
+  DesktopFocusEvent,
+  DesktopFocusState,
+  FocusEffect,
+  FocusFailureReason,
+  FocusIndeterminateReason,
+  FocusRequest,
+  FocusRequestOptions,
+  FocusResult,
+  FocusVisibility,
   FocusEvent,
   GestureResponderEvent,
   LayoutChangeEvent,
