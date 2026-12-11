@@ -1,5 +1,15 @@
 # react-native-macos
 
+## 0.83.2
+
+### Patch Changes
+
+- f6e834e: Fix macOS crashes when setting a shadow color or scroll indicator insets, and a layout direction compiler warning.
+- a7036d2: <!-- [macOS] -->
+  
+  Fix misspelled `TARGET_OS_SX` guard in `BaseTouch.cpp` so macOS mouse button and modifier fields appear in touch debug descriptions.
+- @react-native-macos/virtualized-lists@0.83.2
+
 ## 0.83.1
 
 ### Patch Changes
