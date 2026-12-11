@@ -41,9 +41,9 @@ export default function RNTesterModuleContainer(props: Props): React.Node {
     // [macOS examples can target several platforms, e.g. ['ios', 'macos']
     if (
       platform != null &&
-      (Array.isArray(platform)
-        ? !platform.includes(Platform.OS)
-        : Platform.OS !== platform)
+      (typeof platform === 'string'
+        ? Platform.OS !== platform
+        : Array.isArray(platform) && !platform.includes(Platform.OS))
     ) {
       // macOS]
       return null;
