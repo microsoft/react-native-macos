@@ -3,6 +3,8 @@
  * Licensed under the MIT license found in the LICENSE file in the root directory.
  */
 
+// [macOS]
+
 #import <TargetConditionals.h>
 
 #if TARGET_OS_OSX

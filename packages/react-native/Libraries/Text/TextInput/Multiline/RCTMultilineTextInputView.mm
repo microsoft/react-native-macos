@@ -193,13 +193,6 @@
   [self scrollViewDidScroll:_scrollView];
 }
 
-#pragma mark - NSResponder chain
-
-- (BOOL)acceptsFirstResponder
-{
-  return _backedTextInputView.acceptsFirstResponder;
-}
-
 #endif // macOS]
 
 @end

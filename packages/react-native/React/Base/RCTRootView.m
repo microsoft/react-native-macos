@@ -17,7 +17,7 @@
 #import "RCTConstants.h"
 #import "RCTDesktopFocus.h" // [macOS]
 #import "RCTDevSettings.h" // [macOS]
-#import "RCTFocusChangeEvent.h"
+#import "RCTFocusChangeEvent.h" // [macOS]
 // [macOS] remove #import "RCTKeyCommands.h"
 #import "RCTLog.h"
 #import "RCTPerformanceLogger.h"

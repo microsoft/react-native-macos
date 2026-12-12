@@ -6,6 +6,13 @@
  * @format
  */
 
+// [macOS]
+
+jest.mock('../DesktopFocus', () => jest.requireActual('../DesktopFocus.macos'));
+jest.mock('../../../ReactNative/RendererProxy', () => ({
+  ...jest.requireActual('../../../ReactNative/RendererProxy'),
+  findNodeHandle: () => 23,
+}));
 jest.mock(
   '../../../../src/private/specs_DEPRECATED/modules/NativeDesktopFocus',
   () => ({
@@ -20,23 +27,24 @@ jest.mock(
   }),
 );
 
-const native = require('../../../../src/private/specs_DEPRECATED/modules/NativeDesktopFocus');
-const {requestDesktopFocus} = require('../DesktopFocus');
 jest.unmock('../View');
 jest.unmock('../../TextInput/TextInput');
-const View = require('../View').default;
-const TextInput = require('../../TextInput/TextInput').default;
-const React = require('react');
+
 const {create, unmount} = require('../../../../jest/renderer');
+const flags = require('../../../../src/private/featureflags/DesktopFocusFeatureFlags');
+const native = require('../../../../src/private/specs_DEPRECATED/modules/NativeDesktopFocus');
+const TextInput = require('../../TextInput/TextInput').default;
+const {requestDesktopFocus} = require('../DesktopFocus.macos');
+const View = require('../View').default;
+const React = require('react');
 
 describe('confirmed macOS focus', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    native.request.mockReset();
+    native.cancel.mockClear();
   });
 
   it('installs the method on both public refs and fences saved refs on unmount', async () => {
-    const flags = require('../../../../src/private/featureflags/ReactNativeFeatureFlags.macos');
-    expect(typeof flags.reduceDefaultPropsInView).toBe('function');
     expect(flags.supportsDesktopFocusEvent()).toBe(true);
     expect(flags.supportsViewRequestFocus()).toBe(true);
     expect(flags.supportsTextInputRequestFocus()).toBe(true);
@@ -61,6 +69,55 @@ describe('confirmed macOS focus', () => {
     expect(native.request).not.toHaveBeenCalled();
   });
 
+  it('distinguishes a live ref awaiting native mount from a detached ref', async () => {
+    let ref = null;
+    let mountResult;
+    let completeRequest;
+    native.request
+      .mockResolvedValueOnce({
+        status: 'failed',
+        effect: 'none',
+        reason: 'not-ready',
+      })
+      .mockResolvedValueOnce({
+        status: 'failed',
+        effect: 'none',
+        reason: 'not-mounted',
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            completeRequest = resolve;
+          }),
+      );
+    const tree = await create(
+      <View
+        ref={instance => {
+          if (instance != null) {
+            ref = instance;
+            mountResult = instance.requestFocus().result;
+          }
+        }}
+      />,
+    );
+    await expect(mountResult).resolves.toMatchObject({
+      status: 'failed',
+      reason: 'not-ready',
+    });
+    await expect(ref.requestFocus().result).resolves.toMatchObject({
+      status: 'failed',
+      reason: 'not-mounted',
+    });
+
+    const {result} = ref.requestFocus();
+    await unmount(tree);
+    completeRequest({status: 'failed', effect: 'none', reason: 'not-ready'});
+    await expect(result).resolves.toMatchObject({
+      status: 'failed',
+      reason: 'not-mounted',
+    });
+  });
+
   it('keeps the native receipt when cancellation loses the race', async () => {
     const receipt = {
       status: 'focused',
@@ -73,14 +130,7 @@ describe('confirmed macOS focus', () => {
       preventScroll: true,
       timeoutMs: 50,
     });
-    expect(native.request).toHaveBeenCalledWith(
-      23,
-      'mount',
-      id,
-      450,
-      false,
-      true,
-    );
+    expect(native.request).toHaveBeenCalledWith(23, 'mount', id, 450, true);
     cancel();
     cancel();
     expect(native.cancel.mock.calls).toEqual([[id]]);

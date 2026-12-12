@@ -46,6 +46,10 @@ keyboard focus at the time of the request. `cancel()` stops pending work; it
 does not undo a completed move or activate a window. Existing `focus()` and
 `blur()` are unchanged.
 
+A live ref can report `not-ready` if the request runs before the native view
+has mounted or is ready to receive focus. Retry after layout if appropriate.
+`not-mounted` means the target detached or was recycled.
+
 `timeoutMs` defaults to 1000 ms, with a further 1000 ms for acknowledgment,
 not for moving focus. Set `preventScroll: true` to move focus without
 scrolling the target into view. Omit it or use `false` for normal scrolling.

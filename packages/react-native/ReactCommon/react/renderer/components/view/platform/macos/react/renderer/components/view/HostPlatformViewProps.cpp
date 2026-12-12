@@ -26,7 +26,7 @@ HostPlatformViewProps::HostPlatformViewProps(
           ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
               ? sourceProps.hostPlatformEvents
               : convertRawProp(
-                    context,
+                    context, 
                     rawProps,
                     sourceProps.hostPlatformEvents,
                     {})),
@@ -88,11 +88,11 @@ HostPlatformViewProps::HostPlatformViewProps(
           ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
               ? sourceProps.tooltip
               : convertRawProp(
-                    context,
-                    rawProps,
-                    "tooltip",
-                    sourceProps.tooltip,
-                    {})),
+                   context,
+                   rawProps,
+                   "tooltip",
+                   sourceProps.tooltip,
+                   {})),
       acceptsFirstMouse(
           ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
               ? sourceProps.acceptsFirstMouse

@@ -6,6 +6,8 @@
  * @format
  */
 
+// [macOS]
+
 import type {TurboModule} from '../../../../Libraries/TurboModule/RCTExport';
 import type {UnsafeObject} from '../../../../Libraries/Types/CodegenTypes';
 
@@ -23,7 +25,6 @@ export interface Spec extends TurboModule {
     mount: string,
     id: string,
     deadline: number,
-    hideCue: boolean,
     preventScroll: boolean,
   ) => Promise<UnsafeObject>;
   +cancel: (id: string) => void;

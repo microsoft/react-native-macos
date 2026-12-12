@@ -12,10 +12,10 @@
 #endif // [macOS]
 
 #import <React/RCTAssert.h> // [macOS]
-#import <React/RCTDesktopFocus.h>
-#import <React/RCTFocusChangeEvent.h> // [macOS]
+#import <React/RCTDesktopFocus.h> // [macOS]
 #import <React/RCTUtils.h>
 #import <React/UIView+React.h>
+#import <React/RCTFocusChangeEvent.h> // [macOS]
 
 #import <React/RCTTextShadowView.h>
 #import <React/RCTTouchHandler.h>

@@ -6,12 +6,20 @@
  * @format
  */
 
+// [macOS]
+
+import type {Spec} from '../specs_DEPRECATED/modules/NativeDesktopFocus';
+
 import NativeDesktopFocus from '../specs_DEPRECATED/modules/NativeDesktopFocus';
 
-const capabilities = NativeDesktopFocus?.getConstants();
+let capabilities: ?ReturnType<Spec['getConstants']>;
+function getCapabilities(): ?ReturnType<Spec['getConstants']> {
+  return (capabilities ??= NativeDesktopFocus?.getConstants());
+}
+
 export const supportsDesktopFocusEvent = (): boolean =>
-  capabilities?.supportsDesktopFocusEvent === true;
+  getCapabilities()?.supportsDesktopFocusEvent === true;
 export const supportsViewRequestFocus = (): boolean =>
-  capabilities?.supportsViewRequestFocus === true;
+  getCapabilities()?.supportsViewRequestFocus === true;
 export const supportsTextInputRequestFocus = (): boolean =>
-  capabilities?.supportsTextInputRequestFocus === true;
+  getCapabilities()?.supportsTextInputRequestFocus === true;

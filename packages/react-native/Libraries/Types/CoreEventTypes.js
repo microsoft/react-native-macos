@@ -318,6 +318,7 @@ export type TargetedEvent = $ReadOnly<{
   ...
 }>;
 
+// [macOS
 export type FocusVisibility = 'visible' | 'hidden' | 'unknown';
 type FocusedState = $ReadOnly<{
   focused: true,
@@ -362,6 +363,10 @@ export type FocusRequest = $ReadOnly<{
   result: Promise<FocusResult>,
   cancel: () => void,
 }>;
+export type DesktopFocusMethods = {
+  +requestFocus?: (options?: FocusRequestOptions) => FocusRequest,
+  ...
+};
 export type DesktopFocusEvent = NativeSyntheticEvent<
   $ReadOnly<{target: number, desktopFocus: DesktopFocusState}>,
 >;
@@ -370,6 +375,7 @@ export type BlurEvent = FocusEvent;
 export type FocusEvent = NativeSyntheticEvent<
   $ReadOnly<{...TargetedEvent, desktopFocus?: DesktopFocusState}>,
 >;
+// macOS]
 
 export type MouseEvent = NativeSyntheticEvent<
   $ReadOnly<{

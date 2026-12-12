@@ -23,7 +23,7 @@ For a list of complete Typescript examples: check https://github.com/bgrieder/RN
 import * as React from 'react';
 import {
   AccessibilityInfo,
-  DesktopFocusFeatureFlags,
+  DesktopFocusFeatureFlags, // [macOS]
   ActionSheetIOS,
   Alert,
   Animated,
@@ -1183,6 +1183,7 @@ class CustomEventEmitter extends NativeEventEmitter {}
 const customEventEmitter = new CustomEventEmitter();
 customEventEmitter.addListener('event', () => {});
 
+// [macOS
 function DesktopFocusTest() {
   const view = React.useRef<View>(null);
   const input = React.useRef<TextInput>(null);
@@ -1192,6 +1193,7 @@ function DesktopFocusTest() {
       onDesktopFocusChange={event =>
         console.log(event.nativeEvent.desktopFocus.windowActive)
       }
+      // macOS]
       onTouchStart={() => {
         if (DesktopFocusFeatureFlags.supportsTextInputRequestFocus()) {
           const request = input.current?.requestFocus?.({focusVisible: true});

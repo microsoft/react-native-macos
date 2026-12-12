@@ -17,15 +17,15 @@
 #import "RCTAutoInsetsProtocol.h"
 #import "RCTBorderCurve.h"
 #import "RCTBorderDrawing.h"
-#import "RCTDesktopFocus.h"
+#import "RCTDesktopFocus.h" // [macOS]
 #import "RCTFocusChangeEvent.h" // [macOS]
 #import "RCTI18nUtil.h"
 #import "RCTLocalizedString.h"
 #import "RCTLog.h"
 #import "RCTRootContentView.h" // [macOS]
-#import "RCTViewKeyboardEvent.h"
 #import "RCTViewUtils.h"
 #import "UIView+React.h"
+#import "RCTViewKeyboardEvent.h"
 #if TARGET_OS_OSX // [macOS
 #import "RCTTextView.h"
 #endif // macOS]
@@ -999,14 +999,14 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
   }
 
   // If we've gained focus, notify listeners
-#if TARGET_OS_OSX
+#if !TARGET_OS_OSX
+  [_eventDispatcher sendEvent:[RCTFocusChangeEvent focusEventWithReactTag:self.reactTag]];
+#else
   [_eventDispatcher
       sendEvent:[[RCTFocusChangeEvent alloc] initWithName:@"focus"
                                                   viewTag:self.reactTag
                                                      body:@{@"desktopFocus" : RCTDesktopFocusState(self.window, YES)}]];
   [self reactDesktopFocusChanged:YES];
-#else
-  [_eventDispatcher sendEvent:[RCTFocusChangeEvent focusEventWithReactTag:self.reactTag]];
 #endif
 
   return YES;
@@ -1019,14 +1019,14 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
   }
 
   // If we've lost focus, notify listeners
-#if TARGET_OS_OSX
+#if !TARGET_OS_OSX
+  [_eventDispatcher sendEvent:[RCTFocusChangeEvent blurEventWithReactTag:self.reactTag]];
+#else
   [_eventDispatcher
       sendEvent:[[RCTFocusChangeEvent alloc] initWithName:@"blur"
                                                   viewTag:self.reactTag
                                                      body:@{@"desktopFocus" : RCTDesktopFocusState(self.window, NO)}]];
   [self reactDesktopFocusChanged:NO];
-#else
-  [_eventDispatcher sendEvent:[RCTFocusChangeEvent blurEventWithReactTag:self.reactTag]];
 #endif
 
   return YES;

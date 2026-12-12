@@ -516,7 +516,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
   return YES;
 }
 
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX // [macOS
 - (NSResponder *)reactDesktopFocusResponder
 {
   return [self.backedTextInputView respondsToSelector:@selector(responder)] ? self.backedTextInputView.responder
@@ -534,7 +534,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
                                                                  body:body]];
   [self reactDesktopFocusChanged:focused];
 }
-#endif
+#endif // macOS]
 
 - (void)textInputDidBeginEditing
 {
@@ -543,15 +543,17 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
     return;
   }
   _isCurrentlyEditing = YES;
-  [self sendDesktopEditingFocus:YES];
-#else
-
+#endif // macOS]
+  
+#if !TARGET_OS_OSX // [macOS
   [_eventDispatcher sendTextEventWithType:RCTTextEventTypeFocus
                                  reactTag:self.reactTag
                                      text:[self.backedTextInputView.attributedText.string copy]
                                       key:nil
                                eventCount:_nativeEventCount];
-#endif
+#else
+  [self sendDesktopEditingFocus:YES];
+#endif // macOS]
 }
 
 - (BOOL)textInputShouldEndEditing
@@ -576,15 +578,15 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
                                       key:nil
                                eventCount:_nativeEventCount];
 
-#if TARGET_OS_OSX
-  [self sendDesktopEditingFocus:NO];
-#else
+#if !TARGET_OS_OSX // [macOS
   [_eventDispatcher sendTextEventWithType:RCTTextEventTypeBlur
                                  reactTag:self.reactTag
                                      text:[self.backedTextInputView.attributedText.string copy]
                                       key:nil
                                eventCount:_nativeEventCount];
-#endif
+#else
+  [self sendDesktopEditingFocus:NO];
+#endif // macOS]
 }
 
 #if TARGET_OS_OSX // [macOS
@@ -925,11 +927,13 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
 - (void)reactFocus
 {
   [self.backedTextInputView reactFocus];
+#if TARGET_OS_OSX // [macOS
   [self reactDidRequestFocus];
 }
 
 - (void)reactDidRequestFocus
 {
+#endif // macOS]
   if (_clearTextOnFocus) {
     self.backedTextInputView.attributedText = [NSAttributedString new];
   }
@@ -1237,6 +1241,11 @@ static BOOL findMismatch(NSString *first, NSString *second, NSRange *firstRange,
 #if TARGET_OS_OSX // [macOS
 
 #pragma mark - NSResponder chain
+
+- (BOOL)acceptsFirstResponder
+{
+  return NO;
+}
 
 - (BOOL)canBecomeKeyView
 {

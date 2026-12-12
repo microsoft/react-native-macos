@@ -248,8 +248,9 @@ export interface TargetedEvent {
   target: number;
 }
 
-export type BlurEvent = NativeSyntheticEvent<NativeBlurEvent>;
+export type BlurEvent = NativeSyntheticEvent<NativeBlurEvent>; // [macOS]
 
+// [macOS
 /** macOS desktop focus contracts, structurally compatible with desktop-patterns. */
 export type FocusVisibility = 'visible' | 'hidden' | 'unknown';
 export type DesktopFocusState = Readonly<
@@ -309,6 +310,7 @@ export interface FocusRequest {
 export interface FocusRequestTarget {
   requestFocus(options?: FocusRequestOptions): FocusRequest;
 }
+// macOS]
 
 export interface PointerEvents {
   onPointerEnter?: ((event: PointerEvent) => void) | undefined;
@@ -365,11 +367,13 @@ export type HandledKeyEvent = {
 
 export interface KeyEvent extends NativeSyntheticEvent<NativeKeyEvent> {}
 
+// [macOS
 export interface NativeFocusEvent extends TargetedEvent {
   readonly desktopFocus?: DesktopFocusState | undefined;
 }
 
 export interface NativeBlurEvent extends NativeFocusEvent {}
+// macOS]
 
 export interface FocusEvent extends NativeSyntheticEvent<NativeFocusEvent> {}
 

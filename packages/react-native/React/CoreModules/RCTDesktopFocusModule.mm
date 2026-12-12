@@ -3,6 +3,8 @@
  * Licensed under the MIT license found in the LICENSE file in the root directory.
  */
 
+// [macOS]
+
 #import <TargetConditionals.h>
 #if TARGET_OS_OSX
 #import <FBReactNativeSpec/FBReactNativeSpec.h>
@@ -56,16 +58,21 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(monotonicTime)
 
 RCT_EXPORT_METHOD(
     request : (double)tag mount : (NSString *)mount id : (NSString *)requestId deadline : (double)
-        deadline hideCue : (BOOL)hideCue preventScroll : (BOOL)preventScroll resolve : (RCTPromiseResolveBlock)
+        deadline preventScroll : (BOOL)preventScroll resolve : (RCTPromiseResolveBlock)
             resolve reject : (RCTPromiseRejectBlock)reject)
 {
+  if (_invalidated) {
+    resolve(failed(@"not-mounted"));
+    return;
+  }
   NSView *view = [self.viewRegistry_DEPRECATED viewForReactTag:@(tag)];
-  if (_invalidated || ![view.desktopFocusMount isEqualToString:mount]) {
+  NSString *nativeMount = view.desktopFocusMount;
+  if (nativeMount && ![nativeMount isEqualToString:mount]) {
     resolve(failed(@"not-mounted"));
     return;
   }
   NSWindow *window = view.window;
-  if (!window) {
+  if (!nativeMount || !window) {
     resolve(failed(@"not-ready"));
     return;
   }
