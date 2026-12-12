@@ -164,6 +164,7 @@ extern const UIAccessibilityTraits SwitchAccessibilityTrait;
  */
 
 @property (nonatomic, copy) RCTBubblingEventBlock onFocus;
+@property (nonatomic, copy) RCTDirectEventBlock onDesktopFocusChange;
 @property (nonatomic, copy) RCTBubblingEventBlock onBlur;
 
 // `allowsVibrancy` is readonly on NSView, so let's create a new property to make it assignable

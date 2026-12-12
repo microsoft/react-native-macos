@@ -23,6 +23,44 @@ Fired when the view loses focus. This is supported for all Views
 
 ---
 
+### `onDesktopFocusChange`
+
+On supported macOS 0.81 Paper and Fabric hosts, `View` and `TextInput`
+include `nativeEvent.desktopFocus` in focus and blur events. Its `focused`
+field describes the event target, not a parent handling a bubbled event.
+`visibility` is the native cue recommendation, independent of whether
+`enableFocusRing` lets AppKit paint it. `windowActive` reports whether the
+target's window is key. A non-key window can retain its focused control.
+
+Use the direct `onDesktopFocusChange` callback to receive the current state
+on attachment and subsequent changes, including key-window changes without
+focus movement. To draw a custom ring, disable the native ring and show yours
+when `focused`, `visibility === 'visible'`, and `windowActive === true`.
+
+### `ref.requestFocus(options?)`
+
+`View` and `TextInput` refs on supporting hosts return a handle immediately.
+Its `result` promise resolves to `focused`, `refused`, `failed`, or
+`indeterminate`. Only `focused` confirms that the mounted target owned local
+keyboard focus at the time of the request. `cancel()` stops pending work; it
+does not undo a completed move or activate a window. Existing `focus()` and
+`blur()` are unchanged.
+
+A live ref can report `not-ready` if the request runs before the native view
+has mounted or is ready to receive focus. Retry after layout if appropriate.
+`not-mounted` means the target detached or was recycled.
+
+`timeoutMs` defaults to 1000 ms, with a further 1000 ms for acknowledgment,
+not for moving focus. Set `preventScroll: true` to move focus without
+scrolling the target into view. Omit it or use `false` for normal scrolling.
+It does not suppress later scrolling while editing or navigating with Tab.
+macOS accepts but ignores `focusVisible`: AppKit's cue recommendation is
+reported in the receipt and focus events for either boolean value.
+
+`DesktopFocusFeatureFlags`, exported from `react-native-macos`, provides
+`supportsDesktopFocusEvent()`, `supportsViewRequestFocus()`, and
+`supportsTextInputRequestFocus()`. Check the capability for the API you use;
+updated JavaScript alone does not add native support to an older binary.
 
 ## Keyboard
 

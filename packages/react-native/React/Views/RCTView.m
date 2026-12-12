@@ -17,6 +17,7 @@
 #import "RCTAutoInsetsProtocol.h"
 #import "RCTBorderCurve.h"
 #import "RCTBorderDrawing.h"
+#import "RCTDesktopFocus.h" // [macOS]
 #import "RCTFocusChangeEvent.h" // [macOS]
 #import "RCTI18nUtil.h"
 #import "RCTLocalizedString.h"
@@ -774,6 +775,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
 
 - (void)viewDidMoveToWindow
 {
+  [self reactDesktopFocusWindowChanged];
   // Subscribe to view bounds changed notification so that the view can be notified when a
   // scroll event occurs either due to trackpad/gesture based scrolling or a scrollwheel event
   // both of which would not cause the mouseExited to be invoked.
@@ -976,6 +978,20 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
 }
 
 // [macOS
+#if TARGET_OS_OSX
+- (void)setOnDesktopFocusChange:(RCTDirectEventBlock)listener
+{
+  _onDesktopFocusChange = [listener copy];
+  if (listener) {
+    [self reactSetDesktopFocusListener:^(NSDictionary *state) {
+      listener(@{@"desktopFocus" : state});
+    }];
+  } else {
+    [self reactSetDesktopFocusListener:nil];
+  }
+}
+#endif
+
 - (BOOL)becomeFirstResponder
 {
   if (![super becomeFirstResponder]) {
@@ -983,7 +999,15 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
   }
 
   // If we've gained focus, notify listeners
+#if !TARGET_OS_OSX
   [_eventDispatcher sendEvent:[RCTFocusChangeEvent focusEventWithReactTag:self.reactTag]];
+#else
+  [_eventDispatcher
+      sendEvent:[[RCTFocusChangeEvent alloc] initWithName:@"focus"
+                                                  viewTag:self.reactTag
+                                                     body:@{@"desktopFocus" : RCTDesktopFocusState(self.window, YES)}]];
+  [self reactDesktopFocusChanged:YES];
+#endif
 
   return YES;
 }
@@ -995,7 +1019,15 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
   }
 
   // If we've lost focus, notify listeners
+#if !TARGET_OS_OSX
   [_eventDispatcher sendEvent:[RCTFocusChangeEvent blurEventWithReactTag:self.reactTag]];
+#else
+  [_eventDispatcher
+      sendEvent:[[RCTFocusChangeEvent alloc] initWithName:@"blur"
+                                                  viewTag:self.reactTag
+                                                     body:@{@"desktopFocus" : RCTDesktopFocusState(self.window, NO)}]];
+  [self reactDesktopFocusChanged:NO];
+#endif
 
   return YES;
 }

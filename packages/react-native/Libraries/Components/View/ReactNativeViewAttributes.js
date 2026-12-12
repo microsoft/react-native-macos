@@ -43,6 +43,8 @@ const UIView = {
   acceptsFirstMouse: true,
   mouseDownCanMoveWindow: true,
   enableFocusRing: true,
+  desktopFocusMount: true,
+  onDesktopFocusChange: true,
   focusable: true,
   onAuxClick: true,
   onMouseEnter: true,

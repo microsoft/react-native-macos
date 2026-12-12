@@ -25,6 +25,15 @@ static jsi::Value textInputMetricsPayload(
   payload.setProperty(runtime, "target", textInputMetrics.target);
 
   payload.setProperty(runtime, "eventCount", textInputMetrics.eventCount);
+#if TARGET_OS_OSX // [macOS
+  if (textInputMetrics.desktopFocus) {
+    payload.setProperty(
+        runtime,
+        "desktopFocus",
+        HostPlatformViewEventEmitter::desktopFocusPayload(
+            runtime, *textInputMetrics.desktopFocus));
+  }
+#endif // macOS]
 
   if (includeSelectionState) {
     auto selection = jsi::Object(runtime);

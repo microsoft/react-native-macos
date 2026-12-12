@@ -24,6 +24,8 @@
 #import <React/RCTTextUIKit.h> // [macOS]
 #import <React/RCTHandledKey.h> // [macOS]
 #if TARGET_OS_OSX // [macOS
+#import <React/RCTComponentEvent.h>
+#import <React/RCTDesktopFocus.h>
 #import <React/RCTUISecureTextField.h>
 #endif // macOS]
 
@@ -514,6 +516,26 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
   return YES;
 }
 
+#if TARGET_OS_OSX // [macOS
+- (NSResponder *)reactDesktopFocusResponder
+{
+  return [self.backedTextInputView respondsToSelector:@selector(responder)] ? self.backedTextInputView.responder
+                                                                            : (NSResponder *)self.backedTextInputView;
+}
+
+- (void)sendDesktopEditingFocus:(BOOL)focused
+{
+  NSMutableDictionary *body =
+      [@{@"desktopFocus" : RCTDesktopFocusState(self.window, focused), @"eventCount" : @(_nativeEventCount)}
+          mutableCopy];
+  body[@"text"] = [self.backedTextInputView.attributedText.string copy];
+  [_eventDispatcher sendEvent:[[RCTComponentEvent alloc] initWithName:focused ? @"focus" : @"blur"
+                                                              viewTag:self.reactTag
+                                                                 body:body]];
+  [self reactDesktopFocusChanged:focused];
+}
+#endif // macOS]
+
 - (void)textInputDidBeginEditing
 {
 #if TARGET_OS_OSX // [macOS
@@ -523,11 +545,15 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
   _isCurrentlyEditing = YES;
 #endif // macOS]
   
+#if !TARGET_OS_OSX // [macOS
   [_eventDispatcher sendTextEventWithType:RCTTextEventTypeFocus
                                  reactTag:self.reactTag
                                      text:[self.backedTextInputView.attributedText.string copy]
                                       key:nil
                                eventCount:_nativeEventCount];
+#else
+  [self sendDesktopEditingFocus:YES];
+#endif // macOS]
 }
 
 - (BOOL)textInputShouldEndEditing
@@ -552,11 +578,15 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
                                       key:nil
                                eventCount:_nativeEventCount];
 
+#if !TARGET_OS_OSX // [macOS
   [_eventDispatcher sendTextEventWithType:RCTTextEventTypeBlur
                                  reactTag:self.reactTag
                                      text:[self.backedTextInputView.attributedText.string copy]
                                       key:nil
                                eventCount:_nativeEventCount];
+#else
+  [self sendDesktopEditingFocus:NO];
+#endif // macOS]
 }
 
 #if TARGET_OS_OSX // [macOS
@@ -897,7 +927,13 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)decoder)
 - (void)reactFocus
 {
   [self.backedTextInputView reactFocus];
+#if TARGET_OS_OSX // [macOS
+  [self reactDidRequestFocus];
+}
 
+- (void)reactDidRequestFocus
+{
+#endif // macOS]
   if (_clearTextOnFocus) {
     self.backedTextInputView.attributedText = [NSAttributedString new];
   }
@@ -1205,6 +1241,11 @@ static BOOL findMismatch(NSString *first, NSString *second, NSRange *firstRange,
 #if TARGET_OS_OSX // [macOS
 
 #pragma mark - NSResponder chain
+
+- (BOOL)acceptsFirstResponder
+{
+  return NO;
+}
 
 - (BOOL)canBecomeKeyView
 {

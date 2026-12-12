@@ -36,6 +36,7 @@
 
 #if TARGET_OS_OSX // [macOS
 #import <React/RCTCursor.h>
+#import <React/RCTDesktopFocus.h>
 #import <React/RCTViewKeyboardEvent.h>
 #import <React/RCTUtils.h>
 #endif // macOS]
@@ -241,6 +242,7 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
 #if TARGET_OS_OSX // [macOS
   BOOL _hasMouseOver;
   BOOL _hasClipViewBoundsObserver;
+  BOOL _needsDesktopFocusListenerUpdate;
   NSTrackingArea *_trackingArea;
   BOOL _allowsVibrancy;
 #endif // macOS]
@@ -881,6 +883,15 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
 
   _needsInvalidateLayer = _needsInvalidateLayer || needsInvalidateLayer;
 
+#if TARGET_OS_OSX // [macOS
+  if (oldViewProps.desktopFocusMount != newViewProps.desktopFocusMount ||
+      (!self.desktopFocusMount && !newViewProps.desktopFocusMount.empty())) {
+    self.desktopFocusMount = RCTNSStringFromStringNilIfEmpty(newViewProps.desktopFocusMount);
+  }
+  _needsDesktopFocusListenerUpdate |=
+      oldViewProps.hostPlatformEvents[HostPlatformViewEvents::Offset::DesktopFocusChange] !=
+      newViewProps.hostPlatformEvents[HostPlatformViewEvents::Offset::DesktopFocusChange];
+#endif // macOS]
   _props = std::static_pointer_cast<const ViewProps>(props);
 }
 
@@ -888,6 +899,9 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
 {
   assert(std::dynamic_pointer_cast<const ViewEventEmitter>(eventEmitter));
   _eventEmitter = std::static_pointer_cast<const ViewEventEmitter>(eventEmitter);
+#if TARGET_OS_OSX // [macOS
+  _needsDesktopFocusListenerUpdate |= _props->hostPlatformEvents[HostPlatformViewEvents::Offset::DesktopFocusChange];
+#endif // macOS]
 }
 
 - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
@@ -938,6 +952,12 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
 - (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask
 {
   [super finalizeUpdates:updateMask];
+#if TARGET_OS_OSX // [macOS
+  if (_needsDesktopFocusListenerUpdate) {
+    _needsDesktopFocusListenerUpdate = NO;
+    [self updateDesktopFocusListener];
+  }
+#endif // macOS]
   _useCustomContainerView = [self styleWouldClipOverflowInk];
   if (!_needsInvalidateLayer) {
     return;
@@ -955,6 +975,10 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
 - (void)prepareForRecycle
 {
   [super prepareForRecycle];
+#if TARGET_OS_OSX // [macOS
+  self.desktopFocusMount = nil;
+  [self reactSetDesktopFocusListener:nil];
+#endif // macOS]
 
   // If view was managed by animated, its props need to align with UIView's properties.
   const auto &props = static_cast<const ViewProps &>(*_props);
@@ -1981,6 +2005,19 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
 
 #pragma mark - Focus Events
 
+- (void)updateDesktopFocusListener
+{
+  if (!_props->hostPlatformEvents[HostPlatformViewEvents::Offset::DesktopFocusChange] || !_eventEmitter) {
+    [self reactSetDesktopFocusListener:nil];
+    return;
+  }
+  auto emitter = _eventEmitter;
+  [self reactSetDesktopFocusListener:^(NSDictionary *state) {
+    emitter->onFocusEvent(
+        "desktopFocusChange", {bool([state[@"focused"] boolValue]), bool([state[@"windowActive"] boolValue])});
+  }];
+}
+
 - (void)focus
 {
   [[self window] makeFirstResponder:self];
@@ -2011,8 +2048,10 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   }
 
   if (_eventEmitter) {
-    _eventEmitter->onFocus();
+    _eventEmitter->onFocusEvent(
+        "focus", {true, self.window ? std::optional<bool>(self.window.keyWindow) : std::nullopt});
   }
+  [self reactDesktopFocusChanged:YES];
 
   return YES;
 }
@@ -2024,8 +2063,10 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   }
 
   if (_eventEmitter) {
-    _eventEmitter->onBlur();
+    _eventEmitter->onFocusEvent(
+        "blur", {false, self.window ? std::optional<bool>(self.window.keyWindow) : std::nullopt});
   }
+  [self reactDesktopFocusChanged:NO];
 
   return YES;
 }
@@ -2373,6 +2414,7 @@ enum MouseEventType {
 
 - (void)viewDidMoveToWindow
 {
+  [self reactDesktopFocusWindowChanged];
   [self updateClipViewBoundsObserverIfNeeded];
   [super viewDidMoveToWindow];
 }

@@ -8,7 +8,13 @@
  * @format
  */
 
-import type {HandledKeyEvent, KeyEvent} from '../../Types/CoreEventTypes'; // [macOS]
+// [macOS
+import type {
+  DesktopFocusMethods,
+  HandledKeyEvent,
+  KeyEvent,
+} from '../../Types/CoreEventTypes';
+// macOS]
 import type {ViewProps} from './ViewPropTypes';
 
 import * as ReactNativeFeatureFlags from '../../../src/private/featureflags/ReactNativeFeatureFlags';
@@ -19,6 +25,7 @@ import processLegacyKeyProps, {
   stripLegacyKeyProps,
 } from '../../Utilities/normalizeLegacyHandledKeyEvents';
 // macOS]
+import {useDesktopFocusRef} from './DesktopFocus'; // [macOS]
 import ViewNativeComponent from './ViewNativeComponent';
 import * as React from 'react';
 import {use} from 'react';
@@ -31,10 +38,15 @@ import {use} from 'react';
  * @see https://reactnative.dev/docs/view
  */
 component View(
-  ref?: React.RefSetter<React.ElementRef<typeof ViewNativeComponent>>,
+  // [macOS
+  ref?: React.RefSetter<
+    React.ElementRef<typeof ViewNativeComponent> & DesktopFocusMethods,
+  >,
+  // macOS]
   ...props: ViewProps
 ) {
   const hasTextAncestor = use(TextAncestorContext);
+  const desktop = useDesktopFocusRef(ref, 'view'); // [macOS]
 
   // [macOS
   const legacyKeyOverrides = hasLegacyKeyProps(props)
@@ -184,7 +196,11 @@ component View(
       ref == null ? (
         <ViewNativeComponent {...processedProps} />
       ) : (
-        <ViewNativeComponent {...processedProps} ref={ref} />
+        <ViewNativeComponent
+          {...processedProps}
+          desktopFocusMount={desktop.desktopFocusMount /* [macOS] */}
+          ref={desktop.ref /* [macOS] */}
+        />
       );
   } else {
     const {
@@ -270,7 +286,8 @@ component View(
         // $FlowFixMe[exponential-spread]
         {...(otherProps.onKeyDown && {onKeyDown: _onKeyDown})} // [macOS]
         {...(otherProps.onKeyUp && {onKeyUp: _onKeyUp})} // [macOS]
-        ref={ref}
+        desktopFocusMount={desktop.desktopFocusMount /* [macOS] */}
+        ref={desktop.ref /* [macOS] */}
       />
     );
   }

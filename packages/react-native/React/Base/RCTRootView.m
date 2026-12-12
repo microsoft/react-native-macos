@@ -15,6 +15,7 @@
 #import "RCTBridge+Private.h"
 #import "RCTBridge.h"
 #import "RCTConstants.h"
+#import "RCTDesktopFocus.h" // [macOS]
 #import "RCTDevSettings.h" // [macOS]
 #import "RCTFocusChangeEvent.h" // [macOS]
 // [macOS] remove #import "RCTKeyCommands.h"
@@ -464,37 +465,44 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : (NSCoder *)aDecoder)
                                              object:window];
 }
 
-+ (NSNumber *)reactTagClosestToView:(RCTPlatformView *)view {
++ (RCTPlatformView *)taggedViewClosestToView:(RCTPlatformView *)view
+{
   // The first responder may not necessarily have a React tag. For example, if we're focused on
   // a multiline <TextInput>, the RN component whose blur/focus events we need to touch is an
   // RCTMultilineTextInputView, but the first responder will be the underlying RCTUITextView.
   for (RCTPlatformView *testView = view; testView != nil; testView = [testView superview]) {
     NSNumber *reactTag = [testView reactTag];
     if (reactTag != nil) {
-      return reactTag;
+      return testView;
     }
   }
   return nil;
 }
 
-- (void)containingWindowDidBecomeKey {
+- (void)sendWindowFocusEvent:(NSString *)name
+{
   NSResponder *firstResponder = [[self window] firstResponder];
   if ([firstResponder isKindOfClass:[RCTPlatformView class]]) {
-    NSNumber *reactTag = [RCTRootView reactTagClosestToView:(RCTPlatformView *)firstResponder];
-    if (reactTag != nil) {
-      [[[self bridge] eventDispatcher] sendEvent:[RCTFocusChangeEvent focusEventWithReactTag:reactTag]];
+    NSView *target = [RCTRootView taggedViewClosestToView:(NSView *)firstResponder];
+    if (target != nil) {
+      [[[self bridge] eventDispatcher]
+          sendEvent:[[RCTFocusChangeEvent alloc]
+                        initWithName:name
+                             viewTag:target.reactTag
+                                body:@{
+                                  @"desktopFocus" : RCTDesktopFocusState(self.window, target.reactOwnsDesktopFocus)
+                                }]];
     }
   }
 }
 
+- (void)containingWindowDidBecomeKey
+{
+  [self sendWindowFocusEvent:@"focus"];
+}
+
 - (void)containingWindowDidResignKey {
-  NSResponder *firstResponder = [[self window] firstResponder];
-  if ([firstResponder isKindOfClass:[RCTPlatformView class]]) {
-    NSNumber *reactTag = [RCTRootView reactTagClosestToView:(RCTPlatformView *)firstResponder];
-    if (reactTag != nil) {
-      [[[self bridge] eventDispatcher] sendEvent:[RCTFocusChangeEvent blurEventWithReactTag:reactTag]];
-    }
-  }
+  [self sendWindowFocusEvent:@"blur"];
 }
 #endif // macOS]
 

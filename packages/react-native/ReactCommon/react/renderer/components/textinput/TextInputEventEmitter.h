@@ -35,6 +35,7 @@ class TextInputEventEmitter : public ViewEventEmitter {
     bool autoCorrectEnabled;
     bool spellCheckEnabled;
     bool grammarCheckEnabled;
+    std::optional<DesktopFocus> desktopFocus;
 #endif // macOS]
   };
 

@@ -16,6 +16,7 @@
 #import <React/RCTTouchHandler.h> // [macOS]
 
 #if TARGET_OS_OSX // [macOS
+#import <React/RCTDesktopFocus.h>
 
 @interface RCTUITextFieldCell : NSTextFieldCell
 
@@ -628,7 +629,7 @@
     }
 
     NSScrollView *scrollView = [self enclosingScrollView];
-    if (scrollView != nil) {
+    if (scrollView != nil && !RCTFocusPreventsScroll(self)) {
       NSRect visibleRect = [[scrollView documentView] convertRect:self.frame fromView:self];
       [[scrollView documentView] scrollRectToVisible:visibleRect];
     }

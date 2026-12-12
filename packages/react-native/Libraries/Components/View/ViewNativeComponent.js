@@ -13,7 +13,9 @@ import type {HostInstance} from '../../../src/private/types/HostInstance';
 
 import * as NativeComponentRegistry from '../../NativeComponent/NativeComponentRegistry';
 import codegenNativeCommands from '../../Utilities/codegenNativeCommands';
-import {type ViewProps as Props} from './ViewPropTypes';
+import {type ViewProps} from './ViewPropTypes'; // [macOS]
+
+type Props = {...ViewProps, desktopFocusMount?: ?string}; // [macOS]
 
 const ViewNativeComponent: HostComponent<Props> =
   NativeComponentRegistry.get<Props>('RCTView', () => ({

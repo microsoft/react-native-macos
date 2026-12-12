@@ -248,9 +248,69 @@ export interface TargetedEvent {
   target: number;
 }
 
-export type BlurEvent = NativeSyntheticEvent<TargetedEvent>;
+export type BlurEvent = NativeSyntheticEvent<NativeBlurEvent>; // [macOS]
 
-export type FocusEvent = NativeSyntheticEvent<TargetedEvent>;
+// [macOS
+/** macOS desktop focus contracts, structurally compatible with desktop-patterns. */
+export type FocusVisibility = 'visible' | 'hidden' | 'unknown';
+export type DesktopFocusState = Readonly<
+  {windowActive: boolean | 'unknown'} & (
+    | {focused: true; visibility: FocusVisibility}
+    | {focused: false; visibility: 'hidden'}
+  )
+>;
+export type DesktopFocusEvent = FocusEvent & {
+  readonly nativeEvent: {readonly desktopFocus: DesktopFocusState};
+};
+export interface FocusRequestOptions {
+  /** Accepted for portability; macOS leaves the focus cue to AppKit. */
+  readonly focusVisible?: boolean | undefined;
+  /** Do not scroll the target into view as a result of this request. */
+  readonly preventScroll?: boolean | undefined;
+  readonly timeoutMs?: number | undefined;
+}
+export type FocusFailureReason =
+  | 'not-mounted'
+  | 'not-ready'
+  | 'not-focusable'
+  | 'host-blocked'
+  | 'unsupported'
+  | 'cancelled'
+  | 'superseded'
+  | 'timed-out';
+export type FocusIndeterminateReason =
+  | 'transport-lost'
+  | 'acknowledgment-timeout'
+  | 'invalid-result';
+export type FocusEffect = 'none' | 'focused' | 'changed';
+export type FocusResult =
+  | {
+      readonly status: 'focused';
+      readonly effect: FocusEffect;
+      readonly state: Extract<DesktopFocusState, {focused: true}>;
+    }
+  | {readonly status: 'refused'; readonly effect: 'none' | 'changed'}
+  | {
+      readonly status: 'failed';
+      readonly effect: 'none';
+      readonly reason: FocusFailureReason;
+    }
+  | {
+      readonly status: 'indeterminate';
+      // An indeterminate receipt has no known effect, including under exactOptionalPropertyTypes.
+      // eslint-disable-next-line redundant-undefined/redundant-undefined
+      readonly effect?: never;
+      readonly reason: FocusIndeterminateReason;
+    };
+export interface FocusRequest {
+  readonly id: string;
+  readonly result: Promise<FocusResult>;
+  readonly cancel: () => void;
+}
+export interface FocusRequestTarget {
+  requestFocus(options?: FocusRequestOptions): FocusRequest;
+}
+// macOS]
 
 export interface PointerEvents {
   onPointerEnter?: ((event: PointerEvent) => void) | undefined;
@@ -307,9 +367,13 @@ export type HandledKeyEvent = {
 
 export interface KeyEvent extends NativeSyntheticEvent<NativeKeyEvent> {}
 
-export interface NativeFocusEvent extends TargetedEvent {}
+// [macOS
+export interface NativeFocusEvent extends TargetedEvent {
+  readonly desktopFocus?: DesktopFocusState | undefined;
+}
 
-export interface NativeBlurEvent extends TargetedEvent {}
+export interface NativeBlurEvent extends NativeFocusEvent {}
+// macOS]
 
 export interface FocusEvent extends NativeSyntheticEvent<NativeFocusEvent> {}
 

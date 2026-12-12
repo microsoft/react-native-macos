@@ -23,6 +23,7 @@ For a list of complete Typescript examples: check https://github.com/bgrieder/RN
 import * as React from 'react';
 import {
   AccessibilityInfo,
+  DesktopFocusFeatureFlags, // [macOS]
   ActionSheetIOS,
   Alert,
   Animated,
@@ -1181,6 +1182,36 @@ class CustomEventEmitter extends NativeEventEmitter {}
 
 const customEventEmitter = new CustomEventEmitter();
 customEventEmitter.addListener('event', () => {});
+
+// [macOS
+function DesktopFocusTest() {
+  const view = React.useRef<View>(null);
+  const input = React.useRef<TextInput>(null);
+  return (
+    <View
+      ref={view}
+      onDesktopFocusChange={event =>
+        console.log(event.nativeEvent.desktopFocus.windowActive)
+      }
+      // macOS]
+      onTouchStart={() => {
+        if (DesktopFocusFeatureFlags.supportsTextInputRequestFocus()) {
+          const request = input.current?.requestFocus?.({focusVisible: true});
+          request?.result.then(receipt => {
+            if (receipt.status === 'focused') {
+              const focused: true = receipt.state.focused;
+              console.log(focused, receipt.state.windowActive);
+            }
+          });
+        }
+      }}>
+      <TextInput
+        ref={input}
+        onSubmitEditing={() => view.current?.requestFocus?.()?.cancel()}
+      />
+    </View>
+  );
+}
 
 class TextInputTest extends React.Component<{}, {username: string}> {
   username: React.ElementRef<typeof TextInput> | null = null;

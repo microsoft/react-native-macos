@@ -32,6 +32,7 @@ struct HostPlatformViewEvents {
     DoubleClick = 6,
     AuxClick = 7,
     Click = 8,
+    DesktopFocusChange = 9,
   };
 
   constexpr bool operator[](const Offset offset) const {
@@ -64,6 +65,12 @@ static inline HostPlatformViewEvents convertRawProp(
       convertRawProp(context, rawProps, "onFocus", sourceValue[Offset::Focus], defaultValue[Offset::Focus]);
   result[Offset::Blur] =
       convertRawProp(context, rawProps, "onBlur", sourceValue[Offset::Blur], defaultValue[Offset::Blur]);
+  result[Offset::DesktopFocusChange] = convertRawProp(
+      context,
+      rawProps,
+      "onDesktopFocusChange",
+      sourceValue[Offset::DesktopFocusChange],
+      defaultValue[Offset::DesktopFocusChange]);
   // Keyboard Events
   result[Offset::KeyDown] =
       convertRawProp(context, rawProps, "onKeyDown", sourceValue[Offset::KeyDown], defaultValue[Offset::KeyDown]);

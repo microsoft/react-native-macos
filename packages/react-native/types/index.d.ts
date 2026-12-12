@@ -141,6 +141,14 @@ export * from '../Libraries/TurboModule/RCTExport';
 export * as TurboModuleRegistry from '../Libraries/TurboModule/TurboModuleRegistry';
 export * as CodegenTypes from '../Libraries/Types/CodegenTypesNamespace';
 export * from '../Libraries/Types/CoreEventTypes';
+// [macOS
+export interface DesktopFocusFeatureFlags {
+  supportsDesktopFocusEvent?(): boolean;
+  supportsViewRequestFocus?(): boolean;
+  supportsTextInputRequestFocus?(): boolean;
+}
+export declare const DesktopFocusFeatureFlags: Required<DesktopFocusFeatureFlags>;
+// macOS]
 export * from '../Libraries/Utilities/Appearance';
 export * from '../Libraries/Utilities/BackHandler';
 export * from '../src/private/devsupport/devmenu/DevMenu';

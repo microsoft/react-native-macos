@@ -10,6 +10,7 @@
 import type * as React from 'react';
 import {Constructor} from '../../../types/private/Utilities';
 import {ViewProps} from './ViewPropTypes';
+import type {FocusRequestTarget} from '../../Types/CoreEventTypes'; // [macOS]
 import {NativeMethods} from '../../../types/public/ReactNativeTypes';
 
 /**
@@ -21,6 +22,10 @@ import {NativeMethods} from '../../../types/public/ReactNativeTypes';
 declare class ViewComponent extends React.Component<ViewProps> {}
 declare const ViewBase: Constructor<NativeMethods> & typeof ViewComponent;
 export class View extends ViewBase {
+  // [macOS
+  /** Available on macOS hosts advertising supportsViewRequestFocus. */
+  requestFocus?: FocusRequestTarget['requestFocus'] | undefined;
+  // macOS]
   /**
    * Is 3D Touch / Force Touch available (i.e. will touch events include `force`)
    * @platform ios

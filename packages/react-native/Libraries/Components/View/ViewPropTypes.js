@@ -23,6 +23,7 @@ import type {
 } from '../../Types/CoreEventTypes';
 // [macOS
 import type {
+  DesktopFocusEvent,
   DragEvent,
   HandledKeyEvent,
   KeyEvent,
@@ -162,6 +163,7 @@ type PointerEventProps = $ReadOnly<{
 }>;
 
 type FocusEventProps = $ReadOnly<{
+  onDesktopFocusChange?: ?(event: DesktopFocusEvent) => void, // [macOS]
   onBlur?: ?(event: BlurEvent) => void,
   onBlurCapture?: ?(event: BlurEvent) => void,
   onFocus?: ?(event: FocusEvent) => void,

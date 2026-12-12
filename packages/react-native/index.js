@@ -274,6 +274,11 @@ module.exports = {
   get PixelRatio() {
     return require('./Libraries/Utilities/PixelRatio').default;
   },
+  // [macOS
+  get DesktopFocusFeatureFlags() {
+    return require('./src/private/featureflags/DesktopFocusFeatureFlags');
+  },
+  // macOS]
   get Platform() {
     return require('./Libraries/Utilities/Platform').default;
   },

@@ -10,7 +10,16 @@
 
 // [macOS]
 
+const DesktopFocus =
+  require('../examples/DesktopFocus/DesktopFocusExample').default;
 /* $FlowFixMe allow macOS to share iOS file */
 const RNTesterList = require('./RNTesterList.ios.js');
 
-module.exports = RNTesterList;
+module.exports = {
+  ...RNTesterList,
+  Components: [
+    ...RNTesterList.Components,
+    {key: 'DesktopFocus', category: 'macOS', module: DesktopFocus},
+  ],
+  Modules: {...RNTesterList.Modules, DesktopFocus},
+};

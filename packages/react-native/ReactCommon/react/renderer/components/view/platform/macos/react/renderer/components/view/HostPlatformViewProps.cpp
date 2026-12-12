@@ -48,6 +48,15 @@ HostPlatformViewProps::HostPlatformViewProps(
                     "enableFocusRing",
                     sourceProps.enableFocusRing,
                     {})),
+      desktopFocusMount(
+          ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
+              ? sourceProps.desktopFocusMount
+              : convertRawProp(
+                    context,
+                    rawProps,
+                    "desktopFocusMount",
+                    sourceProps.desktopFocusMount,
+                    {})),
       keyDownEvents(
           ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
               ? sourceProps.keyDownEvents
@@ -139,6 +148,8 @@ void HostPlatformViewProps::setProp(
   switch (hash) {
     VIEW_EVENT_CASE_MACOS(Focus);
     VIEW_EVENT_CASE_MACOS(Blur);
+    VIEW_EVENT_CASE_MACOS(DesktopFocusChange);
+    RAW_SET_PROP_SWITCH_CASE_BASIC(desktopFocusMount);
     VIEW_EVENT_CASE_MACOS(KeyDown);
     VIEW_EVENT_CASE_MACOS(KeyUp);
     VIEW_EVENT_CASE_MACOS(MouseEnter);

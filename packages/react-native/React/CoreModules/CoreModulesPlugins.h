@@ -39,6 +39,9 @@ Class RCTDevLoadingViewCls(void) __attribute__((used));
 Class RCTDevMenuCls(void) __attribute__((used));
 Class RCTDevSettingsCls(void) __attribute__((used));
 Class RCTDeviceInfoCls(void) __attribute__((used));
+#if TARGET_OS_OSX // [macOS
+Class RCTDesktopFocusCls(void) __attribute__((used));
+#endif // macOS]
 Class RCTEventDispatcherCls(void) __attribute__((used));
 Class RCTExceptionsManagerCls(void) __attribute__((used));
 Class RCTI18nManagerCls(void) __attribute__((used));

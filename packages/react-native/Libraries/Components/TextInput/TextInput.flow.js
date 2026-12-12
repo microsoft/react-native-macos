@@ -19,6 +19,8 @@ import type {
 // [macOS
 import type {
   DataTransfer,
+  FocusRequest,
+  FocusRequestOptions,
   HandledKeyEvent,
   KeyEvent,
 } from '../../Types/CoreEventTypes';
@@ -1208,6 +1210,7 @@ export interface TextInputInstance extends HostInstance {
   +getNativeRef: () => ?HostInstance;
   +setSelection: (start: number, end: number) => void;
   +setGhostText: (ghostText: ?string) => void; // [macOS]
+  +requestFocus?: (options?: FocusRequestOptions) => FocusRequest; // [macOS]
 }
 
 /**
