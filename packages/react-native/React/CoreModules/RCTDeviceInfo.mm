@@ -110,6 +110,13 @@ RCT_EXPORT_MODULE()
                                                name:UIApplicationDidBecomeActiveNotification
                                              object:nil];
 
+#if TARGET_OS_OSX // [macOS
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(interfaceFrameDidChange)
+                                               name:NSWindowDidResizeNotification
+                                             object:nil];
+#endif // macOS]
+
 #if TARGET_OS_IOS
 
   _currentInterfaceOrientation = RCTKeyWindow().windowScene.interfaceOrientation;
@@ -188,6 +195,22 @@ static BOOL RCTIsIPhoneNotched()
 }
 
 
+#if TARGET_OS_OSX // [macOS
+static NSWindow *RCTDimensionsWindow(void)
+{
+  NSWindow *window = RCTKeyWindow() ?: NSApp.mainWindow;
+  if (window != nil) {
+    return window;
+  }
+  for (NSWindow *candidate in NSApp.orderedWindows) {
+    if (candidate.isVisible && ![candidate isKindOfClass:[NSPanel class]]) {
+      return candidate;
+    }
+  }
+  return nil;
+}
+#endif // macOS]
+
 static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
 {
   RCTAssertMainQueue();
@@ -203,14 +226,14 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
 #else // [macOS
   NSScreen *mainScreen = NSScreen.mainScreen;
   CGSize screenSize = mainScreen.frame.size;
-  NSWindow *mainWindow = RCTKeyWindow();
+  NSWindow *mainWindow = RCTDimensionsWindow();
 #endif // macOS]
 
   // We fallback to screen size if a key window is not found.
 #if !TARGET_OS_OSX // [macOS]
   CGSize windowSize = mainWindow ? mainWindow.bounds.size : screenSize; //[macOS]
 #else // [macOS
-  CGSize windowSize = mainWindow ? mainWindow.frame.size : screenSize; //[macOS]
+  CGSize windowSize = mainWindow ? [mainWindow contentRectForFrameRect:mainWindow.frame].size : screenSize; //[macOS]
 #endif // macOS]
 
 
@@ -341,7 +364,12 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
   NSDictionary *nextInterfaceDimensions = [self _exportedDimensions];
 
   // update and publish the even only when the app is in active state
-  if (!([nextInterfaceDimensions isEqual:_currentInterfaceDimensions]) && RCTIsAppActive()) {
+#if !TARGET_OS_OSX // [macOS]
+  const BOOL shouldPublish = RCTIsAppActive();
+#else // [macOS
+  const BOOL shouldPublish = YES;
+#endif // macOS]
+  if (!([nextInterfaceDimensions isEqual:_currentInterfaceDimensions]) && shouldPublish) {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     [[_moduleRegistry moduleForName:"EventDispatcher"] sendDeviceEventWithName:@"didUpdateDimensions"
