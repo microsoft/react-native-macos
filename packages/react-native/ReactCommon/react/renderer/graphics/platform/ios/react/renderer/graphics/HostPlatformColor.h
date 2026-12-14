@@ -83,7 +83,7 @@ namespace HostPlatformColor {
 NO_DESTROY static const facebook::react::Color UndefinedColor = Color();
 } // namespace HostPlatformColor
 
-Color hostPlatformDefaultForegroundTextColor(); // [macOS]
+#define RN_HAS_SEMANTIC_FOREGROUND_COLOR 1 // [macOS]
 
 inline Color hostPlatformColorFromRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {

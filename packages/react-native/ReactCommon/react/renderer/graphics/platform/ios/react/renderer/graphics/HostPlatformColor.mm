@@ -10,6 +10,7 @@
 #import <Foundation/Foundation.h>
 #import <React/RCTUIKit.h> // [macOS]
 #import <objc/runtime.h>
+#import <react/renderer/graphics/Color.h> // [macOS]
 #import <react/renderer/graphics/RCTPlatformColorUtils.h>
 #import <react/utils/ManagedObjectWrapper.h>
 #import <string>
@@ -344,11 +345,10 @@ Color Color::createSemanticColor(std::vector<std::string> &semanticItems)
 }
 
 // [macOS
-Color hostPlatformDefaultForegroundTextColor()
-{
-  static Color color = [] {
+SharedColor defaultForegroundTextColor() {
+  static SharedColor color = [] {
     std::vector<std::string> items = {"labelColor"};
-    return Color::createSemanticColor(items);
+    return SharedColor(Color::createSemanticColor(items));
   }();
   return color;
 }
