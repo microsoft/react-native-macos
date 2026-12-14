@@ -28,7 +28,6 @@ import TextInputState from '../../../../../Libraries/Components/TextInput/TextIn
 import {Commands as ViewCommands} from '../../../../../Libraries/Components/View/ViewNativeComponent';
 import {create as createAttributePayload} from '../../../../../Libraries/ReactNative/ReactFabricPublicInstance/ReactNativeAttributePayload';
 import warnForStyleProps from '../../../../../Libraries/ReactNative/ReactFabricPublicInstance/warnForStyleProps';
-import Platform from '../../../../../Libraries/Utilities/Platform'; // [macOS]
 import * as ReactNativeFeatureFlags from '../../../featureflags/ReactNativeFeatureFlags';
 import {
   getNativeElementReference,
@@ -145,10 +144,7 @@ class ReactNativeElement extends ReadOnlyElement implements NativeMethods {
   blur(): void {
     if (TextInputState.isTextInput(this)) {
       TextInputState.blurTextInput(this);
-    } else if (
-      Platform.OS === 'macos' || // [macOS]
-      ReactNativeFeatureFlags.enableImperativeFocus()
-    ) {
+    } else if (ReactNativeFeatureFlags.enableImperativeFocus()) {
       ViewCommands.blur(this);
     }
   }
@@ -156,10 +152,7 @@ class ReactNativeElement extends ReadOnlyElement implements NativeMethods {
   focus() {
     if (TextInputState.isTextInput(this)) {
       TextInputState.focusTextInput(this);
-    } else if (
-      Platform.OS === 'macos' || // [macOS]
-      ReactNativeFeatureFlags.enableImperativeFocus()
-    ) {
+    } else if (ReactNativeFeatureFlags.enableImperativeFocus()) {
       ViewCommands.focus(this);
     }
   }
