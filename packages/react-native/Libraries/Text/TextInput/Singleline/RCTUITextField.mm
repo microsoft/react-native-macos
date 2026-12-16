@@ -31,6 +31,12 @@
 
 @implementation RCTUITextFieldCell
 
+// NSTextFieldCell lays its text out with 2 points of line fragment padding on each side, both when
+// drawing and in the field editor. Text layout measures a single-line input with none, so the title
+// rect reaches into the padding: the text then starts where it was measured and fits the measured
+// width instead of wrapping.
+static const CGFloat kRCTTextFieldCellLineFragmentPadding = 2;
+
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
   NSRect titleRect = UIEdgeInsetsInsetRect([super titleRectForBounds:rect], self.textContainerInset);
@@ -40,7 +46,7 @@
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -kRCTTextFieldCellLineFragmentPadding, 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
