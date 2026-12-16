@@ -24,6 +24,7 @@ exports[`TouchableOpacity renders correctly 1`] = `
   collapsable={false}
   enableFocusRing={true}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -67,6 +68,7 @@ exports[`TouchableOpacity renders in disabled state when a disabled prop is pass
   collapsable={false}
   enableFocusRing={false}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -110,6 +112,7 @@ exports[`TouchableOpacity renders in disabled state when a key disabled in acces
   collapsable={false}
   enableFocusRing={true}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
