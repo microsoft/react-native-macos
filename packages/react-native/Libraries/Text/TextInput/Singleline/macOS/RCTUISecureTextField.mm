@@ -28,6 +28,9 @@
 
 @implementation RCTUISecureTextFieldCell
 
+// The cell's 2 points of line fragment padding, which text layout leaves out; see RCTUITextFieldCell.
+static const CGFloat kRCTSecureTextFieldCellLineFragmentPadding = 2;
+
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
   NSRect titleRect = UIEdgeInsetsInsetRect([super titleRectForBounds:rect], self.textContainerInset);
@@ -37,7 +40,7 @@
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -kRCTSecureTextFieldCellLineFragmentPadding, 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
