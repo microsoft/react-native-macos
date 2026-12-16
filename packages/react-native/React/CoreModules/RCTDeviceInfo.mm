@@ -112,7 +112,7 @@ RCT_EXPORT_MODULE()
 
 #if TARGET_OS_OSX // [macOS
   [[NSNotificationCenter defaultCenter] addObserver:self
-                                           selector:@selector(interfaceFrameDidChange)
+                                           selector:@selector(windowDidResize:)
                                                name:NSWindowDidResizeNotification
                                              object:nil];
 #endif // macOS]
@@ -196,14 +196,25 @@ static BOOL RCTIsIPhoneNotched()
 
 
 #if TARGET_OS_OSX // [macOS
+// The key window can be a panel, an alert, a sheet or the Help menu's search field, whose size isn't
+// the app's.
+static BOOL RCTIsDimensionsWindow(NSWindow *window)
+{
+  return window != nil && window.isVisible && window.level == NSNormalWindowLevel &&
+      ![window isKindOfClass:[NSPanel class]] && window.sheetParent == nil;
+}
+
 static NSWindow *RCTDimensionsWindow(void)
 {
-  NSWindow *window = RCTKeyWindow() ?: NSApp.mainWindow;
-  if (window != nil) {
-    return window;
+  NSWindow *keyWindow = RCTKeyWindow();
+  if (RCTIsDimensionsWindow(keyWindow)) {
+    return keyWindow;
+  }
+  if (RCTIsDimensionsWindow(NSApp.mainWindow)) {
+    return NSApp.mainWindow;
   }
   for (NSWindow *candidate in NSApp.orderedWindows) {
-    if (candidate.isVisible && ![candidate isKindOfClass:[NSPanel class]]) {
+    if (RCTIsDimensionsWindow(candidate)) {
       return candidate;
     }
   }
@@ -359,8 +370,23 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
   });
 }
 
+#if TARGET_OS_OSX // [macOS
+- (void)windowDidResize:(NSNotification *)notification
+{
+  if (RCTIsDimensionsWindow(notification.object)) {
+    [self interfaceFrameDidChange];
+  }
+}
+#endif // macOS]
+
 - (void)_interfaceFrameDidChange
 {
+#if TARGET_OS_OSX // [macOS
+  // With no app window to measure, the screen's size would be reported; keep the last dimensions.
+  if (RCTDimensionsWindow() == nil) {
+    return;
+  }
+#endif // macOS]
   NSDictionary *nextInterfaceDimensions = [self _exportedDimensions];
 
   // update and publish the even only when the app is in active state
