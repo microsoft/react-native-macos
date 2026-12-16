@@ -26,6 +26,19 @@ describe('TouchableWithoutFeedback', () => {
 
     expect(instance.toJSON()).toMatchSnapshot();
   });
+
+  // [macOS
+  it('passes onAuxClick to its child', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await create(
+      <TouchableWithoutFeedback onAuxClick={onAuxClick}>
+        <View />
+      </TouchableWithoutFeedback>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });
 
 describe('TouchableWithoutFeedback with disabled state', () => {
