@@ -23,7 +23,7 @@ using namespace facebook::react;
 #if !TARGET_OS_OSX
 @interface RCTActionSheetManager () <NativeActionSheetManagerSpec>
 #else // [macOS
-@interface RCTActionSheetManager () <NativeActionSheetManagerSpec, NSSharingServicePickerDelegate>
+@interface RCTActionSheetManager () <NativeActionSheetManagerSpec, NSSharingServicePickerDelegate, NSSharingServiceDelegate>
 #endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS] Unlike iOS, we will only ever have one NSMenu present at a time
@@ -121,6 +121,28 @@ RCT_EXPORT_MODULE()
     }
     [menu popUpMenuPositioningItem:menu.itemArray.firstObject atLocation:location inView:sourceView];
 }
+
+// The window to show a share menu in: the key one, else the main one, else the app's frontmost
+// ordinary window. With focus elsewhere (another app, a system dialog) no window is key, and a
+// picker shown from no view never appears and never reports back.
+static NSWindow *RCTSharingWindow(void)
+{
+  NSWindow *keyWindow = NSApp.keyWindow;
+  if (keyWindow.isVisible && ![keyWindow isKindOfClass:NSPanel.class]) {
+    return keyWindow;
+  }
+  if (NSApp.mainWindow.isVisible) {
+    return NSApp.mainWindow;
+  }
+  for (NSWindow *candidate in NSApp.orderedWindows) {
+    if (candidate.isVisible && candidate.level == NSNormalWindowLevel &&
+        ![candidate isKindOfClass:NSPanel.class] && candidate.sheetParent == nil) {
+      return candidate;
+    }
+  }
+  return nil;
+}
+
 - (void)presentSharingServicePicker:(NSSharingServicePicker *)picker
                       anchorViewTag:(NSNumber *)anchorViewTag
 {
@@ -128,9 +150,26 @@ RCT_EXPORT_MODULE()
     if (anchorViewTag) {
       sourceView = [self.viewRegistry_DEPRECATED viewForReactTag:anchorViewTag];
     }
-    NSView *contentView = sourceView ?: NSApp.keyWindow.contentView;
+    if (sourceView != nil) {
+      [picker showRelativeToRect:sourceView.bounds ofView:sourceView preferredEdge:NSRectEdgeMinY];
+      return;
+    }
 
-  [picker showRelativeToRect:contentView.bounds ofView:contentView preferredEdge:NSRectEdgeMinX];
+    NSWindow *window = RCTSharingWindow();
+    NSView *contentView = window.contentView;
+    if (contentView == nil) {
+      NSError *error = [NSError errorWithDomain:@"RCTActionSheetManager"
+                                           code:0
+                                       userInfo:@{NSLocalizedDescriptionKey : @"No window to show the share menu in"}];
+      [self finishSharingWithSuccess:nil failure:@[RCTJSErrorFromNSError(error)]];
+      return;
+    }
+    // At the pointer, as presentMenu does with no anchor: whatever asked for the menu was just
+    // clicked. The whole content view's edge can be off screen in a wide window.
+    NSPoint pointer = [contentView convertPoint:[window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
+    NSRect rect = NSPointInRect(pointer, contentView.bounds) ? NSMakeRect(pointer.x, pointer.y, 1, 1)
+                                                             : contentView.bounds;
+    [picker showRelativeToRect:rect ofView:contentView preferredEdge:NSRectEdgeMinY];
 }
 #endif // [macOS]
 
@@ -377,6 +416,12 @@ RCT_EXPORT_METHOD(
     }
     if (items.count == 0) {
       RCTLogError(@"No `url` or `message` to share");
+#if TARGET_OS_OSX // [macOS
+      // The JS side waits on one callback or the other.
+      failureCallback(@[ RCTJSErrorFromNSError([NSError errorWithDomain:@"RCTActionSheetManager"
+                                                                   code:0
+                                                               userInfo:@{NSLocalizedDescriptionKey : @"Nothing to share"}]) ]);
+#endif // macOS]
       return;
     }
 
@@ -421,6 +466,8 @@ RCT_EXPORT_METHOD(
           }
         };
 #else // [macOS
+    // A share still open when another starts has been given up: it settles as a cancel.
+    [self finishSharingWithSuccess:@[@NO, (id)kCFNull] failure:nil];
     self->_failureCallback = failureCallback;
     self->_successCallback = successCallback;
 #endif // macOS]
@@ -466,25 +513,50 @@ RCT_EXPORT_METHOD(
 {
   if (service){
     service.subject = _sharingSubject;
+  } else {
+    // The menu was dismissed without a choice: nothing was shared, as iOS reports a cancel.
+    [self finishSharingWithSuccess:@[@NO, (id)kCFNull] failure:nil];
   }
+}
+
+// The chosen service reports to its own delegate, not the picker's: without this, neither of the
+// two methods below is ever called and the share never settles.
+- (id<NSSharingServiceDelegate>)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker
+                           delegateForSharingService:(__unused NSSharingService *)sharingService
+{
+  return self;
 }
 
 - (void)sharingService:(NSSharingService *)sharingService didFailToShareItems:(NSArray *)items error:(NSError *)error
 {
-  _failureCallback(@[RCTJSErrorFromNSError(error)]);
+  [self finishSharingWithSuccess:nil failure:@[RCTJSErrorFromNSError(error)]];
 }
 
 - (void)sharingService:(NSSharingService *)sharingService didShareItems:(NSArray *)items
 {
   NSRange range = [sharingService.description rangeOfString:@"\\[com.apple.share.*\\]" options:NSRegularExpressionSearch];
   if (range.location == NSNotFound) {
-    _successCallback(@[@NO, (id)kCFNull]);
+    [self finishSharingWithSuccess:@[@NO, (id)kCFNull] failure:nil];
     return;
   }
   range.location++; // Start after [
   range.length -= 2; // Remove both [ and ]
   NSString *activityType = [sharingService.description substringWithRange:range];
-  _successCallback(@[@YES, RCTNullIfNil(activityType)]);
+  [self finishSharingWithSuccess:@[@YES, RCTNullIfNil(activityType)] failure:nil];
+}
+
+// A callback may be called once: the first outcome settles the share, and any later one is dropped.
+- (void)finishSharingWithSuccess:(NSArray *)successArguments failure:(NSArray *)failureArguments
+{
+  RCTResponseSenderBlock success = _successCallback;
+  RCTResponseSenderBlock failure = _failureCallback;
+  _successCallback = nil;
+  _failureCallback = nil;
+  if (failureArguments != nil && failure != nil) {
+    failure(failureArguments);
+  } else if (successArguments != nil && success != nil) {
+    success(successArguments);
+  }
 }
 
 - (NSArray<NSSharingService *> *)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker sharingServicesForItems:(__unused NSArray *)items proposedSharingServices:(NSArray<NSSharingService *> *)proposedServices
