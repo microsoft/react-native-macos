@@ -98,6 +98,7 @@ class Alert {
         undefined,
         options?.modal,
         options?.critical,
+        options?.userInterfaceStyle,
       );
       // macOS]
     } else if (Platform.OS === 'android') {
@@ -253,6 +254,8 @@ class Alert {
    * @param critical This optional argument should be used when it's needed to
    *    warn the user about severe consequences of an impending event
    *    (such as deleting a file).
+   * @param userInterfaceStyle Draws the alert in the light or dark appearance,
+   *    instead of the app's.
    *
    * @example <caption>Example with custom buttons</caption>
    *
@@ -284,6 +287,7 @@ class Alert {
     defaultInputs?: DefaultInputsArray,
     modal?: ?boolean,
     critical?: ?boolean,
+    userInterfaceStyle?: ?('unspecified' | 'light' | 'dark'),
   ): void {
     let callbacks: Array<?any> = [];
     const buttons = [];
@@ -309,6 +313,7 @@ class Alert {
         defaultInputs,
         modal: modal || undefined,
         critical: critical || undefined,
+        userInterfaceStyle: userInterfaceStyle || undefined,
       },
       (id, value) => {
         const cb = callbacks[id];

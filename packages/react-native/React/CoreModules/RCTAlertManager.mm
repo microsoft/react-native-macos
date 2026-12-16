@@ -99,6 +99,7 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
 #else // [macOS
   BOOL critical = args.critical().value_or(NO);
   BOOL modal = args.modal().value_or(NO);
+  NSString *userInterfaceStyle = [RCTConvert NSString:args.userInterfaceStyle()];
   NSArray<NSDictionary *> *defaultInputs = [RCTConvert NSDictionaryArray:RCTConvertOptionalVecToArray(args.defaultInputs(), ^id(id<NSObject> element) { return element; })];
 #endif // macOS]
 
@@ -218,6 +219,11 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
 #else // [macOS
   
   NSAlert *alert = [NSAlert new];
+  if ([userInterfaceStyle isEqualToString:@"light"]) {
+    alert.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  } else if ([userInterfaceStyle isEqualToString:@"dark"]) {
+    alert.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  }
   if (title.length > 0) {
     alert.messageText = title;
   }
