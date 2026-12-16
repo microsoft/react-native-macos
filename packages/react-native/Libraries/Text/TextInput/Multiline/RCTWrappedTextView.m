@@ -206,7 +206,13 @@
 #if TARGET_OS_OSX // [macOS
 - (void)scrollViewDidScroll:(NSNotification *)notification
 {
-  [self.textInputDelegate scrollViewDidScroll:_scrollView];
+  // Until the component sets its own, the text view's delegate is this view, which would call
+  // itself again without end.
+  id<RCTBackedTextInputDelegate> textInputDelegate = self.textInputDelegate;
+  if ((id)textInputDelegate == (id)self) {
+    return;
+  }
+  [textInputDelegate scrollViewDidScroll:_scrollView];
 }
 #endif // macOS]
 
@@ -257,6 +263,23 @@
 {
   // RCTUITextView has logic in setTextContainerInset[s] to convert the UIEdgeInsets to a valid NSSize struct
   _forwardingTextView.textContainerInsets = textContainerInsets;
+  [self pinTextViewToOrigin];
+}
+
+- (void)setFrameSize:(NSSize)newSize
+{
+  [super setFrameSize:newSize];
+  [self pinTextViewToOrigin];
+}
+
+// AppKit scrolls by moving the clip view's bounds, so the document view stays at the clip view's
+// origin. Autoresizing the text view when this view resizes can move it off that origin, which
+// draws its text above the field, cut off.
+- (void)pinTextViewToOrigin
+{
+  if (!NSEqualPoints(_forwardingTextView.frame.origin, NSZeroPoint)) {
+    [_forwardingTextView setFrameOrigin:NSZeroPoint];
+  }
 }
 
 #pragma mark -
