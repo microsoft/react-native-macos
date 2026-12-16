@@ -14,6 +14,7 @@ exports[`TouchableHighlight renders correctly 1`] = `
   accessible={true}
   enableFocusRing={true}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -48,6 +49,7 @@ exports[`TouchableHighlight with disabled state should be disabled when disabled
   accessible={true}
   enableFocusRing={false}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -79,6 +81,7 @@ exports[`TouchableHighlight with disabled state should be disabled when disabled
   accessible={true}
   enableFocusRing={false}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -110,6 +113,7 @@ exports[`TouchableHighlight with disabled state should disable button when acces
   accessible={true}
   enableFocusRing={true}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -142,6 +146,7 @@ exports[`TouchableHighlight with disabled state should keep accessibilityState w
   accessible={true}
   enableFocusRing={false}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
@@ -173,6 +178,7 @@ exports[`TouchableHighlight with disabled state should overwrite accessibilitySt
   accessible={true}
   enableFocusRing={false}
   focusable={false}
+  mouseDownCanMoveWindow={false}
   onClick={[Function]}
   onResponderGrant={[Function]}
   onResponderMove={[Function]}
