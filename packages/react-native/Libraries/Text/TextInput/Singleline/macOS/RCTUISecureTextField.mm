@@ -36,6 +36,10 @@
   if (contentHeight < titleRect.size.height) {
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
+  } else if (contentHeight < rect.size.height) {
+    // Padding that leaves less than a line would clip the line; center it in the whole field instead.
+    titleRect.origin.y = NSMidY(rect) - contentHeight / 2;
+    titleRect.size.height = contentHeight;
   }
   return titleRect;
 }
