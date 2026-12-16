@@ -31,6 +31,19 @@ describe('TouchableHighlight', () => {
   it('has displayName', () => {
     expect(TouchableHighlight.displayName).toEqual('TouchableHighlight');
   });
+
+  // [macOS
+  it('passes onAuxClick to its view', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await render.create(
+      <TouchableHighlight onAuxClick={onAuxClick}>
+        <Text>Touchable</Text>
+      </TouchableHighlight>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });
 
 describe('TouchableHighlight with disabled state', () => {
