@@ -113,7 +113,7 @@
     "fb-dotslash": "0.5.8",
     "flow-api-translator": "0.32.0",
     "flow-bin": "^0.289.0",
-    "glob": "^7.1.1",
+    "glob": "^14.0.6",
     "hermes-eslint": "0.32.0",
     "hermes-estree": "0.32.0",
     "hermes-transform": "0.32.0",
