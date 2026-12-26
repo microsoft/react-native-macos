@@ -1,31 +1,73 @@
+# [macOS]
+# Keep the 8-day cooldown aligned with npmMinimalAgeGate (7d) in .yarnrc.yml.
 version: 2
 updates:
+  # Root Yarn workspace (covers root, docsite, and all workspace packages via yarn.lock).
+  # Omit target-branch so Dependabot security updates inherit these options.
   - package-ecosystem: "npm"
-    directory: "/docsite"
+    directory: "/"
     cooldown:
-      default-days: 7
+      default-days: 8
     schedule:
       interval: "weekly"
+      time: "05:00"
+      timezone: "America/Los_Angeles"
     groups:
-      all:
+      all-dependencies:
         patterns:
           - "*"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      # Filter majors before grouping; group update-types checks the latest version,
+      # not the compatible version selected by lockfile-only.
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+      # Keep React and React Native release lines aligned with upstream merges.
+      - dependency-name: "react"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "react-native"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "react-test-renderer"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "@types/react"
+        update-types:
+          - "version-update:semver-minor"
+      - dependency-name: "@types/react-dom"
+        update-types:
+          - "version-update:semver-minor"
+      # Upstream-only tooling not used by react-native-macos.
+      - dependency-name: "electron"
+    versioning-strategy: "lockfile-only"
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "chore"
+      include: "scope"
 
-  # Only monitor packages we control — forked @react-native/* packages
-  # should stay in sync via upstream merges.
+  # Suppress updates (including security PRs) for unused upstream subdirectories.
   - package-ecosystem: "npm"
     directories:
-      - "/packages/react-native"
-      - "/packages/react-native-macos-init"
-    cooldown:
-      default-days: 7
+      - "/packages/debugger-shell"
+      - "/private/helloworld"
     schedule:
       interval: "weekly"
-    groups:
-      all:
-        patterns:
-          - "*"
-    versioning-strategy: "lockfile-only"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+
+  - package-ecosystem: "bundler"
+    directory: "/private/helloworld"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -33,7 +75,17 @@ updates:
       default-days: 7
     schedule:
       interval: "weekly"
+      time: "05:00"
+      timezone: "America/Los_Angeles"
     groups:
-      all:
+      github-actions:
         patterns:
           - "*"
+      security-updates:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "ci"
+      include: "scope"

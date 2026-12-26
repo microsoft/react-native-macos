@@ -14,6 +14,54 @@
 #import <React/RCTUITextView.h>
 #import <React/RCTTextAttributes.h>
 
+// Forwards scrollWheel: to nextResponder when the text view cannot scroll in that direction.
+@interface RCTWrappedTextScrollView : RCTUIScrollView
+@end
+
+@implementation RCTWrappedTextScrollView {
+  BOOL _passesScrollOn;
+}
+
+- (void)scrollWheel:(NSEvent *)event
+{
+  BOOL startsGesture = event.phase == NSEventPhaseMayBegin || event.phase == NSEventPhaseBegan ||
+      (event.phase == NSEventPhaseNone && event.momentumPhase == NSEventPhaseNone);
+  if (startsGesture) {
+    _passesScrollOn = ![self canFollowScroll:event];
+  }
+
+  if (_passesScrollOn) {
+    [[self nextResponder] scrollWheel:event];
+  } else {
+    [super scrollWheel:event];
+  }
+}
+
+- (BOOL)canFollowScroll:(NSEvent *)event
+{
+  if (!self.isScrollEnabled) {
+    return NO;
+  }
+
+  CGFloat up = self.contentView.isFlipped ? -1 : 1;
+  CGFloat deltaX = event.scrollingDeltaX;
+  CGFloat deltaY = event.scrollingDeltaY;
+  if (deltaX == 0 && deltaY == 0) {
+    return [self canScrollBy:NSMakePoint(0, up)] || [self canScrollBy:NSMakePoint(0, -up)] ||
+        [self canScrollBy:NSMakePoint(1, 0)] || [self canScrollBy:NSMakePoint(-1, 0)];
+  }
+  return [self canScrollBy:NSMakePoint(deltaX > 0 ? -1 : deltaX < 0 ? 1 : 0, deltaY > 0 ? up : deltaY < 0 ? -up : 0)];
+}
+
+- (BOOL)canScrollBy:(NSPoint)step
+{
+  NSRect bounds = self.contentView.bounds;
+  NSRect moved = [self.contentView constrainBoundsRect:NSOffsetRect(bounds, step.x, step.y)];
+  return !NSEqualPoints(moved.origin, bounds.origin);
+}
+
+@end
+
 @implementation RCTWrappedTextView {
   RCTUITextView *_forwardingTextView;
   RCTUIScrollView *_scrollView;
@@ -27,7 +75,7 @@
 
     self.hideVerticalScrollIndicator = NO;
 
-    _scrollView = [[RCTUIScrollView alloc] initWithFrame:self.bounds];
+    _scrollView = [[RCTWrappedTextScrollView alloc] initWithFrame:self.bounds];
     _scrollView.backgroundColor = [RCTPlatformColor clearColor];
     _scrollView.drawsBackground = NO;
     _scrollView.borderType = NSNoBorder;

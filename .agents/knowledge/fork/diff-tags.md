@@ -1,6 +1,6 @@
 ---
 id: fork.diff-tags
-summary: How to mark macOS changes in shared upstream files so merges and audits can find every fork diff.
+summary: How to change shared upstream files and mark every macOS change so merges and audits can find each fork diff.
 kind: rules
 status: active
 load_when: Changing a file that upstream React Native also has, or adding a fork-only file
@@ -9,8 +9,19 @@ sources:
   - .flowconfig:72-76
   - .yarnrc.yml:9
   - packages/react-native/ReactApple/Libraries/RCTUIKit/README.md:3
-verified: 2026-10-28
-rules: [tag-every-change, match-comment-syntax, keep-balanced, tag-new-files]
+  - https://github.com/microsoft/react-native-macos/pull/2707
+  - https://github.com/microsoft/react-native-macos/pull/2747
+  - https://github.com/microsoft/react-native-macos/pull/3056
+verified: 2026-12-03
+rules:
+  [
+    tag-every-change,
+    match-comment-syntax,
+    keep-balanced,
+    tag-new-files,
+    keep-upstream-lines,
+    ios-branch-first,
+  ]
 related: [fork.ownership]
 ---
 
@@ -28,6 +39,8 @@ The canonical syntax, with examples, is on the docsite page [How React Native ma
 - **fork.diff-tags.match-comment-syntax:** Use the file's own comment syntax: `//` in Objective-C, C++, and JS; `#` in Ruby, YAML, and shell; `;` in `.flowconfig`; `<!-- [macOS] -->` in Markdown. Where a file already has tags, match them.
 - **fork.diff-tags.keep-balanced:** Every `[macOS` block opener needs a `macOS]` closer. Count both before and after you edit.
 - **fork.diff-tags.tag-new-files:** Tag a fork-only file once, near the top, instead of tagging each change in it.
+- **fork.diff-tags.keep-upstream-lines:** Leave upstream lines byte-identical: don't edit, reorder, reformat, or refactor them, even when a shared abstraction would be shorter. Measure your change by the lines that differ from upstream, not by total lines. One larger `#if` block that leaves upstream untouched is better than edits interleaved with upstream code.
+- **fork.diff-tags.ios-branch-first:** When iOS and macOS need different code, keep upstream's code as the `#if !TARGET_OS_OSX` branch and add macOS in the `#else` branch.
 
 ## Facts
 
@@ -38,7 +51,6 @@ The canonical syntax, with examples, is on the docsite page [How React Native ma
 
 ## Pitfalls
 
-- Don't reformat, reorder, or rewrap upstream lines near your change; every extra changed line can conflict in the next merge.
 - Remove a tag only when the code matches upstream again.
 - Opener and closer counts can differ legitimately (for example, a tag inside a string). Treat a mismatch as a reason to read the file, not as proof of an error.
 
