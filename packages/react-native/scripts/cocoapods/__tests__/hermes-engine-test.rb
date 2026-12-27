@@ -73,6 +73,7 @@ class HermesEngineTests < Test::Unit::TestCase
     @sandbox.const_set(:File, file)
     pod = Module.new
     pod.const_set(:Spec, Spec)
+    pod.const_set(:VERSION, '1.13.0')
     config = Module.new
     config.define_singleton_method(:instance) do
       OpenStruct.new(sandbox: OpenStruct.new(root: Pathname.new('/Pods')))
@@ -235,7 +236,9 @@ class HermesEngineTests < Test::Unit::TestCase
       version = METADATA.fetch('HERMES_VERSION_NAME')
       type = @sandbox.hermes_source_type(version, RN)
       assert_equal(@sandbox::HermesEngineSourceType::DOWNLOAD_PREBUILD_RELEASE_TARBALL, type)
-      assert_equal([[:artifact, @sandbox.release_tarball_url(version, :debug)]], @calls)
+      # `release_tarball_url` probes the repositories, so keep the calls that came before it.
+      calls = @calls.dup
+      assert_equal([[:artifact, @sandbox.release_tarball_url(version, :debug)]], calls)
       assert_equal('false', ENV['RCT_BUILD_HERMES_FROM_SOURCE'])
     end
   end
