@@ -1005,6 +1005,12 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 }
 
 #if TARGET_OS_OSX // [macOS
+// NSView's tag is read-only and always -1. Native animated events, which move sticky headers, need the React tag.
+- (NSInteger)tag
+{
+  return self.reactTag.integerValue;
+}
+
 #pragma mark - NSScrollView scroll notification
 
 - (void)scrollViewDocumentViewBoundsDidChange:(__unused NSNotification *)notification
