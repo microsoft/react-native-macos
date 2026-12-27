@@ -31,14 +31,12 @@
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
   NSRect titleRect = UIEdgeInsetsInsetRect([super titleRectForBounds:rect], self.textContainerInset);
-  // Center the intrinsic text height within the padded control bounds.
+  // Center the intrinsic text height within the padded control bounds. Padding that leaves less
+  // than a line would clip it, so the line then moves only as far as it must to stay in the field.
   CGFloat contentHeight = self.cellSize.height;
-  if (contentHeight < titleRect.size.height) {
-    titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
-    titleRect.size.height = contentHeight;
-  } else if (contentHeight < rect.size.height) {
-    // Padding that leaves less than a line would clip the line; center it in the whole field instead.
-    titleRect.origin.y = NSMidY(rect) - contentHeight / 2;
+  if (contentHeight <= rect.size.height) {
+    CGFloat centeredY = NSMinY(titleRect) + (NSHeight(titleRect) - contentHeight) / 2;
+    titleRect.origin.y = MIN(MAX(centeredY, NSMinY(rect)), NSMaxY(rect) - contentHeight);
     titleRect.size.height = contentHeight;
   }
   return titleRect;
