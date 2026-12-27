@@ -12,7 +12,7 @@
 
 'use strict';
 
-jest.mock('child_process', () => ({execFileSync: jest.fn()}));
+jest.mock('node:child_process', () => ({execFileSync: jest.fn()}));
 
 const {recomposeHermesXCFramework} = require('../hermes-framework');
 const {execFileSync} = require('node:child_process');

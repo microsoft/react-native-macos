@@ -12,12 +12,13 @@
 
 'use strict';
 
-jest.mock('child_process', () => ({execFileSync: jest.fn()}));
+const mockExecFileSync = jest.fn();
+const mockHermesCommitAtMergeBase = jest.fn();
+jest.mock('node:child_process', () => ({execFileSync: mockExecFileSync}));
 jest.mock('../microsoft-hermes', () => ({
-  hermesCommitAtMergeBase: jest.fn(),
+  hermesCommitAtMergeBase: mockHermesCommitAtMergeBase,
 }));
 
-const {prepareHermesArtifactsAsync} = require('../hermes');
 const {hermesCommitAtMergeBase} = require('../microsoft-hermes');
 const ini = require('ini');
 const {execFileSync} = require('node:child_process');
@@ -39,6 +40,7 @@ const envKeys = [
   'HERMES_ENGINE_TARBALL_PATH',
   'HERMES_VERSION',
   'ENTERPRISE_REPOSITORY',
+  'RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED',
 ];
 let tmp;
 let artifacts;
@@ -50,11 +52,18 @@ let libraries;
 let standaloneMacOS;
 let includeInfo;
 
+let prepareHermesArtifactsAsync;
+
 beforeEach(() => {
+  // Each test needs an empty artifact existence cache.
+  jest.isolateModules(() => {
+    ({prepareHermesArtifactsAsync} = require('../hermes'));
+  });
   jest.useRealTimers();
   jest.clearAllMocks();
   savedEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   envKeys.forEach(key => delete process.env[key]);
+  process.env.RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED = 'false';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-test-'));
   artifacts = path.join(tmp, '.build/artifacts/hermes');
   versionFile = path.join(artifacts, 'version.txt');

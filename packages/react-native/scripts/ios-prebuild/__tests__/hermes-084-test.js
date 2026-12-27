@@ -10,15 +10,16 @@
 
 'use strict';
 
-jest.mock('child_process', () => ({execFileSync: jest.fn()}));
+const mockExecFileSync = jest.fn();
+const mockHermesCommitAtMergeBase = jest.fn();
+jest.mock('node:child_process', () => ({execFileSync: mockExecFileSync}));
 jest.mock('../microsoft-hermes', () => ({
-  hermesCommitAtMergeBase: jest.fn(),
+  hermesCommitAtMergeBase: mockHermesCommitAtMergeBase,
   findMatchingHermesVersion: jest.fn(() => {
     throw new Error('RN peer mapping must not run');
   }),
 }));
 
-const {prepareHermesArtifactsAsync} = require('../hermes');
 const {
   findMatchingHermesVersion,
   hermesCommitAtMergeBase,
@@ -40,6 +41,7 @@ const envKeys = [
   'HERMES_ENGINE_TARBALL_PATH',
   'HERMES_VERSION',
   'ENTERPRISE_REPOSITORY',
+  'RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED',
 ];
 const commit = '0123456789abcdef0123456789abcdef01234567';
 let savedEnv;
@@ -48,11 +50,18 @@ let artifacts;
 let versionFile;
 let properties;
 
+let prepareHermesArtifactsAsync;
+
 beforeEach(() => {
+  // Each test needs an empty artifact existence cache.
+  jest.isolateModules(() => {
+    ({prepareHermesArtifactsAsync} = require('../hermes'));
+  });
   jest.useRealTimers();
   jest.clearAllMocks();
   savedEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   envKeys.forEach(key => delete process.env[key]);
+  process.env.RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED = 'false';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-084-test-'));
   artifacts = path.join(tmp, '.build/artifacts/hermes');
   versionFile = path.join(artifacts, 'version.txt');

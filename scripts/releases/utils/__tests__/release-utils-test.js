@@ -37,13 +37,13 @@ describe('publishAndroidArtifactsToMaven', () => {
     expect(execMock).toHaveBeenCalledWith(
       './gradlew findSonatypeStagingRepository releaseSonatypeStagingRepository',
     );
-    expect(exitMock).not.toHaveBeenCalled();
+    expect(exitMock).toHaveBeenCalledWith(0); // [macOS] The fork does not publish Android artifacts
   });
 
   test('does not manage a staging repository for a nightly', () => {
     publishAndroidArtifactsToMaven('0.87.0-nightly-20260728', 'nightly');
 
     expect(execMock).not.toHaveBeenCalled();
-    expect(exitMock).not.toHaveBeenCalled();
+    expect(exitMock).toHaveBeenCalledWith(0); // [macOS] The fork does not publish Android artifacts
   });
 });

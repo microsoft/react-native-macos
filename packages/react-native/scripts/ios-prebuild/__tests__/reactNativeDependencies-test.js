@@ -10,7 +10,7 @@
 
 'use strict';
 
-jest.mock('child_process', () => ({execFileSync: jest.fn()}));
+jest.mock('node:child_process', () => ({execFileSync: jest.fn()}));
 
 const {
   prepareReactNativeDependenciesArtifactsAsync,
