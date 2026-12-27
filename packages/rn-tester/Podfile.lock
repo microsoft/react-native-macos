@@ -2946,7 +2946,7 @@ SPEC CHECKSUMS:
   React-debug: 6ef6ca23edf07bd8868c4ecf3227b0d17b987ecd
   React-defaultsnativemodule: 55a3c5504252de400c713d90898bb634606e71eb
   React-domnativemodule: 59b39c012c413e3f9a37b20defacd577914c1bc2
-  React-Fabric: 22ee93eeec60057ab3bf0e72fa37fe278ebd7fbc
+  React-Fabric: 3ea642f5766017a9365d2ba7e08559164a8e08af
   React-FabricComponents: 5d4c193969b816cb30962166668d750964ffd37d
   React-FabricImage: 6ff66f038a27b81a6f1e7470769d0386e5fc44ee
   React-featureflags: 81cc57a752ae8e22e74595e781ffd4de6eed7cd9
