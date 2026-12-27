@@ -6921,19 +6921,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@react-native/oss-library-example@workspace:packages/react-native-test-library":
-  version: 0.0.0-use.local
-  resolution: "@react-native/oss-library-example@workspace:packages/react-native-test-library"
-  dependencies:
-    "@babel/core": "npm:^7.25.2"
-    "@react-native/babel-preset": "workspace:*"
-    react-native-macos: "workspace:*"
-  peerDependencies:
-    react: "*"
-    react-native-macos: "*"
-  languageName: unknown
-  linkType: soft
-
 "@react-native/popup-menu-android@workspace:*, @react-native/popup-menu-android@workspace:packages/react-native-popup-menu-android":
   version: 0.0.0-use.local
   resolution: "@react-native/popup-menu-android@workspace:packages/react-native-popup-menu-android"
