@@ -10,6 +10,7 @@
 #import <React/RCTAssert.h>
 #import <React/RCTConstants.h>
 #import <React/RCTScrollEvent.h>
+#import <React/RCTSurfaceTouchHandler+Internal.h>
 #import <React/RCTUtils.h>
 
 #import <react/featureflags/ReactNativeFeatureFlags.h>
@@ -451,8 +452,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 - (void)mountingTransactionDidMount:(const MountingTransaction &)transaction
                withSurfaceTelemetry:(const facebook::react::SurfaceTelemetry &)surfaceTelemetry
 {
-  [self _remountChildren];
+  // Adjust before clipping: clipping at the stale offset would detach an
+  // anchor that a large prepend pushed out of view, and the adjustment bails
+  // on a detached anchor.
   [self _adjustForMaintainVisibleContentPosition];
+  [self _remountChildren];
 }
 
 #pragma mark - RCTComponentViewProtocol
@@ -894,24 +898,63 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 /*
  * Returns whether or not the scroll view interaction should be blocked because
- * JavaScript was found to be the responder.
+ * JavaScript was found to be the responder. A scroll view that is the
+ * responder does not block the scroll views inside it.
  */
 - (BOOL)_shouldDisableScrollInteraction
 {
-  RCTUIView *ancestorView = (RCTUIView *)self.superview;  // [macOS]
+  RCTUIView *ancestorJSResponder = [self _ancestorJSResponder]; // [macOS]
+  return ancestorJSResponder != nil && ![ancestorJSResponder isKindOfClass:[RCTScrollViewComponentView class]];
+}
+
+- (RCTUIView *)_ancestorJSResponder // [macOS]
+{
+  RCTUIView *ancestorView = (RCTUIView *)self.superview; // [macOS]
 
   while (ancestorView) {
     if ([ancestorView respondsToSelector:@selector(isJSResponder)]) {
       BOOL isJSResponder = ((RCTUIView<RCTComponentViewProtocol> *)ancestorView).isJSResponder; // [macOS]
       if (isJSResponder) {
-        return YES;
+        return ancestorView;
       }
     }
 
     ancestorView = (RCTUIView *)ancestorView.superview; // [macOS]
   }
 
-  return NO;
+  return nil;
+}
+
+/*
+ * Cancels the touches that began inside this scroll view when a scroll view
+ * above it is the JavaScript responder, so that the responder is terminated
+ * when this scroll view takes the gesture. The responder system does not ask
+ * a view inside the responder whether it wants to take over, so this scroll
+ * view's `onScrollShouldSetResponder` is not called. The responder reaches
+ * its view asynchronously: one granted after the gesture began is not
+ * terminated.
+ */
+- (void)_cancelTouchesUnderScrollViewJSResponder
+{
+#if !TARGET_OS_TV
+  UIView *ancestorView = [self _ancestorJSResponder];
+  if (![ancestorView isKindOfClass:[RCTScrollViewComponentView class]]) {
+    return;
+  }
+
+  // Cancel through the nearest touch handler above the responder, which is the one that sent it its touches.
+  // A modal and an input accessory view attach their own to views outside the surface's view.
+  while (ancestorView) {
+    for (UIGestureRecognizer *gestureRecognizer in ancestorView.gestureRecognizers) {
+      if ([gestureRecognizer isKindOfClass:[RCTSurfaceTouchHandler class]]) {
+        [(RCTSurfaceTouchHandler *)gestureRecognizer cancelTouchesInView:self];
+        return;
+      }
+    }
+
+    ancestorView = ancestorView.superview;
+  }
+#endif
 }
 
 - (ScrollViewEventEmitter::Metrics)_scrollViewMetrics
@@ -1178,6 +1221,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 - (void)scrollViewWillBeginDragging:(RCTUIScrollView *)scrollView // [macOS]
 {
+  [self _cancelTouchesUnderScrollViewJSResponder];
   [self _forceDispatchNextScrollEvent];
 
   // A drag interrupts an animated programmatic scroll without `scrollViewDidEndScrollingAnimation`.
@@ -1387,6 +1431,13 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 - (void)scrollViewWillBeginZooming:(RCTUIScrollView *)scrollView withView:(nullable RCTUIView *)view // [macOS]
 {
+#if !TARGET_OS_TV
+  // Cancel only for a pinch. UIKit also calls this method for a zoom that a command animates.
+  UIGestureRecognizerState pinchState = scrollView.pinchGestureRecognizer.state;
+  if (pinchState == UIGestureRecognizerStateBegan || pinchState == UIGestureRecognizerStateChanged) {
+    [self _cancelTouchesUnderScrollViewJSResponder];
+  }
+#endif
   [self _forceDispatchNextScrollEvent];
 
   if (!_eventEmitter) {
@@ -1622,6 +1673,8 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 - (void)_prepareForMaintainVisibleScrollPosition
 {
+  _firstVisibleView = nil;
+
   const auto &props = static_cast<const ScrollViewProps &>(*_props);
   if (!props.maintainVisibleContentPosition || _avoidAdjustmentForMaintainVisibleContentPosition) {
     return;

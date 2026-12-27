@@ -15,8 +15,27 @@ on:
         default: false
 
 jobs:
+  resolve-hermes-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.hermes-version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set Hermes version
+        id: hermes-version
+        shell: bash
+        run: |
+          # [macOS] Both slice and compose jobs use the fork's exact SDK metadata, not a live npm dist-tag.
+          HERMES_VERSION=$(sed -n 's/^HERMES_VERSION_NAME=//p' packages/react-native/sdks/hermes-engine/version.properties)
+          test -n "$HERMES_VERSION"
+          echo "version=$HERMES_VERSION" >> "$GITHUB_OUTPUT"
+
   build-rn-slice:
     runs-on: xcode-27
+    needs: resolve-hermes-version
+    env:
+      HERMES_VERSION: ${{ needs.resolve-hermes-version.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,13 +44,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Set Hermes version
-        shell: bash
-        run: |
-          # [macOS] Both slice and compose jobs use the fork's exact SDK metadata, not a live npm dist-tag.
-          HERMES_VERSION=$(sed -n 's/^HERMES_VERSION_NAME=//p' packages/react-native/sdks/hermes-engine/version.properties)
-          test -n "$HERMES_VERSION"
-          echo "HERMES_VERSION=$HERMES_VERSION" >> "$GITHUB_ENV"
       - name: Restore cache if present
         id: restore-ios-slice
         if: inputs.version-type == ''
@@ -117,24 +129,18 @@ jobs:
 
   compose-xcframework:
     runs-on: xcode-27
-    needs: [build-rn-slice]
+    needs: [resolve-hermes-version, build-rn-slice]
     strategy:
       fail-fast: false
       matrix:
         flavor: ['Debug', 'Release']
     env:
+      HERMES_VERSION: ${{ needs.resolve-hermes-version.outputs.version }}
       REACT_ORG_CODE_SIGNING_P12_CERT: ${{ secrets.REACT_ORG_CODE_SIGNING_P12_CERT }}
       REACT_ORG_CODE_SIGNING_P12_CERT_PWD: ${{ secrets.REACT_ORG_CODE_SIGNING_P12_CERT_PWD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-      - name: Set Hermes version
-        shell: bash
-        run: |
-          # [macOS] Both slice and compose jobs use the fork's exact SDK metadata, not a live npm dist-tag.
-          HERMES_VERSION=$(sed -n 's/^HERMES_VERSION_NAME=//p' packages/react-native/sdks/hermes-engine/version.properties)
-          test -n "$HERMES_VERSION"
-          echo "HERMES_VERSION=$HERMES_VERSION" >> "$GITHUB_ENV"
       - name: Restore cache if present
         id: restore-ios-xcframework
         if: inputs.version-type == ''

@@ -12,13 +12,20 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface RCTSwiftUIContainerViewWrapper : NSObject
 
-- (RCTPlatformView *_Nullable)contentView;
-- (void)updateBlurRadius:(NSNumber *)radius;
-- (void)updateGrayscale:(NSNumber *)grayscale;
-- (void)updateDropShadow:(NSNumber *)standardDeviation x:(NSNumber *)x y:(NSNumber *)y color:(RCTPlatformColor *)color; // [macOS]
-- (void)updateSaturation:(NSNumber *)saturation;
-- (void)updateContrast:(NSNumber *)contrast;
-- (void)updateHueRotate:(NSNumber *)degrees;
+- (RCTPlatformView *_Nullable)contentView; // [macOS]
+
+// Filters apply in the order they are added, and a filter can be added more
+// than once. To set the filters of a view, call `beginFilterUpdates`, then the
+// `add*` methods in order, then `commitFilterUpdates`. An `add*` call outside
+// this pair appends to the current filters.
+- (void)beginFilterUpdates;
+- (void)commitFilterUpdates;
+- (void)addBlurRadius:(NSNumber *)radius;
+- (void)addGrayscale:(NSNumber *)grayscale;
+- (void)addDropShadow:(NSNumber *)standardDeviation x:(NSNumber *)x y:(NSNumber *)y color:(RCTPlatformColor *)color; // [macOS]
+- (void)addSaturation:(NSNumber *)saturation;
+- (void)addContrast:(NSNumber *)contrast;
+- (void)addHueRotate:(NSNumber *)degrees;
 - (void)updateContentView:(RCTPlatformView *)view; // [macOS]
 - (RCTPlatformView *_Nullable)hostingView; // [macOS]
 - (void)resetStyles;

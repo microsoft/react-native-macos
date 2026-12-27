@@ -48,46 +48,32 @@ function _inherits(t, e) { if ("function" != typeof e && null !== e) throw new T
 function _setPrototypeOf(t, e) { return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function (t, e) { return t.__proto__ = e, t; }, _setPrototypeOf(t, e); }
 function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
 function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
-function _classPrivateFieldLooseBase(e, t) { if (!{}.hasOwnProperty.call(e, t)) throw new TypeError("attempted to use private field on non-instance"); return e; }
-var id = 0;
-function _classPrivateFieldLooseKey(e) { return "__private_" + id++ + "_" + e; }
 function _awaitAsyncGenerator(e) { return new _OverloadYield(e, 0); }
 function _wrapAsyncGenerator(e) { return function () { return new AsyncGenerator(e.apply(this, arguments)); }; }
 function AsyncGenerator(e) { var t, n; function resume(t, n) { try { var r = e[t](n), o = r.value, u = o instanceof _OverloadYield; Promise.resolve(u ? o.v : o).then(function (n) { if (u) { var i = "return" === t && o.k ? t : "next"; if (!o.k || n.done) return resume(i, n); n = e[i](n).value; } settle(!!r.done, n); }, function (e) { resume("throw", e); }); } catch (e) { settle(2, e); } } function settle(e, r) { 2 === e ? t.reject(r) : t.resolve({ value: r, done: e }), (t = t.next) ? resume(t.key, t.arg) : n = null; } this._invoke = function (e, r) { return new Promise(function (o, u) { var i = { key: e, arg: r, resolve: o, reject: u, next: null }; n ? n = n.next = i : (t = n = i, resume(e, r)); }); }, "function" != typeof e.return && (this.return = void 0); }
 AsyncGenerator.prototype["function" == typeof Symbol && Symbol.asyncIterator || "@@asyncIterator"] = function () { return this; }, AsyncGenerator.prototype.next = function (e) { return this._invoke("next", e); }, AsyncGenerator.prototype.throw = function (e) { return this._invoke("throw", e); }, AsyncGenerator.prototype.return = function (e) { return this._invoke("return", e); };
 function _OverloadYield(e, d) { this.v = e, this.k = d; }
-var _count = _classPrivateFieldLooseKey("count");
-var _instances = _classPrivateFieldLooseKey("instances");
-var _increment = _classPrivateFieldLooseKey("increment");
+var Status = require("flow-enums-runtime").Mirrored(["Active", "Inactive", "Pending"]);
 class Counter {
+  #count = 0;
+  static #instances = 0;
   constructor() {
-    Object.defineProperty(this, _increment, {
-      value: _increment2
-    });
-    Object.defineProperty(this, _count, {
-      writable: true,
-      value: 0
-    });
-    _classPrivateFieldLooseBase(Counter, _instances)[_instances]++;
+    Counter.#instances++;
+  }
+  #increment() {
+    this.#count++;
   }
   get value() {
-    return _classPrivateFieldLooseBase(this, _count)[_count];
+    return this.#count;
   }
   increment() {
-    _classPrivateFieldLooseBase(this, _increment)[_increment]();
+    this.#increment();
   }
   static get instanceCount() {
-    return _classPrivateFieldLooseBase(Counter, _instances)[_instances];
+    return Counter.#instances;
   }
 }
 exports.Counter = Counter;
-function _increment2() {
-  _classPrivateFieldLooseBase(this, _count)[_count]++;
-}
-Object.defineProperty(Counter, _instances, {
-  writable: true,
-  value: 0
-});
 function asyncNumberGenerator(_x) {
   return _asyncNumberGenerator.apply(this, arguments);
 }

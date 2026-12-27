@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#import "RCTSurfaceTouchHandler.h"
+#import "RCTSurfaceTouchHandler+Internal.h"
 
 #import <React/RCTIdentifierPool.h>
 #import <React/RCTLog.h>
@@ -14,7 +14,7 @@
 #import <React/RCTUIKit.h>
 
 #import "RCTConversions.h"
-#import "RCTSurfacePointerHandler.h"
+#import "RCTSurfacePointerHandler+Internal.h"
 #import "RCTTouchableComponentViewProtocol.h"
 
 #if !TARGET_OS_TV
@@ -190,6 +190,17 @@ struct PointerHasher {
 #else // [macOS
   std::unordered_map<NSInteger, ActiveTouch> _activeTouches;
 #endif // macOS]
+
+  /*
+   * The touches that `cancelTouchesInView:` cancelled and that have not ended.
+   * UIKit keeps reporting them, and their events are dropped.
+   */
+  std::unordered_set<__unsafe_unretained UITouch *, PointerHasher<__unsafe_unretained UITouch *>> _cancelledTouches;
+
+  /*
+   * The view whose touches were cancelled last.
+   */
+  __weak UIView *_cancelledTouchesView;
 
   /*
    * We hold the view weakly to prevent a retain cycle.
@@ -386,6 +397,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesBegan:touches withEvent:event];
 
+  touches = [self _touchesWithoutTouchesBeganInCancelledView:touches];
   [self _registerTouches:touches];
   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchStart];
 
@@ -400,6 +412,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesMoved:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:NO];
   [self _updateTouches:touches];
   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchMove];
 
@@ -410,6 +423,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesEnded:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:YES];
   [self _updateTouches:touches];
   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchEnd];
   [self _unregisterTouches:touches];
@@ -425,6 +439,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesCancelled:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:YES];
   [self _updateTouches:touches];
   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchCancel];
   [self _unregisterTouches:touches];
@@ -531,6 +546,8 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super reset];
 
+  _cancelledTouches.clear();
+
   if (!_activeTouches.empty()) {
     std::vector<ActiveTouch> activeTouches;
     activeTouches.reserve(_activeTouches.size());
@@ -587,6 +604,67 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 }
 
 #pragma mark -
+
+- (void)cancelTouchesInView:(UIView *)view
+{
+  NSMutableSet<UITouch *> *touches = [NSMutableSet new];
+  for (const auto &pair : _activeTouches) {
+    if ([pair.second.componentView isDescendantOfView:view]) {
+      [touches addObject:pair.first];
+    }
+  }
+
+  if (touches.count > 0) {
+    [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchCancel];
+    [self _unregisterTouches:touches];
+    for (UITouch *touch in touches) {
+      _cancelledTouches.insert(touch);
+    }
+    _cancelledTouchesView = view;
+  }
+
+  [_pointerHandler cancelPointersInView:view];
+}
+
+/*
+ * A touch that begins inside the view whose touches were cancelled, while one of those touches is still down,
+ * is part of the gesture that the view took. JavaScript is not told about it. Returns the other touches.
+ */
+- (NSSet<UITouch *> *)_touchesWithoutTouchesBeganInCancelledView:(NSSet<UITouch *> *)touches
+{
+  UIView *cancelledTouchesView = _cancelledTouchesView;
+  if (_cancelledTouches.empty() || cancelledTouchesView == nil) {
+    return touches;
+  }
+
+  NSMutableSet<UITouch *> *remainingTouches = [NSMutableSet setWithCapacity:touches.count];
+  for (UITouch *touch in touches) {
+    if ([touch.view isDescendantOfView:cancelledTouchesView]) {
+      _cancelledTouches.insert(touch);
+    } else {
+      [remainingTouches addObject:touch];
+    }
+  }
+  return remainingTouches;
+}
+
+- (NSSet<UITouch *> *)_touchesWithoutCancelledTouches:(NSSet<UITouch *> *)touches forgettingThem:(BOOL)forgettingThem
+{
+  if (_cancelledTouches.empty()) {
+    return touches;
+  }
+
+  NSMutableSet<UITouch *> *remainingTouches = [NSMutableSet setWithCapacity:touches.count];
+  for (UITouch *touch in touches) {
+    auto iterator = _cancelledTouches.find(touch);
+    if (iterator == _cancelledTouches.end()) {
+      [remainingTouches addObject:touch];
+    } else if (forgettingThem) {
+      _cancelledTouches.erase(iterator);
+    }
+  }
+  return remainingTouches;
+}
 
 - (void)_cancelTouches
 {

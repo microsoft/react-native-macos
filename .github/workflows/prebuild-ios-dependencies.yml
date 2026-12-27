@@ -167,10 +167,10 @@ jobs:
           p12-password: ${{ secrets.REACT_ORG_CODE_SIGNING_P12_CERT_PWD }}
       - name: Create XCFramework
         if: ${{ steps.restore-xcframework.outputs.cache-hit != 'true' && env.REACT_ORG_CODE_SIGNING_P12_CERT == '' }}
-        run: node scripts/releases/prepare-ios-prebuilds.js -c
+        run: node scripts/releases/prepare-ios-prebuilds.js -c -r ${{ matrix.flavor }}
       - name: Create and Sign XCFramework
         if: ${{ steps.restore-xcframework.outputs.cache-hit != 'true' && env.REACT_ORG_CODE_SIGNING_P12_CERT != '' }}
-        run: node scripts/releases/prepare-ios-prebuilds.js -c -i "React Org"
+        run: node scripts/releases/prepare-ios-prebuilds.js -c -r ${{ matrix.flavor }} -i "React Org"
       - name: Compress and Rename XCFramework
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
         run: |
