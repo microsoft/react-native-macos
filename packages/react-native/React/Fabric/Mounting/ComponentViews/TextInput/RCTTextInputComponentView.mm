@@ -775,9 +775,11 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     return;
   }
 
+#if !TARGET_OS_OSX // [macOS]
   if ([self enqueueMaxLengthCorrectionIfNeeded]) {
     return;
   }
+#endif // [macOS]
 
   // T207198334: Setting a new AttributedString (_comingFromJS) will trigger a selection change before the backing
   // string is updated, so indicies won't point to what we want yet. Only respond to user selection change, and let

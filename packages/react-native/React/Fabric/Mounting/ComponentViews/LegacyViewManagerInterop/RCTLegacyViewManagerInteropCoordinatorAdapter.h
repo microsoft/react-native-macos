@@ -8,7 +8,7 @@
 #ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
 
 #import <Foundation/Foundation.h>
-#import <UIKit/UIKit.h>
+#import <React/RCTUIKit.h> // [macOS]
 #include <folly/dynamic.h>
 #include <string>
 

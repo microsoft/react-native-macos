@@ -31,6 +31,7 @@ static void *AccessibilityVoiceOverChangeContext = &AccessibilityVoiceOverChange
 
 @end
 
+#if !TARGET_OS_OSX // [macOS]
 // Show Borders was called Button Shapes before iOS 26.1, where UIKit deprecated
 // its API in favor of the Accessibility framework.
 static BOOL RCTIsShowBordersEnabled()
@@ -58,6 +59,7 @@ static NSNotificationName RCTShowBordersStatusDidChangeNotification()
   return UIAccessibilityButtonShapesEnabledStatusDidChangeNotification;
 #pragma clang diagnostic pop
 }
+#endif // [macOS]
 
 @implementation RCTAccessibilityManager
 
@@ -280,6 +282,7 @@ RCT_EXPORT_MODULE()
   }
 }
 
+#if !TARGET_OS_OSX // [macOS]
 - (void)showBordersStatusDidChange:(__unused NSNotification *)notification
 {
   BOOL newShowBordersEnabled = RCTIsShowBordersEnabled();
@@ -292,6 +295,7 @@ RCT_EXPORT_MODULE()
 #pragma clang diagnostic pop
   }
 }
+#endif // [macOS]
 
 - (void)voiceVoiceOverStatusDidChange:(__unused NSNotification *)notification
 {

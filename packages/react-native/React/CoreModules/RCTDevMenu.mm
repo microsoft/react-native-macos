@@ -544,14 +544,6 @@ RCT_EXPORT_MODULE()
   }
 #endif // [macOS]
 
-#if TARGET_OS_OSX // [macOS
-  NSString *bridgeDescription = _bridge.bridgeDescription;
-  NSString *description =
-      bridgeDescription.length > 0 ? [NSString stringWithFormat:@"Running %@", bridgeDescription] : nil;
-  NSString *devMenuType = [self.bridge isKindOfClass:RCTBridge.class] ? @"Bridge" : @"Bridgeless";
-  NSString *devMenuTitle = [NSString stringWithFormat:@"React Native Dev Menu (%@)", devMenuType];
-#endif // macOS]
-
 #if !TARGET_OS_OSX // [macOS]
   // On larger devices we don't have an anchor point for the action sheet
   UIAlertControllerStyle style = [[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPhone
@@ -588,8 +580,7 @@ RCT_EXPORT_MODULE()
   [RCTPresentedViewController() presentViewController:_actionSheet animated:YES completion:nil];
 #else // [macOS
   _alert = [NSAlert new];
-  [_alert setMessageText:devMenuTitle];
-  [_alert setInformativeText:description];
+  [_alert setMessageText:@"React Native Dev Menu"];
   [_alert setAlertStyle:NSAlertStyleInformational];
 
   NSArray<RCTDevMenuItem *> *items = [self _menuItemsToPresent];
@@ -653,17 +644,7 @@ RCT_EXPORT_MODULE()
   if ([((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]) isSecondaryClickToShowDevMenuEnabled]) {
     NSMenu *menu = [NSMenu new];
 
-    NSString *devMenuType = [self.bridge isKindOfClass:RCTBridge.class] ? @"Bridge" : @"Bridgeless";
-    NSString *devMenuTitle = [NSString stringWithFormat:@"React Native Dev Menu (%@)", devMenuType];
-
-    NSMenuItem *titleItem = [NSMenuItem sectionHeaderWithTitle:devMenuTitle];
-    if (@available(macOS 14.4, *)) {
-      NSString *bridgeDescription = _bridge.bridgeDescription;
-      NSString *description =
-      bridgeDescription.length > 0 ? [NSString stringWithFormat:@"Running %@", bridgeDescription] : nil;
-      [titleItem setSubtitle:description];
-    }
-    [menu addItem:titleItem];
+    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"React Native Dev Menu"]];
 
     NSArray<RCTDevMenuItem *> *items = [self _menuItemsToPresent];
     for (RCTDevMenuItem *item in items) {
@@ -688,7 +669,8 @@ RCT_EXPORT_MODULE()
 
 - (void)setSecondaryClickToShow:(BOOL)secondaryClickToShow
 {
-  _bridge.devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
+  RCTDevSettings *devSettings = [_moduleRegistry moduleForName:"DevSettings"];
+  devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
 }
 #endif // macOS]
 

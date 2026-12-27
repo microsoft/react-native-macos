@@ -301,7 +301,11 @@ class ReactRevisionMergeRunLoopObserverDelegate final : public RunLoopObserver::
         std::make_unique<const MainRunLoopObserver>(RunLoopObserver::Activity::BeforeWaiting, ownerBox->owner);
     auto windowLayerResolver = [weakMountingManager](Tag tag) -> CALayer * {
       RCTMountingManager *mountingManager = weakMountingManager;
+#if !TARGET_OS_OSX // [macOS]
       return [mountingManager.componentViewRegistry findComponentViewWithTag:tag].window.layer;
+#else // [macOS NSWindow has no layer
+      return [mountingManager.componentViewRegistry findComponentViewWithTag:tag].window.contentView.layer;
+#endif // macOS]
     };
     return std::make_unique<AppleEventBeat>(
         std::move(ownerBox), std::move(runLoopObserver), *runtimeScheduler, std::move(windowLayerResolver));
