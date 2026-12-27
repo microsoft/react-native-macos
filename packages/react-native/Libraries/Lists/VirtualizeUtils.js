@@ -10,7 +10,7 @@
 
 'use strict';
 
-import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
+import VirtualizedLists from '@react-native/virtualized-lists';
 
 type KeyExtractorType = typeof VirtualizedLists.keyExtractor;
 export const keyExtractor: KeyExtractorType = VirtualizedLists.keyExtractor;
