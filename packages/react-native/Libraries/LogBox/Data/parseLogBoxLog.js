@@ -21,40 +21,6 @@ const ANSI_REGEX = ansiRegex().source;
 
 const RE_TRANSFORM_ERROR = /^TransformError /;
 const RE_COMPONENT_STACK_LINE = /\n {4}at/;
-const RE_COMPONENT_STACK_LINE_STACK_FRAME = /@.*\n/;
-
-// "TransformError " (Optional) and either "SyntaxError: " or "ReferenceError: "
-// Capturing groups:
-// 1: error message
-// 2: file path
-// 3: line number
-// 4: column number
-// \n\n
-// 5: code frame
-const RE_BABEL_TRANSFORM_ERROR_FORMAT =
-  /^(?:TransformError )?(?:SyntaxError: |ReferenceError: )(.*): (.*) \((\d+):(\d+)\)\n\n([\s\S]+)/;
-
-// Capturing groups:
-// - non-capturing "TransformError " (optional)
-// - non-capturing Error message
-// 1: file path
-// 2: file name
-// 3: error message
-// 4: code frame, which includes code snippet indicators or terminal escape sequences for formatting.
-const RE_BABEL_CODE_FRAME_ERROR_FORMAT =
-  // eslint-disable-next-line no-control-regex
-  /^(?:TransformError )?(?:.*):? (?:.*?)(\/.*): ([\s\S]+?)\n([ >]{2}[\d\s]+ \|[\s\S]+|\u{001b}[\s\S]+)/u;
-
-// Capturing groups:
-// - non-capturing "InternalError Metro has encountered an error:"
-// 1: error title
-// 2: error message
-// 3: file path
-// 4: line number
-// 5: column number
-// 6: code frame, which includes code snippet indicators or terminal escape sequences for formatting.
-const RE_METRO_ERROR_FORMAT =
-  /^(?:InternalError Metro has encountered an error:) (.*): (.*) \((\d+):(\d+)\)\n\n([\s\S]+)/u;
 
 // https://github.com/babel/babel/blob/33dbb85e9e9fe36915273080ecc42aee62ed0ade/packages/babel-code-frame/src/index.ts#L183-L184
 const RE_BABEL_CODE_FRAME_MARKER_PATTERN = new RegExp(
@@ -187,11 +153,141 @@ function isComponentStack(consoleArgument: string) {
   // Component stacks are formatted as call stack frames:
   // - Hermes format: "    at Component (/path/to/file.js:1:2)"
   // - JSC format: "Component@/path/to/file.js:1:2"
+  // [macOS
+  const stackFrameStart = consoleArgument.indexOf('@');
   return (
     RE_COMPONENT_STACK_LINE.test(consoleArgument) ||
-    RE_COMPONENT_STACK_LINE_STACK_FRAME.test(consoleArgument)
+    (stackFrameStart !== -1 &&
+      consoleArgument.indexOf('\n', stackFrameStart + 1) !== -1)
   );
+  // macOS]
 }
+
+// [macOS Parse with linear scans, because backtracking regexes can hang on long messages.
+function parseErrorWithLocation(
+  message: string,
+  prefixes: ReadonlyArray<string>,
+  splitFromEnd: boolean,
+): ?[string, string, string, string, string] {
+  const prefix = prefixes.find(candidate => message.startsWith(candidate));
+  if (prefix == null) {
+    return null;
+  }
+
+  const codeFrameStart = message.indexOf('\n\n', prefix.length);
+  if (codeFrameStart === -1) {
+    return null;
+  }
+
+  const header = message.slice(prefix.length, codeFrameStart);
+  if (!header.endsWith(')')) {
+    return null;
+  }
+
+  const locationStart = header.lastIndexOf(' (');
+  if (locationStart === -1) {
+    return null;
+  }
+
+  const location = header.slice(locationStart + 2, -1);
+  const locationSeparator = location.indexOf(':');
+  if (locationSeparator === -1) {
+    return null;
+  }
+
+  const row = location.slice(0, locationSeparator);
+  const column = location.slice(locationSeparator + 1);
+  if (!/^\d+$/.test(row) || !/^\d+$/.test(column)) {
+    return null;
+  }
+
+  const body = header.slice(0, locationStart);
+  const fieldSeparator = splitFromEnd
+    ? body.lastIndexOf(': ')
+    : body.indexOf(': ');
+  if (fieldSeparator === -1) {
+    return null;
+  }
+
+  return [
+    body.slice(0, fieldSeparator),
+    body.slice(fieldSeparator + 2),
+    row,
+    column,
+    message.slice(codeFrameStart + 2),
+  ];
+}
+
+function isPlainCodeFrameLine(line: string): boolean {
+  if (
+    line.length < 4 ||
+    (line[0] !== ' ' && line[0] !== '>') ||
+    (line[1] !== ' ' && line[1] !== '>')
+  ) {
+    return false;
+  }
+
+  const gutter = line.indexOf('|', 2);
+  if (gutter <= 3 || line[gutter - 1] !== ' ') {
+    return false;
+  }
+
+  for (let index = 2; index < gutter - 1; index++) {
+    const code = line.charCodeAt(index);
+    if (line[index] !== ' ' && (code < 48 || code > 57)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function parseBabelCodeFrameError(message: string): ?[string, string, string] {
+  let lineStart = message.indexOf('\n');
+  let codeFrameStart = -1;
+
+  while (lineStart !== -1) {
+    lineStart++;
+    const lineEnd = message.indexOf('\n', lineStart);
+    const line = message.slice(
+      lineStart,
+      lineEnd === -1 ? message.length : lineEnd,
+    );
+    if (line.startsWith('\u001b') || isPlainCodeFrameLine(line)) {
+      codeFrameStart = lineStart;
+      break;
+    }
+    lineStart = lineEnd;
+  }
+
+  if (codeFrameStart === -1) {
+    return null;
+  }
+
+  const headerAndContent = message.slice(0, codeFrameStart - 1);
+  const firstLineEnd = headerAndContent.indexOf('\n');
+  const firstLine = headerAndContent.slice(
+    0,
+    firstLineEnd === -1 ? headerAndContent.length : firstLineEnd,
+  );
+  const pathMarker = firstLine.lastIndexOf(' /');
+  if (pathMarker === -1) {
+    return null;
+  }
+
+  const pathStart = pathMarker + 1;
+  const pathEnd = firstLine.indexOf(': ', pathStart);
+  if (pathEnd === -1) {
+    return null;
+  }
+
+  return [
+    firstLine.slice(pathStart, pathEnd),
+    headerAndContent.slice(pathEnd + 2),
+    message.slice(codeFrameStart),
+  ];
+}
+// macOS]
 
 export function parseComponentStack(message: string): {
   stack: Stack,
@@ -208,10 +304,13 @@ export function parseLogBoxException(
   const message =
     error.originalMessage != null ? error.originalMessage : 'Unknown';
 
-  const metroInternalError = message.match(RE_METRO_ERROR_FORMAT);
+  const metroInternalError = parseErrorWithLocation(
+    message,
+    ['InternalError Metro has encountered an error: '],
+    true,
+  ); // [macOS]
   if (metroInternalError) {
-    const [content, fileName, row, column, codeFrame] =
-      metroInternalError.slice(1);
+    const [content, fileName, row, column, codeFrame] = metroInternalError; // [macOS]
 
     return {
       level: 'fatal',
@@ -236,11 +335,19 @@ export function parseLogBoxException(
     };
   }
 
-  const babelTransformError = message.match(RE_BABEL_TRANSFORM_ERROR_FORMAT);
+  const babelTransformError = parseErrorWithLocation(
+    message,
+    [
+      'TransformError SyntaxError: ',
+      'TransformError ReferenceError: ',
+      'SyntaxError: ',
+      'ReferenceError: ',
+    ],
+    false,
+  ); // [macOS]
   if (babelTransformError) {
     // Transform errors are thrown from inside the Babel transformer.
-    const [fileName, content, row, column, codeFrame] =
-      babelTransformError.slice(1);
+    const [fileName, content, row, column, codeFrame] = babelTransformError; // [macOS]
 
     return {
       level: 'syntax',
@@ -267,11 +374,11 @@ export function parseLogBoxException(
   // Perform a cheap match first before trying to parse the full message, which
   // can get expensive for arbitrary input.
   if (RE_BABEL_CODE_FRAME_MARKER_PATTERN.test(message)) {
-    const babelCodeFrameError = message.match(RE_BABEL_CODE_FRAME_ERROR_FORMAT);
+    const babelCodeFrameError = parseBabelCodeFrameError(message); // [macOS]
 
     if (babelCodeFrameError) {
       // Codeframe errors are thrown from any use of buildCodeFrameError.
-      const [fileName, content, codeFrame] = babelCodeFrameError.slice(1);
+      const [fileName, content, codeFrame] = babelCodeFrameError; // [macOS]
       return {
         level: 'syntax',
         stack: [],
