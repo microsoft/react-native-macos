@@ -5848,7 +5848,6 @@ declare type TouchableWithoutFeedbackPropsIOS = {
   acceptsFirstMouse?: boolean
   draggedTypes?: DraggedTypesType
   enableFocusRing?: boolean
-  onAuxClick?: (event: PointerEvent) => void
   tooltip?: string
   onDragEnter?: (event: DragEvent) => void
   onDragLeave?: (event: DragEvent) => void
