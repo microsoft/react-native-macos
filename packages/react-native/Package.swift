@@ -705,7 +705,7 @@ let reactRCTUIKit = RNTarget(
     .linkedFramework(
       "AppKit",
       .when(platforms: [
-        .macOS,
+        .macOS
       ])
     ),
   ],
@@ -1013,7 +1013,8 @@ extension Target {
       [
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, "ReactCommon/react/renderer/components/view/platform/macos"), .when(platforms: [.macOS])),
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, "ReactCommon/react/renderer/components/view/platform/cxx"), .when(platforms: [.iOS, .visionOS, .macCatalyst])),
-      ] + Set(searchPaths).map {
+      ]
+      + Set(searchPaths).map {
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, $0))
       } + [
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, ".build/headers")),
