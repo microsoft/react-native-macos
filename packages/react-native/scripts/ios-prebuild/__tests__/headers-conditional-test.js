@@ -360,7 +360,7 @@ test('real inventory retains 1173 entries with generated FBReactNativeSpec heade
     );
     expect(inventory.headers).toHaveLength(1173);
     expect(inventory.collisions).toEqual([]);
-    expect(baseline).toHaveLength(23);
+    expect(baseline).toHaveLength(10);
     expect(
       diffAgainstBaseline(collectIncludeHealth(inventory), baseline),
     ).toEqual({newOffenders: [], resolved: []});

@@ -1,6 +1,6 @@
 {
   "name": "@react-native/jest-preset",
-  "version": "0.87.0-main",
+  "version": "0.89.1",
   "description": "Jest preset for React Native apps",
   "keywords": [
     "jest",
@@ -38,7 +38,7 @@
   "peerDependencies": {
     "@babel/core": "^7.25.2",
     "react": "^19.2.3",
-    "react-native-macos": "1000.0.0"
+    "react-native-macos": "0.89.0"
   },
   "devDependencies": {
     "react-native-macos": "workspace:*"

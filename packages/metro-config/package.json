@@ -1,6 +1,6 @@
 {
   "name": "@react-native/metro-config",
-  "version": "0.87.0-main",
+  "version": "0.89.1",
   "description": "Metro configuration for React Native.",
   "license": "MIT",
   "repository": {
@@ -38,8 +38,7 @@
   "dependencies": {
     "@react-native/js-polyfills": "workspace:*",
     "@react-native/metro-babel-transformer": "workspace:*",
-    "metro-config": "^0.87.2",
-    "metro-runtime": "^0.87.2"
+    "metro-config": "^0.88.0"
   },
   "private": true
 }

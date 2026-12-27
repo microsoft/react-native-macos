@@ -94,6 +94,7 @@ test('only the version header uses the built overlay on iOS and macOS slices', (
     namespaceModules: {},
     namespaceUmbrellas: [],
     privateReactHeaders: {modular: [], textual: []},
+    excludedReactHeaders: [],
     textualNamespaceHeaders: [],
     collisions: [],
   };
@@ -158,6 +159,7 @@ test('header sidecar composition uses the binary macOS slice instead of iOS defa
         namespaceUmbrellas: [],
         namespaceModules: {},
         privateReactHeaders: {modular: [], textual: []},
+        excludedReactHeaders: [],
         textualNamespaceHeaders: [],
         collisions: [],
       },
@@ -189,6 +191,7 @@ describe('binary-derived header sidecars', () => {
     depsNamespaces: [],
     collisions: [],
     privateReactHeaders: {modular: [], textual: []},
+    excludedReactHeaders: [],
     textualNamespaceHeaders: [],
   };
   const writeBinary = (name: string, platform: string) => {

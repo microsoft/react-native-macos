@@ -43,10 +43,15 @@ describe('ScrollView on macOS', () => {
         </ScrollView>,
       );
 
-      expect(
-        component.root.findByType('RCTScrollContentView').props
-          .collapsableChildren,
-      ).toBe(collapsableChildren);
+      const contentContainers = component.root.findAll(
+        node =>
+          typeof node.type === 'string' &&
+          node.props.collapsableChildren != null,
+      );
+      expect(contentContainers).toHaveLength(1);
+      expect(contentContainers[0].props.collapsableChildren).toBe(
+        collapsableChildren,
+      );
     },
   );
 });

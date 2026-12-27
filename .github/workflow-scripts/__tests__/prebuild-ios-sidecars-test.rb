@@ -73,10 +73,13 @@ class PrebuildIOSSidecarsTest < Minitest::Test
   end
 
   def test_old_incomplete_cache_keys_are_invalidated_consistently
-    {'prebuild-ios-core.yml' => 'v5-ios-core-xcframework-', 'prebuild-ios-dependencies.yml' => 'v6-ios-dependencies-xcframework-'}.each do |name, prefix|
-      keys = steps(name).filter_map { |s| s.dig('with', 'key') }.select { |key| key.start_with?(prefix) }
-      assert_equal(2, keys.length)
-      assert_equal(keys[0], keys[1])
+    {
+      'prebuild-ios-core.yml' => ['v7-ios-core-xcframework-', 'Restore cache if present', 'Save cache if present'],
+      'prebuild-ios-dependencies.yml' => ['v8-ios-dependencies-xcframework-', 'Restore XCFramework', 'Save XCFramework in Cache'],
+    }.each do |name, (prefix, restore, save)|
+      restores = steps(name).select { |s| s['name'] == restore && s.dig('with', 'key').start_with?(prefix) }
+      assert_equal(1, restores.length)
+      assert_equal("${{ steps.#{restores[0]['id']}.outputs.cache-primary-key }}", step(name, save).dig('with', 'key'))
     end
   end
 end

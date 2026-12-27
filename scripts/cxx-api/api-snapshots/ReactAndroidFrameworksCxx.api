@@ -1417,7 +1417,6 @@ class facebook::react::BaseScrollViewProps : public facebook::react::HostPlatfor
   public bool disableIntervalMomentum;
   public bool horizontal;
   public bool isInvertedVirtualizedList;
-  public bool padsContentForSafeArea;
   public bool pagingEnabled;
   public bool persistentScrollbar;
   public bool pinchGestureEnabled;
@@ -5553,6 +5552,7 @@ struct facebook::react::AnimatedPropBase {
 }
 
 struct facebook::react::AnimatedProps {
+  public std::optional<std::string> text;
   public std::unique_ptr<facebook::react::RawProps> rawProps;
   public std::vector<std::unique_ptr<facebook::react::AnimatedPropBase>> props;
 }
@@ -5565,6 +5565,7 @@ struct facebook::react::AnimatedPropsBuffer {
 
 struct facebook::react::AnimatedPropsBuilder {
   public facebook::react::AnimatedProps get();
+  public std::optional<std::string> text;
   public std::unique_ptr<facebook::react::RawProps> rawProps;
   public std::vector<std::unique_ptr<facebook::react::AnimatedPropBase>> props;
   public void setAlignContent(facebook::yoga::Align value);
@@ -5615,6 +5616,7 @@ struct facebook::react::AnimatedPropsBuilder {
   public void setShadowOffset(facebook::react::Size value);
   public void setShadowOpacity(facebook::react::Float value);
   public void setShadowRadius(facebook::react::Float value);
+  public void setText(std::string value);
   public void setTransform(const facebook::react::Transform& t);
   public void setTransformOrigin(const facebook::react::TransformOrigin& value);
   public void setWidth(facebook::yoga::Style::SizeLength value);
@@ -9246,6 +9248,7 @@ class facebook::react::jsinspector_modern::JInspectorNetworkReporter : public jn
   public static void reportDataReceivedImpl(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jint dataLength);
   public static void reportRequestFailed(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jboolean cancelled);
   public static void reportRequestStart(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jni::alias_ref<jstring> requestUrl, jni::alias_ref<jstring> requestMethod, jni::alias_ref<jni::JMap<jstring, jstring>> requestHeaders, jni::alias_ref<jstring> requestBody, jlong encodedDataLength);
+  public static void reportRequestStartWithRedirect(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jni::alias_ref<jstring> requestUrl, jni::alias_ref<jstring> requestMethod, jni::alias_ref<jni::JMap<jstring, jstring>> requestHeaders, jni::alias_ref<jstring> requestBody, jlong encodedDataLength, jni::alias_ref<jstring> redirectResponseUrl, jint redirectResponseStatus, jni::alias_ref<jni::JMap<jstring, jstring>> redirectResponseHeaders);
   public static void reportResponseEnd(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jlong encodedDataLength);
   public static void reportResponseStart(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId, jni::alias_ref<jstring> requestUrl, jint responseStatus, jni::alias_ref<jni::JMap<jstring, jstring>> responseHeaders, jlong encodedDataLength);
   public static void reportWebSocketClosed(jni::alias_ref<jclass>, jni::alias_ref<jstring> requestId);

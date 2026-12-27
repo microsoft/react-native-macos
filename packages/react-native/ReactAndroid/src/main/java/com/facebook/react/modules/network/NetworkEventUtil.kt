@@ -139,11 +139,14 @@ internal object NetworkEventUtil {
       data: WritableMap,
       rawData: ByteArray,
   ) {
-    InspectorNetworkReporter.maybeStoreResponseBody(
-        devToolsRequestId,
-        Base64.encodeToString(rawData, Base64.NO_WRAP),
-        true,
-    )
+    if (InspectorNetworkReporter.isDebuggingEnabled()) {
+      val encodedData = Base64.encodeToString(rawData, Base64.NO_WRAP)
+      InspectorNetworkReporter.maybeStoreResponseBody(
+          devToolsRequestId,
+          encodedData,
+          true,
+      )
+    }
     reactContext?.emitDeviceEvent(
         "didReceiveNetworkData",
         Arguments.createArray().apply {
@@ -248,17 +251,18 @@ internal object NetworkEventUtil {
     // Unwrap ProgressRequestBody
     val body = (requestBody as? ProgressRequestBody)?.innerBody() ?: requestBody
 
+    // Check each part of a MultipartBody before checking the whole body: OkHttp 5
+    // reports a multipart body as one-shot when any part is, and OkHttp 3 and 4
+    // never do. Reading a one-shot part here would drain the underlying stream and
+    // cause the real request to fail.
+    if (body is MultipartBody && body.parts().any { it.body().isOneShot() }) {
+      return previewMultipartWithBinaryParts(body)
+    }
+
     if (body.isOneShot()) {
       // Reading would drain the underlying stream and break the real upload,
       // so fall back to a placeholder that includes the byte count when known
       return binaryPartLabel(body)
-    }
-
-    // MultipartBody does not propagate isOneShot() from its parts, so check each
-    // part explicitly. Reading a one-shot part here would drain the underlying
-    // stream and cause the real request to fail.
-    if (body is MultipartBody && body.parts().any { it.body().isOneShot() }) {
-      return previewMultipartWithBinaryParts(body)
     }
 
     return try {
