@@ -169,6 +169,10 @@ RCT_EXPORT_MODULE()
 
   [_applicationWindow removeObserver:self forKeyPath:kFrameKeyPath];
 
+#if TARGET_OS_OSX // [macOS
+  [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowDidResizeNotification object:nil];
+#endif // macOS]
+
 #if TARGET_OS_IOS
   [[NSNotificationCenter defaultCenter] removeObserver:self name:UIDeviceOrientationDidChangeNotification object:nil];
 #endif
