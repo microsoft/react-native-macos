@@ -16,7 +16,7 @@ import {
   FlatListRenderItemInfo,
   ListRenderItem,
   Text,
-  VirtualizedListProps,
+  VirtualizedList,
 } from 'react-native';
 
 const listRenderItem: ListRenderItem<string> = ({item}) => <Text>{item}</Text>;
@@ -45,10 +45,16 @@ function SelectableList(): React.ReactElement {
 const plainList = <FlatList data={['a']} renderItem={listRenderItem} />;
 
 // FlatList props still pass to VirtualizedList.
-function toVirtualizedListProps(
+function VirtualizedFromFlatListProps(
   props: FlatListProps<string>,
-): VirtualizedListProps<string> {
-  return props;
+): React.ReactElement {
+  return (
+    <VirtualizedList
+      {...props}
+      getItem={(data, index) => data[index]}
+      getItemCount={data => data.length}
+    />
+  );
 }
 
-export {SelectableList, plainList, toVirtualizedListProps};
+export {SelectableList, plainList, VirtualizedFromFlatListProps};
