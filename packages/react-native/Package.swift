@@ -444,6 +444,10 @@ let reactCore = RNTarget(
 )
 
 /// React-Fabric.podspec
+// [macOS] Compile the guarded macOS implementations through components/view.
+// The implementations use TargetConditionals for the build destination.
+// Do not add a platform directory to sources: RNTarget also adds it to the header
+// search paths, bypassing those dispatch headers when cross-compiling.
 let reactFabric = RNTarget(
   name: .reactFabric,
   path: "ReactCommon/react/renderer",
@@ -456,8 +460,7 @@ let reactFabric = RNTarget(
     "components/view/platform/android",
     "components/view/platform/tvos", // [macOS]
     "components/view/platform/windows",
-    "components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h", // [macOS]
-    "components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.mm", // [macOS]
+    // "components/view/platform/macos", // [macOS]
     "components/scrollview/tests",
     "components/scrollview/platform/android",
     "mounting/tests",
@@ -482,7 +485,7 @@ let reactFabric = RNTarget(
     "components/virtualview",
     "components/root/tests",
     "scheduler/tests",
-  ], // [macOS]
+  ],
   dependencies: [.reactNativeDependencies, .reactJsiExecutor, .rctTypesafety, .reactTurboModuleCore, .jsi, .logger, .reactDebug, .reactFeatureFlags, .reactUtils, .reactRuntimeScheduler, .reactCxxReact, .reactRendererDebug, .reactGraphics, .yoga, .reactJsInspectorTracing],
   sources: ["animated", "animationbackend", "animations", "attributedstring", "core", "componentregistry", "componentregistry/native", "components/root", "components/view", "components/scrollview", "components/scrollview/platform/cxx", "components/scrollview/platform/ios", "components/legacyviewmanagerinterop", "components/legacyviewmanagerinterop/platform/ios", "dom", "scheduler", "mounting", "observers/events", "observers/intersection", "observers/mutation", "telemetry", "consistency", "leakchecker", "uimanager", "uimanager/consistency", "viewtransition"] // [macOS]
 )
@@ -974,7 +977,12 @@ extension Target {
     let numOfSlash = path.count { $0 == "/" }
 
     let cxxCommonHeaderPaths: [CXXSetting] =
-      Set(searchPaths).map {
+      // [macOS] Select headers by destination, before the shared/generated paths.
+      // SwiftPM evaluates manifest #if os(...) on the host, not the destination.
+      [
+        CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, "ReactCommon/react/renderer/components/view/platform/macos"), .when(platforms: [.macOS])),
+        CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, "ReactCommon/react/renderer/components/view/platform/cxx"), .when(platforms: [.iOS, .visionOS, .macCatalyst])),
+      ] + Set(searchPaths).map {
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, $0))
       } + [
         CXXSetting.headerSearchPath(relativeSearchPath(numOfSlash + 1, ".build/headers")),

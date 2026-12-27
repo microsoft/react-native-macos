@@ -112,7 +112,7 @@ class MicrosoftPrebuildMacOSCoreTest < Minitest::Test
       assert_includes restore['key'], input
       assert_includes step('build', 'Restore slice cache')['with']['key'], input
     end
-    uploads = steps(job).select { |s| s['uses'] == 'actions/upload-artifact@v4' }
+    uploads = steps(job).select { |s| s['uses']&.start_with?('actions/upload-artifact@') }
     assert_equal 3, uploads.length
     assert_equal restore['path'].lines.map(&:strip).sort, uploads.map { |s| s['with']['path'] }.sort
     [true, false].each do |hit|

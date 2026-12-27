@@ -10,7 +10,7 @@
 
 'use strict';
 
-import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
+import VirtualizedLists from '@react-native/virtualized-lists';
 
 type VirtualizedListContextResetterType =
   typeof VirtualizedLists.VirtualizedListContextResetter;

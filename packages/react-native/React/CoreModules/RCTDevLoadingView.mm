@@ -263,6 +263,7 @@ RCT_EXPORT_MODULE()
                                                 styleMask:NSWindowStyleMaskBorderless
                                                   backing:NSBackingStoreBuffered
                                                     defer:YES];
+      self->_window.releasedWhenClosed = NO; // ARC owns the window; dealloc closes it
       self->_window.backgroundColor = [NSColor clearColor];
       self->_window.opaque = NO;
       [self->_window setIdentifier:sRCTDevLoadingViewWindowIdentifier];
@@ -358,7 +359,7 @@ RCT_EXPORT_METHOD(hide)
           self->_dismissButton = nil;
           self->_hiding = false;
         }];
-#else // [macOS]
+#else // [macOS
     for (NSWindow *window in NSApp.windows) {
       if ([[window identifier] isEqualToString:sRCTDevLoadingViewWindowIdentifier]) {
         [window.parentWindow removeChildWindow:window];
