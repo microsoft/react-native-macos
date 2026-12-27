@@ -1593,7 +1593,9 @@ static BOOL RCTSetDashedContourPathOnLayer(
   layer.path = path;
   CGPathRelease(path);
   layer.fillColor = nil;
-  layer.strokeColor = contourColors.top.CGColor;
+  // [macOS] A contour without a color is black, as in the image. A nil stroke color draws nothing.
+  RCTPlatformColor *strokeColor = contourColors.top ?: [RCTPlatformColor blackColor];
+  layer.strokeColor = strokeColor.CGColor;
   layer.lineWidth = lineWidth;
   layer.lineDashPattern = @[ @(dashLength), @(dashLength) ];
   return YES;
