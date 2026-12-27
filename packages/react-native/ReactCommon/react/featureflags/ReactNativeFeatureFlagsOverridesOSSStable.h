@@ -41,9 +41,11 @@ class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlags
     return true;
   }
 
+#if !(defined(__APPLE__) && TARGET_OS_OSX) // [macOS] Not enabled on macOS yet
   bool useSharedAnimatedBackend() override
   {
     return true;
   }
+#endif // [macOS]
 };
 } // namespace facebook::react
