@@ -336,6 +336,7 @@ facebook::react::SharedColor facebook::react::blackColor();
 facebook::react::SharedColor facebook::react::clearColor();
 facebook::react::SharedColor facebook::react::colorFromComponents(facebook::react::ColorComponents components);
 facebook::react::SharedColor facebook::react::colorFromRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+facebook::react::SharedColor facebook::react::defaultForegroundTextColor();
 facebook::react::SharedColor facebook::react::whiteColor();
 facebook::react::Size facebook::react::yogaMeassureToSize(int64_t value);
 facebook::react::SurfaceId facebook::react::getNextRootViewTag() noexcept;
@@ -2581,6 +2582,7 @@ class facebook::react::TimerManager {
 
 class facebook::react::TouchEventEmitter : public facebook::react::EventEmitter {
   public TouchEventEmitter(facebook::react::SharedEventTarget eventTarget, facebook::react::EventDispatcher::Weak eventDispatcher);
+  public void onAuxClick(facebook::react::PointerEvent event) const;
   public void onClick(facebook::react::PointerEvent event) const;
   public void onGotPointerCapture(facebook::react::PointerEvent event) const;
   public void onLostPointerCapture(facebook::react::PointerEvent event) const;
@@ -3357,6 +3359,7 @@ enum facebook::react::Cursor : uint8_t {
   SWResize,
   Text,
   Url,
+  VerticalText,
   WResize,
   Wait,
   ZoomIn,
@@ -4894,6 +4897,8 @@ struct facebook::react::ViewEvents {
 }
 
 enum facebook::react::ViewEvents::Offset : std::size_t {
+  AuxClick,
+  AuxClickCapture,
   Click,
   ClickCapture,
   GotPointerCapture,
@@ -7054,6 +7059,12 @@ void facebook::react::TurboModulePerfLogger::syncMethodCallStart(const char* mod
 
 
 std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime();
+std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime(const facebook::jsc::RuntimeConfig& rc);
+
+struct facebook::jsc::RuntimeConfig {
+  public bool enableDebugger;
+  public std::string debuggerName;
+}
 
 
 using facebook::jsi::HostFunctionType = std::function<facebook::jsi::Value(facebook::jsi::Runtime& rt, const facebook::jsi::Value& thisVal, const facebook::jsi::Value* args, size_t count)>;

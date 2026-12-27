@@ -740,6 +740,7 @@ facebook::react::SharedColor facebook::react::blackColor();
 facebook::react::SharedColor facebook::react::clearColor();
 facebook::react::SharedColor facebook::react::colorFromComponents(facebook::react::ColorComponents components);
 facebook::react::SharedColor facebook::react::colorFromRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+facebook::react::SharedColor facebook::react::defaultForegroundTextColor();
 facebook::react::SharedColor facebook::react::parsePlatformColor(const facebook::react::ContextContainer& contextContainer, int32_t surfaceId, const facebook::react::RawValue& value);
 facebook::react::SharedColor facebook::react::whiteColor();
 facebook::react::Size facebook::react::measureHostComponent(const facebook::react::ContextContainer* contextContainer, facebook::react::FabricUIManagerMeasureArgs args);
@@ -4075,6 +4076,7 @@ class facebook::react::TimerManager {
 
 class facebook::react::TouchEventEmitter : public facebook::react::EventEmitter {
   public TouchEventEmitter(facebook::react::SharedEventTarget eventTarget, facebook::react::EventDispatcher::Weak eventDispatcher);
+  public void onAuxClick(facebook::react::PointerEvent event) const;
   public void onClick(facebook::react::PointerEvent event) const;
   public void onGotPointerCapture(facebook::react::PointerEvent event) const;
   public void onLostPointerCapture(facebook::react::PointerEvent event) const;
@@ -4963,6 +4965,7 @@ enum facebook::react::Cursor : uint8_t {
   SWResize,
   Text,
   Url,
+  VerticalText,
   WResize,
   Wait,
   ZoomIn,
@@ -6746,6 +6749,8 @@ struct facebook::react::ViewEvents {
 }
 
 enum facebook::react::ViewEvents::Offset : std::size_t {
+  AuxClick,
+  AuxClickCapture,
   Click,
   ClickCapture,
   GotPointerCapture,
@@ -6984,6 +6989,24 @@ struct facebook::react::NativePerformanceRawPerformanceEntry {
   public bool operator==(const facebook::react::NativePerformanceRawPerformanceEntry& other) const;
 }
 
+template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9, typename P10, typename P11, typename P12>
+struct facebook::react::NativeAlertManagerArgs {
+  public P0 title;
+  public P1 message;
+  public P2 buttons;
+  public P3 type;
+  public P4 defaultValue;
+  public P5 cancelButtonKey;
+  public P6 destructiveButtonKey;
+  public P7 preferredButtonKey;
+  public P8 keyboardType;
+  public P9 userInterfaceStyle;
+  public P10 defaultInputs;
+  public P11 modal;
+  public P12 critical;
+  public bool operator==(const facebook::react::NativeAlertManagerArgs& other) const;
+}
+
 template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9, typename P10, typename P11>
 struct facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid {
   public P0 isTesting;
@@ -6999,21 +7022,6 @@ struct facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid {
   public P10 Brand;
   public P11 Manufacturer;
   public bool operator==(const facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid& other) const;
-}
-
-template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9>
-struct facebook::react::NativeAlertManagerArgs {
-  public P0 title;
-  public P1 message;
-  public P2 buttons;
-  public P3 type;
-  public P4 defaultValue;
-  public P5 cancelButtonKey;
-  public P6 destructiveButtonKey;
-  public P7 preferredButtonKey;
-  public P8 keyboardType;
-  public P9 userInterfaceStyle;
-  public bool operator==(const facebook::react::NativeAlertManagerArgs& other) const;
 }
 
 template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7>
@@ -9922,6 +9930,12 @@ void facebook::react::TurboModulePerfLogger::syncMethodCallStart(const char* mod
 
 
 std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime();
+std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime(const facebook::jsc::RuntimeConfig& rc);
+
+struct facebook::jsc::RuntimeConfig {
+  public bool enableDebugger;
+  public std::string debuggerName;
+}
 
 
 using facebook::jsi::HostFunctionType = std::function<facebook::jsi::Value(facebook::jsi::Runtime& rt, const facebook::jsi::Value& thisVal, const facebook::jsi::Value* args, size_t count)>;
