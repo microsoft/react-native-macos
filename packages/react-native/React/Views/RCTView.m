@@ -106,6 +106,10 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   NSMutableString *str = nil;
   for (RCTUIView *subview in view.subviews) { // [macOS]
 #if !TARGET_OS_OSX // [macOS]
+    // Skip subviews that have accessibilityElementsHidden set to YES
+    if (subview.accessibilityElementsHidden) {
+      continue;
+    }
     NSString *label = subview.accessibilityLabel;
 #else // [macOS
     NSString *label;
