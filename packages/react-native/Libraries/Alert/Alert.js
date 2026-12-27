@@ -329,7 +329,7 @@ class Alert {
         callbacks[index] = btn.onPress;
         const hasText = btn.text != null && btn.text !== '';
         if (hasText || index < (callbackOrButtons || []).length - 1) {
-          const btnDef: {[number]: string} = {};
+          const btnDef: {[key: number]: string} = {};
           btnDef[index] = btn.text || '';
           buttons.push(btnDef);
         }

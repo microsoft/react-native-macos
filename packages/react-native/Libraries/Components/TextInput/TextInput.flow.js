@@ -149,27 +149,27 @@ export type TextInputEditingEvent =
 
 // [macOS macOS-only
 export type SettingChangeEvent = NativeSyntheticEvent<
-  Readonly<{|
+  Readonly<{
     autoCorrectEnabled: boolean,
     spellCheckEnabled: boolean,
     grammarCheckEnabled: boolean,
-  |}>,
+  }>,
 >;
 
 export type PasteEvent = NativeSyntheticEvent<
-  Readonly<{|
+  Readonly<{
     dataTransfer: DataTransfer,
-  |}>,
+  }>,
 >;
 
-export type SubmitKeyEvent = Readonly<{|
+export type SubmitKeyEvent = Readonly<{
   key: string,
   altKey?: ?boolean,
   ctrlKey?: ?boolean,
   metaKey?: ?boolean,
   shiftKey?: ?boolean,
   functionKey?: ?boolean,
-|}>;
+}>;
 // macOS]
 
 // [macOS

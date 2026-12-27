@@ -90,7 +90,9 @@ export function hasLegacyKeyProps(props: unknown): boolean {
 /**
  * Strips legacy props from a props object (mutates).
  */
-export function stripLegacyKeyProps(props: {readonly [string]: unknown}): void {
+export function stripLegacyKeyProps(props: {
+  readonly [key: string]: unknown,
+}): void {
   // $FlowFixMe[unclear-type]
   const p = props as any;
   delete p.validKeysDown;

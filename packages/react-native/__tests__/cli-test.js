@@ -62,9 +62,8 @@ describe('react-native CLI compatibility', () => {
         encoding: 'utf8',
         env: {
           ...process.env,
-          NODE_PATH: path.dirname(
-            path.dirname(require.resolve('semver/package.json')),
-          ),
+          // [macOS] The pnpm linker keeps `semver` out of a `node_modules` parent.
+          NODE_PATH: path.join(__dirname, '..', 'node_modules'),
         },
       },
     );

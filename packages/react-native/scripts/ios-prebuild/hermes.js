@@ -30,7 +30,7 @@ const artifactExistenceCache /*: Map<string, boolean> */ = new Map();
 
 /*::
 import type {BuildFlavor, Destination, Platform} from './types';
-type HermesSourceRevision = {|commit: string, timestamp: string|}; // [macOS]
+type HermesSourceRevision = {commit: string, timestamp: string}; // [macOS]
 */
 
 /**
@@ -538,7 +538,7 @@ async function buildFromHermesCommit(
       'build-ios-framework.sh',
     );
 
-    const buildEnv /*: {[string]: string | number | void} */ = {};
+    const buildEnv /*: {[key: string]: string | number | void} */ = {};
     Object.keys(process.env).forEach(key => {
       const value = process.env[key];
       if (value != null) {

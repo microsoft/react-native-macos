@@ -844,6 +844,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
         // $FlowFixMe[not-a-component] Component isn't valid
         return <ListItemComponent {...props} />;
       } else if (renderItem) {
+        // $FlowFixMe[incompatible-type] [macOS] `isSelected` is optional
         return renderItem(props);
       } else {
         return null;

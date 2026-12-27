@@ -122,6 +122,7 @@
     "eslint-plugin-react-native": "^5.0.0",
     "eslint-plugin-redundant-undefined": "^0.4.0",
     "eslint-plugin-relay": "^1.8.3",
+    "execa": "^5.1.1",
     "fb-dotslash": "0.5.8",
     "flow-api-translator": "0.340.0",
     "flow-bin": "^0.342.0",

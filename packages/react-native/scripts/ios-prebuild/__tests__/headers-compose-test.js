@@ -96,6 +96,7 @@ test('only the version header uses the built overlay on iOS and macOS slices', (
     privateReactHeaders: {modular: [], textual: []},
     textualNamespaceHeaders: [],
     collisions: [],
+    excludedReactHeaders: [],
   };
   try {
     emitReactFrameworkHeaders(xcfw, plan, rnRoot, overlay);
@@ -160,6 +161,7 @@ test('header sidecar composition uses the binary macOS slice instead of iOS defa
         privateReactHeaders: {modular: [], textual: []},
         textualNamespaceHeaders: [],
         collisions: [],
+        excludedReactHeaders: [],
       },
       root,
       emitter.stubSlicesFromXcframework('/binary/React.xcframework'),
@@ -188,6 +190,7 @@ describe('binary-derived header sidecars', () => {
     namespaceModules: {},
     depsNamespaces: [],
     collisions: [],
+    excludedReactHeaders: [],
     privateReactHeaders: {modular: [], textual: []},
     textualNamespaceHeaders: [],
   };

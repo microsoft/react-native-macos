@@ -118,7 +118,7 @@ const macosSpmCommand /*: Command */ = {
 
 const config = {
   commands: [macosSpmCommand, macosCodegenCommand] /*:: as Array<Command> */,
-  platforms: {} /*:: as {[string]: Readonly<{
+  platforms: {} /*:: as {[key: string]: Readonly<{
       projectConfig: unknown,
       dependencyConfig: unknown,
       linkConfig?: unknown,

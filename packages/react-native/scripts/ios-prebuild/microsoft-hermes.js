@@ -67,7 +67,7 @@ function findMatchingHermesVersion(
  * This is the JavaScript equivalent of the Ruby `hermes_commit_at_merge_base`
  * in sdks/hermes-engine/hermes-utils.rb.
  */
-function hermesCommitAtMergeBase() /*: {| commit: string, timestamp: string |} */ {
+function hermesCommitAtMergeBase() /*: {commit: string, timestamp: string} */ {
   const HERMES_GITHUB_URL = 'https://github.com/facebook/hermes.git';
 
   // Fetch upstream react-native

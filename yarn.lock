@@ -6225,6 +6225,7 @@ __metadata:
     eslint-plugin-react-native: "npm:^5.0.0"
     eslint-plugin-redundant-undefined: "npm:^0.4.0"
     eslint-plugin-relay: "npm:^1.8.3"
+    execa: "npm:^5.1.1"
     fb-dotslash: "npm:0.5.8"
     flow-api-translator: "npm:0.340.0"
     flow-bin: "npm:^0.342.0"
@@ -6534,6 +6535,7 @@ __metadata:
   resolution: "@react-native/fantom@workspace:private/react-native-fantom"
   dependencies:
     "@expo-google-fonts/noto-color-emoji": "npm:0.4.7"
+    "@react-native/new-app-screen": "workspace:*"
     babel-plugin-istanbul: "npm:^7.0.0"
     dejavu-fonts-ttf: "npm:2.37.3"
     flow-parser: "npm:0.340.0"

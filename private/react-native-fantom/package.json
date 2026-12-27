@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@expo-google-fonts/noto-color-emoji": "0.4.7",
+    "@react-native/new-app-screen": "workspace:*",
     "babel-plugin-istanbul": "^7.0.0",
     "dejavu-fonts-ttf": "2.37.3",
     "flow-parser": "0.340.0",

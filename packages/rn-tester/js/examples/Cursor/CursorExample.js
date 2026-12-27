@@ -96,7 +96,7 @@ function CursorExampleViewFlattening(): React.Node {
 function BoxWithCursor({cursor}: {cursor: CursorValue}): React.Node {
   return (
     <View style={{cursor, padding: 10, borderWidth: 1}}>
-      <Text style={{fontSize: 11}}>{cursor}</Text>
+      <RNTesterText style={{fontSize: 11}}>{cursor}</RNTesterText>
     </View>
   );
 }
@@ -170,7 +170,7 @@ exports.examples = [
     render: CursorExamplePointer,
   },
   {
-    title: 'Pointer',
+    title: 'View flattening',
     description: 'Views with a cursor do not get flattened',
     render: CursorExampleViewFlattening,
   },

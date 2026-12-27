@@ -15,17 +15,17 @@ import type {TurboModule} from '../TurboModule/RCTExport';
 import * as TurboModuleRegistry from '../TurboModule/TurboModuleRegistry';
 
 export interface Spec extends TurboModule {
-  readonly getConstants: () => {|
+  readonly getConstants: () => {
     isTesting: boolean,
-    reactNativeVersion: {|
+    reactNativeVersion: {
       major: number,
       minor: number,
       patch: number,
       prerelease: ?number,
-    |},
+    },
     osVersion: string,
     systemName: string,
-  |};
+  };
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>(
