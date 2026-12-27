@@ -6,16 +6,6 @@ class PtrJNodeMapVanilla {
   public facebook::yoga::vanillajni::_scoped_local_ref::facebook::yoga::vanillajni::ScopedLocalRef<jobject> ref(YGNodeConstRef node);
 }
 
-interface RCTLegacyViewManagerInteropCoordinator : public NSObject {
-  public virtual NSString* componentViewName();
-  public virtual RCTPlatformView* createPaperViewWithTag:(NSInteger tag);
-  public virtual instancetype initWithComponentData:bridge:bridgeProxy:bridgelessInteropData:(RCTComponentData* componentData, _Nullable RCTBridge* bridge, _Nullable RCTBridgeProxy* bridgeProxy, RCTBridgeModuleDecorator* bridgelessInteropData);
-  public virtual void addObserveForTag:usingBlock:(NSInteger tag, InterceptorBlock block);
-  public virtual void handleCommand:args:reactTag:paperView:(NSString* commandName, NSArray* args, NSInteger tag, RCTPlatformView* paperView);
-  public virtual void removeObserveForTag:(NSInteger tag);
-  public virtual void setProps:forView:(NSDictionary<NSString*, id>* props, RCTPlatformView* view);
-}
-
 struct JNIInvokeInterface {
   public jint(*AttachCurrentThread)(JavaVM *, JNIEnv **, void *);
   public jint(*AttachCurrentThreadAsDaemon)(JavaVM *, JNIEnv **, void *);
@@ -4637,6 +4627,7 @@ class facebook::react::ShadowNodeFamily : public facebook::jsi::NativeState {
   public facebook::react::Tag getTag() const;
   public facebook::react::_instance_handle::InstanceHandle::Shared getInstanceHandle() const;
   public facebook::react::_shadow_node_family::AncestorList getAncestors(const facebook::react::ShadowNode& ancestorShadowNode) const;
+  public mutable std::mutex nativePropsMutex;
   public std::shared_ptr<const facebook::react::State> getMostRecentState() const;
   public using AncestorList = std::vector<std::pair<std::reference_wrapper<const facebook::react::ShadowNode>, int>>;
   public using Shared = std::shared_ptr<facebook::react::_shadow_node_family::ShadowNodeFamily>;
