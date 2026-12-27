@@ -298,6 +298,10 @@ category RCTSurfacePresenter(Surface) {
   public virtual void unregisterSurface:(RCTFabricSurface* surface);
 }
 
+category RCTUIButton(RCTUIAction) {
+  public virtual void rct_setPrimaryAction:(RCTUIAction* action);
+}
+
 category RCTUIView(ComponentViewProtocol) {
   public virtual NSNumber* reactTag();
   public virtual facebook::react::Props::Shared props();
@@ -2017,6 +2021,11 @@ interface RCTTurboModuleManager : public NSObject <RCTTurboModuleRegistry> {
   public virtual instancetype initWithBridgeProxy:bridgeModuleDecorator:delegate:jsInvoker:devMenuConfigurationDecorator:(RCTBridgeProxy* bridgeProxy, RCTBridgeModuleDecorator* bridgeModuleDecorator, id<RCTTurboModuleManagerDelegate> delegate, std::shared_ptr<facebook::react::CallInvoker> jsInvoker, RCTDevMenuConfigurationDecorator* devMenuConfigurationDecorator);
   public virtual void installJSBindings:(facebook::jsi::Runtime& runtime);
   public virtual void invalidate();
+}
+
+interface RCTUIAction : public NSObject {
+  public @property (copy, readonly) RCTUIActionHandler handler;
+  public virtual static instancetype actionWithHandler:(RCTUIActionHandler handler);
 }
 
 interface RCTUIImageViewAnimated : public RCTUIImageView {

@@ -8,11 +8,6 @@
 #import "RCTViewAccessibilityElement.h"
 
 @implementation RCTViewAccessibilityElement
-{
-#if TARGET_OS_OSX // [macOS
-  RCTUIAccessibilityTraits _accessibilityTraits;
-#endif // macOS]
-}
 
 - (instancetype)initWithView:(RCTViewComponentView *)view
 {
@@ -21,7 +16,6 @@
 #else // [macOS
   if (self = [super init]) {
     [self setAccessibilityParent:view];
-    _accessibilityTraits = RCTUIAccessibilityTraitNone;
 #endif // macOS]
     _view = view;
   }
@@ -103,34 +97,6 @@
   return _view.accessibilityRespondsToUserInteraction;
 }
 #else // [macOS
-- (RCTUIAccessibilityTraits)accessibilityTraits
-{
-  return _accessibilityTraits;
-}
-
-- (void)setAccessibilityTraits:(RCTUIAccessibilityTraits)accessibilityTraits
-{
-  if (_accessibilityTraits == accessibilityTraits) {
-    return;
-  }
-  _accessibilityTraits = accessibilityTraits;
-
-  [self setAccessibilityRole:RCTAccessibilityRoleFromTraits(accessibilityTraits)];
-
-  // State traits
-  // Selected trait -> accessibilitySelected
-  [self setAccessibilitySelected:(accessibilityTraits & RCTUIAccessibilityTraitSelected) != 0];
-
-  // NotEnabled trait -> accessibilityEnabled (inverted)
-  [self setAccessibilityEnabled:(accessibilityTraits & RCTUIAccessibilityTraitNotEnabled) == 0];
-
-  // Behavior traits that don't need AppKit mapping:
-  // - RCTUIAccessibilityTraitPlaysSound
-  // - RCTUIAccessibilityTraitStartsMediaSession
-  // - RCTUIAccessibilityTraitAllowsDirectInteraction
-  // - RCTUIAccessibilityTraitCausesPageTurn
-}
-
 - (NSString *)accessibilityHelp
 {
   return _view.accessibilityHelp;
