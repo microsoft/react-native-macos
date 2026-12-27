@@ -89,6 +89,7 @@
     "@types/react": "^19.1.0",
     "@typescript-eslint/eslint-plugin": "^8.59.2",
     "@typescript-eslint/parser": "^8.59.2",
+    "@xmldom/xmldom": "^0.8.13",
     "@yarnpkg/types": "^4.0.1",
     "ansi-regex": "^5.0.0",
     "ansi-styles": "^4.2.1",
