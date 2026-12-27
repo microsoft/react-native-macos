@@ -21,4 +21,6 @@ export const VScrollViewNativeComponent: HostComponent<ScrollViewNativeProps> =
   ScrollViewNativeComponent;
 
 export const VScrollContentViewNativeComponent: HostComponent<ViewProps> =
-  Platform.OS === 'ios' ? ScrollContentViewNativeComponent : View;
+  Platform.OS === 'ios' || Platform.OS === 'macos' // [macOS]
+    ? ScrollContentViewNativeComponent
+    : View;
