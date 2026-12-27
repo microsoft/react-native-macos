@@ -46,10 +46,10 @@ Pod::Spec.new do |s|
                                "CLANG_CXX_LANGUAGE_STANDARD" => rct_cxx_language_standard(),
                                "HEADER_SEARCH_PATHS" => header_search_paths.join(" ")
                              }
-  # [macOS Restrict UIKit to iOS and visionOS
-  s.ios.framework = "UIKit" 
-  s.visionos.framework = "UIKit" 
-  s.osx.framework = "Appkit" 
+  # [macOS Restrict UIKit and Accessibility to iOS and visionOS
+  s.ios.frameworks = ["UIKit", "Accessibility"]
+  s.visionos.frameworks = ["UIKit", "Accessibility"]
+  s.osx.framework = "AppKit"
   # macOS]
   s.dependency "RCTTypeSafety", version
   s.dependency "React-Core/CoreModulesHeaders", version

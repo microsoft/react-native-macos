@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
@@ -16,8 +16,8 @@ import type {AnimatedStyleAllowlist} from './AnimatedStyle';
 import NativeAnimatedHelper from '../../../src/private/animated/NativeAnimatedHelper';
 import * as ReactNativeFeatureFlags from '../../../src/private/featureflags/ReactNativeFeatureFlags';
 import {getFabricUIManager} from '../../ReactNative/FabricUIManager';
+import {getNodeFromPublicInstance} from '../../ReactNative/ReactFabricPublicInstance/ReactFabricPublicInstance';
 import {findNodeHandle} from '../../ReactNative/RendererProxy';
-import {getNodeFromPublicInstance} from '../../ReactPrivate/ReactNativePrivateInterface';
 import flattenStyle from '../../StyleSheet/flattenStyle';
 import {AnimatedEvent} from '../AnimatedEvent';
 import AnimatedNode from './AnimatedNode';
@@ -119,7 +119,8 @@ export default class AnimatedProps extends AnimatedNode {
     this._rootTag = rootTag;
   }
 
-  __getValue(): Object {
+  // $FlowFixMe[unclear-type]
+  __getValue(): any {
     const props: {[string]: unknown} = {};
 
     const keys = Object.keys(this._props);
@@ -144,7 +145,8 @@ export default class AnimatedProps extends AnimatedNode {
    * `staticProps` object, except with animated nodes for any props that were
    * created by this `AnimatedProps` instance.
    */
-  __getValueWithStaticProps(staticProps: Object): Object {
+  // $FlowFixMe[unclear-type]
+  __getValueWithStaticProps(staticProps: any): any {
     const props: {[string]: unknown} = {...staticProps};
 
     const keys = Object.keys(staticProps);
@@ -196,6 +198,7 @@ export default class AnimatedProps extends AnimatedNode {
     return tuples;
   }
 
+  // $FlowFixMe[unclear-type]
   __getAnimatedValue(): Object {
     const props: {[string]: unknown} = {};
 
@@ -356,6 +359,7 @@ export default class AnimatedProps extends AnimatedNode {
     }
   }
 
+  // $FlowFixMe[unclear-type]
   __getNativeConfig(): Object {
     const platformConfig = this.__getPlatformConfig();
     const propsConfig: {[string]: number} = {};

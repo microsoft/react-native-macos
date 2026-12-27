@@ -50,6 +50,17 @@ static NSString *kEscapeKeyCode = @"\x1B";
 using namespace facebook::react;
 
 #if !TARGET_OS_OSX // [macOS]
+@protocol RCTBackedTextInputViewPendingEdit <NSObject>
+- (void)rct_invalidatePendingTextInputEdit;
+- (void)rct_enqueueTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
+@end
+
+@interface RCTUITextField (PendingTextInputEdit) <RCTBackedTextInputViewPendingEdit>
+@end
+
+@interface RCTUITextView (PendingTextInputEdit) <RCTBackedTextInputViewPendingEdit>
+@end
+
 @interface RCTTextInputComponentView () <
     RCTBackedTextInputDelegate,
     RCTTextInputViewProtocol
@@ -58,6 +69,9 @@ using namespace facebook::react;
     UIDropInteractionDelegate
 #endif
     >
+
+- (BOOL)enqueueMaxLengthCorrectionIfNeeded;
+
 @end
 #else // [macOS
 @interface RCTTextInputComponentView () <RCTBackedTextInputDelegate, RCTTextInputViewProtocol>
@@ -69,7 +83,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 @implementation RCTTextInputComponentView {
   TextInputShadowNode::ConcreteState::Shared _state;
 #if !TARGET_OS_OSX // [macOS]
-  RCTUIView<RCTBackedTextInputViewProtocol> *_backedTextInputView;
+  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewPendingEdit> *_backedTextInputView;
 #else // [macOS
   RCTPlatformView<RCTBackedTextInputViewProtocol> *_backedTextInputView;
 #endif // macOS]
@@ -428,7 +442,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
 #endif // [macOS]
 
-  // Traits `blurOnSubmit`, `clearTextOnFocus`, and `selectTextOnFocus` were omitted intentionally here
+  // Traits `clearTextOnFocus` and `selectTextOnFocus` were omitted intentionally here
   // because they are being checked on-demand.
 
   // Other props:
@@ -517,8 +531,14 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
 
   if (_mostRecentEventCount == _state->getData().mostRecentEventCount) {
+    NSAttributedString *attributedString = RCTNSAttributedStringFromAttributedStringBox(data.attributedStringBox);
+    if (![attributedString.string isEqualToString:_backedTextInputView.attributedText.string]) {
+#if !TARGET_OS_OSX // [macOS]
+      [_backedTextInputView rct_invalidatePendingTextInputEdit];
+#endif // [macOS]
+    }
     _comingFromJS = YES;
-    [self _setAttributedString:RCTNSAttributedStringFromAttributedStringBox(data.attributedStringBox)];
+    [self _setAttributedString:attributedString];
     _comingFromJS = NO;
   }
 }
@@ -545,6 +565,9 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 - (void)prepareForRecycle
 {
   [super prepareForRecycle];
+#if !TARGET_OS_OSX // [macOS]
+  [_backedTextInputView rct_invalidatePendingTextInputEdit];
+#endif // [macOS]
   _state.reset();
   _backedTextInputView.attributedText = nil;
   _mostRecentEventCount = 0;
@@ -641,6 +664,13 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     }
   }
 
+#if !TARGET_OS_OSX // [macOS]
+  if (facebook::react::ReactNativeFeatureFlags::deferTextInputTruncationIOS() &&
+      _backedTextInputView.markedTextRange != nil) {
+    return text;
+  }
+#endif // [macOS]
+
   if (props.maxLength < std::numeric_limits<int>::max()) {
     NSInteger allowedLength = props.maxLength - _backedTextInputView.attributedText.string.length + range.length;
 
@@ -668,6 +698,35 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   return YES;
 }
 
+#if !TARGET_OS_OSX // [macOS]
+- (BOOL)enqueueMaxLengthCorrectionIfNeeded
+{
+  if (!facebook::react::ReactNativeFeatureFlags::deferTextInputTruncationIOS() ||
+      _backedTextInputView.markedTextRange != nil) {
+    return NO;
+  }
+
+  const auto &props = static_cast<const TextInputProps &>(*_props);
+  NSString *text = _backedTextInputView.attributedText.string;
+  if (props.maxLength < 0 || text.length <= static_cast<NSUInteger>(props.maxLength)) {
+    return NO;
+  }
+
+  auto truncationLocation = static_cast<NSUInteger>(props.maxLength);
+  if (truncationLocation > 0) {
+    NSRange characterRange = [text rangeOfComposedCharacterSequenceAtIndex:truncationLocation - 1];
+    if (NSMaxRange(characterRange) > truncationLocation) {
+      truncationLocation = characterRange.location;
+    }
+  }
+
+  [_backedTextInputView
+      rct_enqueueTextInputEditWithRange:NSMakeRange(truncationLocation, text.length - truncationLocation)
+                        replacementText:@""];
+  return YES;
+}
+#endif // [macOS]
+
 - (void)textInputDidChange
 {
   if (_comingFromJS) {
@@ -683,7 +742,11 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     _ghostText = nil;
     _ghostTextPosition = 0;
   }
-#endif // macOS]
+#else // [macOS]
+  if ([self enqueueMaxLengthCorrectionIfNeeded]) {
+    return;
+  }
+#endif // [macOS]
 
   if (_ignoreNextTextInputCall && [_lastStringStateWasUpdatedWith isEqual:_backedTextInputView.attributedText]) {
     _ignoreNextTextInputCall = NO;
@@ -709,6 +772,10 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 #endif // macOS]
 
   if (_comingFromJS) {
+    return;
+  }
+
+  if ([self enqueueMaxLengthCorrectionIfNeeded]) {
     return;
   }
 
@@ -1070,6 +1137,9 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   if (_mostRecentEventCount != eventCount) {
     return;
   }
+#if !TARGET_OS_OSX // [macOS]
+  [_backedTextInputView rct_invalidatePendingTextInputEdit];
+#endif // [macOS]
   _comingFromJS = YES;
   if (value && ![value isEqualToString:_backedTextInputView.attributedText.string]) {
     NSAttributedString *attributedString =
@@ -1325,19 +1395,25 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   NSInteger oldTextLength = _backedTextInputView.attributedText.string.length;
   _backedTextInputView.attributedText = attributedString;
 #if !TARGET_OS_OSX // [macOS]
-  // Updating the UITextView attributedText, for example changing the lineHeight, the color or adding
-  // a new paragraph with \n, causes the cursor to move to the end of the Text and scroll.
-  // This is fixed by restoring the cursor position and scrolling to that position (iOS issue 652653).
-  // Maintaining a cursor position relative to the end of the old text.
-  NSInteger offsetStart = [_backedTextInputView offsetFromPosition:_backedTextInputView.beginningOfDocument
-                                                        toPosition:selectedRange.start];
-  NSInteger offsetFromEnd = oldTextLength - offsetStart;
-  NSInteger newOffset = attributedString.string.length - offsetFromEnd;
-  UITextPosition *position = [_backedTextInputView positionFromPosition:_backedTextInputView.beginningOfDocument
-                                                                 offset:newOffset];
-  [_backedTextInputView setSelectedTextRange:[_backedTextInputView textRangeFromPosition:position toPosition:position]
-                              notifyDelegate:YES];
-  [_backedTextInputView scrollRangeToVisible:NSMakeRange(offsetStart, 0)];
+  // A single-line input that is not being edited has no cursor to keep: UIKit places one when editing begins.
+  // Restoring it anyway makes UIKit scroll the field editor to it when the text doesn't fit, and the editor keeps
+  // that offset after the text fits again, so text typed later in this view (also after recycling) is drawn too high.
+  BOOL isMultiline = [_backedTextInputView isKindOfClass:[UITextView class]];
+  if (isMultiline || _backedTextInputView.isFirstResponder) {
+    // Updating the UITextView attributedText, for example changing the lineHeight, the color or adding
+    // a new paragraph with \n, causes the cursor to move to the end of the Text and scroll.
+    // This is fixed by restoring the cursor position and scrolling to that position (iOS issue 652653).
+    // Maintaining a cursor position relative to the end of the old text.
+    NSInteger offsetStart = [_backedTextInputView offsetFromPosition:_backedTextInputView.beginningOfDocument
+                                                          toPosition:selectedRange.start];
+    NSInteger offsetFromEnd = oldTextLength - offsetStart;
+    NSInteger newOffset = attributedString.string.length - offsetFromEnd;
+    UITextPosition *position = [_backedTextInputView positionFromPosition:_backedTextInputView.beginningOfDocument
+                                                                   offset:newOffset];
+    [_backedTextInputView setSelectedTextRange:[_backedTextInputView textRangeFromPosition:position toPosition:position]
+                                notifyDelegate:YES];
+    [_backedTextInputView scrollRangeToVisible:NSMakeRange(offsetStart, 0)];
+  }
 
   // A zero-length selection range can cause the caret position to change on iOS,
   // and we have already updated the caret position, so we can safely ignore caret changing in this place.
@@ -1394,7 +1470,8 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 {
   [_backedTextInputView removeFromSuperview];
 #if !TARGET_OS_OSX // [macOS]
-  RCTUIView<RCTBackedTextInputViewProtocol> *backedTextInputView = multiline ? [RCTUITextView new] : [RCTUITextField new];
+  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewPendingEdit> *backedTextInputView =
+      multiline ? [RCTUITextView new] : [RCTUITextField new];
 #else // [macOS
   RCTPlatformView<RCTBackedTextInputViewProtocol> *backedTextInputView = multiline ? [RCTWrappedTextView new] : [RCTUITextField new];
 #endif // macOS]

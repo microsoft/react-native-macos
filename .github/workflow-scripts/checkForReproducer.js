@@ -44,7 +44,7 @@ module.exports = async (github, context) => {
     const escapedLogin = escapeRegExp(entity.user.login);
     const hasPullRequestRepoLink = containsPattern(
       entity.body,
-      /https?:\/\/github\.com\/facebook\/react-native\/pull\/\d+\/?/gm,
+      /https?:\/\/github\.com\/(?:facebook|react)\/react-native\/pull\/\d+\/?/gm,
     );
 
     const hasExpoSnackLink = containsPattern(

@@ -52,15 +52,23 @@ Pod::Spec.new do |s|
     ss.subspec "core" do |sss|
       sss.source_files = podspec_sources("react/nativemodule/core/ReactCommon/**/*.{cpp,h}", "react/nativemodule/core/ReactCommon/**/*.h")
       # [macOS
-      sss.pod_target_xcconfig  = { "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)/ReactCommon\"" }
+      sss.pod_target_xcconfig  = { "HEADER_SEARCH_PATHS" => "\"$(PODS_TARGET_SRCROOT)\" \"$(PODS_TARGET_SRCROOT)/ReactCommon\"" }
       sss.dependency "React-bridging"
-      sss.dependency "React-cxxreact", version
+      add_dependency(sss, "React-cxxreact", :version => version)
       add_dependency(sss, "React-debug", :version => version)
       add_dependency(sss, "React-featureflags", :version => version)
       add_dependency(sss, "React-utils", :version => version)
       # macOS]
     end
+
+    ss.subspec "coreUmbrella" do |sss|
+      sss.source_files         = "react/nativemodule/core/React/*.h"
+      sss.header_dir           = ""
+      sss.header_mappings_dir  = "react/nativemodule/core"
+    end
   end
+
+  s.dependency "React-cxxstableapi"
 
   mark_as_react_native_build(s)
 end

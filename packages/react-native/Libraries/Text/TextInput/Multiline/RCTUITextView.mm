@@ -12,6 +12,13 @@
 
 #import <React/RCTBackedTextInputDelegateAdapter.h>
 
+#if !TARGET_OS_OSX // [macOS]
+@interface RCTBackedTextViewDelegateAdapter (PendingTextInputEdit)
+- (void)invalidatePendingTextInputEdit;
+- (void)schedulePendingTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
+@end
+#endif // [macOS]
+
 @implementation RCTUITextView {
 #if !TARGET_OS_OSX // [macOS]
   UILabel *_placeholderView;
@@ -427,6 +434,18 @@ static RCTPlatformColor *defaultPlaceholderColor(void) // [macOS]
 #endif // macOS]
 }
 
+#if !TARGET_OS_OSX // [macOS]
+- (void)rct_invalidatePendingTextInputEdit
+{
+  [_textInputDelegateAdapter invalidatePendingTextInputEdit];
+}
+
+- (void)rct_enqueueTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText
+{
+  [_textInputDelegateAdapter schedulePendingTextInputEditWithRange:range replacementText:replacementText];
+}
+#endif // [macOS]
+
 // After restoring the previous cursor position, we manually trigger the scroll to the new cursor position (PR 38679).
 - (void)scrollRangeToVisible:(NSRange)range
 {
@@ -471,7 +490,30 @@ static RCTPlatformColor *defaultPlaceholderColor(void) // [macOS]
 {
     return nil;
 }
-#endif // macOS]
+#else // [macOS]
+
+// When scrollEnabled is true, UIKit's caret reveal only scrolls UITextView and not enclosing ScrollViews, so a caret
+// can remain obscured by the keyboard. Therefore we forward the reveal upward to the nearest scrollable ancestor.
+- (void)scrollRectToVisible:(CGRect)rect animated:(BOOL)animated
+{
+  [super scrollRectToVisible:rect animated:animated];
+
+  if (!self.isFirstResponder) {
+    return;
+  }
+
+  UIScrollView *scrollableAncestor = [self nearestScrollableAncestor];
+  if (scrollableAncestor == nil) {
+    return;
+  }
+
+  // Expand the caret height by 4 on top and bottom so it has sufficient padding to avoid touching the keyboard border.
+  // This matches UIKit behavior for UITextView when scrollEnabled is false.
+  CGRect caretRect = [scrollableAncestor convertRect:CGRectInset(rect, 0, -4) fromView:self];
+
+  [scrollableAncestor scrollRectToVisible:caretRect animated:animated];
+}
+#endif // [macOS]
 
 - (void)paste:(id)sender
 {
@@ -767,5 +809,17 @@ static RCTPlatformColor *defaultPlaceholderColor(void) // [macOS]
 #endif // [macOS]
 
 #pragma mark - Utility Methods
+
+#if !TARGET_OS_OSX // [macOS]
+- (nullable UIScrollView *)nearestScrollableAncestor
+{
+  for (UIView *superview = self.superview; superview != nil; superview = superview.superview) {
+    if ([superview isKindOfClass:[UIScrollView class]] && ((UIScrollView *)superview).isScrollEnabled) {
+      return (UIScrollView *)superview;
+    }
+  }
+  return nil;
+}
+#endif // [macOS]
 
 @end

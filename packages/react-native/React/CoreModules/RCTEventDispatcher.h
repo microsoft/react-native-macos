@@ -7,7 +7,6 @@
 
 #import <React/RCTUIKit.h>
 
-#import <React/RCTBridge.h>
 #import <React/RCTEventDispatcherProtocol.h>
 #import <React/RCTInitializing.h>
 /**

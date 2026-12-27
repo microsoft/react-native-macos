@@ -26,7 +26,9 @@ const {
   buildPerAppHeaderTree,
   defaultCacheDir,
   displayPath,
+  installSpmCodegenTemplate,
   isPublishableVersion,
+  isValidSwiftName,
   makeLogger,
   readPackageJson,
   remotePackageConfig,
@@ -34,6 +36,8 @@ const {
   resolveReactNativeRoot,
   runCodegenAndInstallTemplate,
   sharedCacheDir,
+  swiftNameKey,
+  toC99Name,
   toSwiftName,
 } = require('../spm-utils');
 const fs = require('node:fs');
@@ -54,6 +58,58 @@ describe('toSwiftName', () => {
     ['my_great_app', 'MyGreatApp'],
   ])('toSwiftName(%j) => %j', (input, expected) => {
     expect(toSwiftName(input)).toBe(expected);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isValidSwiftName — the charset rule `spm.name` enforces.
+// ---------------------------------------------------------------------------
+
+describe('isValidSwiftName', () => {
+  it.each(['worklets', 'ReactNativeFoo', 'hermes-engine', 'react_native_foo'])(
+    'accepts %j',
+    name => {
+      expect(isValidSwiftName(name)).toBe(true);
+    },
+  );
+
+  it.each(['', 'foo bar', 'foo/bar', 'foo.bar', '9lives', 42, null])(
+    'rejects %j',
+    name => {
+      expect(isValidSwiftName(name)).toBe(false);
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// toC99Name / swiftNameKey — what SwiftPM compiles a target name as, and the
+// key two target names have to differ in to be two targets.
+// ---------------------------------------------------------------------------
+
+describe('toC99Name', () => {
+  it.each([
+    ['RNSVG', 'RNSVG'],
+    ['react-native-svg', 'react_native_svg'],
+    ['react_native_svg', 'react_native_svg'],
+    ['Some.Pod', 'Some_Pod'],
+    ['React-Core', 'React_Core'],
+    ['3d-lib', '_3d_lib'],
+  ])('toC99Name(%j) => %j', (input, expected) => {
+    expect(toC99Name(input)).toBe(expected);
+  });
+});
+
+describe('swiftNameKey', () => {
+  it('collapses names that differ only in punctuation', () => {
+    expect(swiftNameKey('foo-bar')).toBe(swiftNameKey('foo_bar'));
+  });
+
+  it('collapses names that differ only in case', () => {
+    expect(swiftNameKey('worklets')).toBe(swiftNameKey('Worklets'));
+  });
+
+  it('keeps genuinely different names apart', () => {
+    expect(swiftNameKey('RNSVG')).not.toBe(swiftNameKey('RNScreens'));
   });
 });
 
@@ -598,6 +654,58 @@ describe('runCodegenAndInstallTemplate', () => {
     // The SPM sync re-points the xcframework symlinks and installs the template
     // itself afterwards, so this in-codegen install must be suppressed.
     expect(fs.existsSync(codegenPkgSwift)).toBe(false);
+  });
+});
+
+describe('installSpmCodegenTemplate', () => {
+  let tempDir;
+  let appRoot;
+  let codegenPkgSwift;
+  // The real react-native package root, so the shipped template is exercised.
+  const reactNativeRoot = path.resolve(__dirname, '..', '..', '..');
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spm-codegen-template-'));
+    appRoot = path.join(tempDir, 'app');
+    fs.mkdirSync(path.join(appRoot, 'build', 'generated', 'ios'), {
+      recursive: true,
+    });
+    codegenPkgSwift = path.join(
+      appRoot,
+      'build',
+      'generated',
+      'ios',
+      'Package.swift',
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, {recursive: true, force: true});
+  });
+
+  const countOf = (content, define) =>
+    (content.match(new RegExp(`\\.define\\("${define}"\\)`, 'g')) ?? []).length;
+
+  it('defines RN_ALLOW_FRAMEWORKS in every C++ target of the generated code by default, and nothing else', () => {
+    installSpmCodegenTemplate(appRoot, reactNativeRoot);
+    const content = fs.readFileSync(codegenPkgSwift, 'utf8');
+    const ndebugCount = (content.match(/\.define\("NDEBUG"/g) ?? []).length;
+    expect(ndebugCount).toBeGreaterThan(0);
+    expect(countOf(content, 'RN_ALLOW_FRAMEWORKS')).toBe(ndebugCount);
+    expect(countOf(content, 'RN_STRICT_API')).toBe(0);
+  });
+
+  it("adds the app's opt-ins after every NDEBUG define, without repeating RN_ALLOW_FRAMEWORKS", () => {
+    installSpmCodegenTemplate(appRoot, reactNativeRoot, undefined, {
+      cxxApiDefines: ['RN_STRICT_API', 'RN_ALLOW_FRAMEWORKS'],
+    });
+    const content = fs.readFileSync(codegenPkgSwift, 'utf8');
+    const ndebugCount = (content.match(/\.define\("NDEBUG"/g) ?? []).length;
+    expect(countOf(content, 'RN_STRICT_API')).toBe(ndebugCount);
+    expect(countOf(content, 'RN_ALLOW_FRAMEWORKS')).toBe(ndebugCount);
+    expect(content).toMatch(
+      /\.define\("NDEBUG", \.when\(configuration: \.release\)\),\n[ \t]*\.define\("RN_STRICT_API"\),/,
+    );
   });
 });
 

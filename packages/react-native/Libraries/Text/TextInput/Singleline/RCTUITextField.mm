@@ -79,6 +79,13 @@
 @end
 #endif // macOS]
 
+#if !TARGET_OS_OSX // [macOS]
+@interface RCTBackedTextFieldDelegateAdapter (PendingTextInputEdit)
+- (void)invalidatePendingTextInputEdit;
+- (void)schedulePendingTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
+@end
+#endif // [macOS]
+
 @implementation RCTUITextField {
   RCTBackedTextFieldDelegateAdapter *_textInputDelegateAdapter;
   NSDictionary<NSAttributedStringKey, id> *_defaultTextAttributes;
@@ -687,6 +694,18 @@
 
   [super setSelectedTextRange:selectedTextRange];
 }
+
+#if !TARGET_OS_OSX // [macOS]
+- (void)rct_invalidatePendingTextInputEdit
+{
+  [_textInputDelegateAdapter invalidatePendingTextInputEdit];
+}
+
+- (void)rct_enqueueTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText
+{
+  [_textInputDelegateAdapter schedulePendingTextInputEditWithRange:range replacementText:replacementText];
+}
+#endif // [macOS]
 
 - (void)scrollRangeToVisible:(NSRange)range
 {

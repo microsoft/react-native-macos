@@ -5,9 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include <react/cxxstableapi/PrivateGuard.h>
+#pragma once
 
-#include <ReactCommon/TurboModule.h>
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/NativeModuleCore.h>
 
 namespace facebook::react {
 

@@ -250,8 +250,7 @@ RCTPlatformView *RCTPaperViewOrCurrentView(RCTPlatformView *view) // [macOS]
 
 - (instancetype)initWithUIManager:(RCTUIManager *)uiManager andRegistry:(NSDictionary<NSNumber *, RCTPlatformView *> *)registry // [macOS]
 {
-  self = [super init];
-  if (self) {
+  if (self = [super init]) {
     _uiManager = uiManager;
     _registry = registry;
   }

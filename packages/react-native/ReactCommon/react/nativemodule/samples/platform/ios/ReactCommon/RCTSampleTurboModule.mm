@@ -40,6 +40,7 @@ RCT_EXPORT_MODULE()
 {
 #if !TARGET_OS_OSX // [macOS]
 #if !TARGET_OS_VISION // [visionOS]
+    // ast-grep-ignore: common/objcpp/no-uiscreen-mainscreen
     UIScreen *mainScreen = UIScreen.mainScreen;
     CGSize screenSize = mainScreen.bounds.size;
 #else // [visionOS
@@ -88,6 +89,31 @@ RCT_EXPORT_MODULE()
 - (void)getImageUrl:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   reject(@"Exception", @"Not implemented", nil);
+}
+
+- (void)requestSamplePermission:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"Sample permissions are only available on Android", nil);
+}
+
+- (void)pickMedia:(NSString *_Nullable)mimeType
+          resolve:(RCTPromiseResolveBlock)resolve
+           reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"The photo picker sample is only available on Android", nil);
+}
+
+- (void)pickMultipleMedia:(NSString *_Nullable)mimeType
+                 maxItems:(double)maxItems
+                  resolve:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"The photo picker sample is only available on Android", nil);
+}
+
+- (void)startSecondActivity
+{
+  // Android-only sample method.
 }
 
 #pragma mark - RCTTurboModuleWithJSIBindings

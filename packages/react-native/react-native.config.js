@@ -14,73 +14,27 @@
 import type {Command} from '@react-native-community/cli-types';
  */
 
-// IMPORTANT: This is a routing file only. Do NOT add new command
-// definitions or implementations here.
-//
-// New CLI commands belong in @react-native/community-cli-plugin, and
-// may (temporarily) be imported and registered here.
-//
-// Future state: The Community Template should directly depend on and inject:
-// - @react-native-community/cli-platform-android
-// - @react-native-community/cli-platform-ios
-// - @react-native/community-cli-plugin
+// [macOS] `@react-native-community/cli` registers iOS and Android, and
+// `@react-native/community-cli-plugin` registers its own commands. This file
+// only adds the macOS and visionOS platforms and their commands. It requires
+// `@react-native-community/cli` 21 or newer.
 
 const verbose = Boolean(process.env.DEBUG?.includes('react-native'));
 
-function findCommunityPlatformPackage(
-  spec /*: string */,
-  startDir /*: string */ = process.cwd(),
-) {
-  // In monorepos, we cannot make any assumptions on where
-  // `@react-native-community/*` gets installed. The safest way to find it
-  // (barring adding an optional peer dependency) is to start from the project
-  // root.
-  //
-  // Note that we're assuming that the current working directory is the project
-  // root. This is also what `@react-native-community/cli` assumes (see
-  // https://github.com/react-native-community/cli/blob/14.x/packages/cli-tools/src/findProjectRoot.ts).
-  const main = require.resolve(spec, {paths: [startDir]});
-  // $FlowFixMe[unsupported-syntax]
-  return require(main);
-}
-
-let android;
-try {
-  android = findCommunityPlatformPackage(
-    '@react-native-community/cli-platform-android',
-  );
-} catch {
-  if (verbose) {
-    console.warn(
-      '@react-native-community/cli-platform-android not found, the react-native.config.js may be unusable.',
-    );
-  }
-}
-
-let ios;
-try {
-  ios = findCommunityPlatformPackage(
-    '@react-native-community/cli-platform-ios',
-  );
-} catch {
-  if (verbose) {
-    console.warn(
-      '@react-native-community/cli-platform-ios not found, the react-native.config.js may be unusable.',
-    );
-  }
-}
-
-// [macOS
 let apple;
 try {
-  const iosPath = require.resolve('@react-native-community/cli-platform-ios', {
-    paths: [process.cwd()],
-  });
-  // $FlowFixMe[untyped-import]
-  apple = findCommunityPlatformPackage(
+  // `cli-platform-apple` is a transitive dependency of the CLI. Resolve each
+  // step from its parent, because an isolated `node_modules` does not hoist it.
+  const applePath = [
+    '@react-native-community/cli',
+    '@react-native-community/cli-platform-ios',
     '@react-native-community/cli-platform-apple',
-    iosPath,
+  ].reduce(
+    (from, spec) => require.resolve(spec, {paths: [from]}),
+    process.cwd(),
   );
+  // $FlowFixMe[unsupported-syntax]
+  apple = require(applePath);
 } catch {
   if (verbose) {
     console.warn(
@@ -103,10 +57,8 @@ try {
   }
 }
 const {
-  bundleCommand,
   codegenCommand,
   spmCommand,
-  startCommand,
 } = require('@react-native/community-cli-plugin');
 
 // The upstream commands resolve their scripts from `react-native`. Run the
@@ -163,44 +115,17 @@ const macosSpmCommand /*: Command */ = {
     await require('./scripts/setup-apple-spm').main(passthrough);
   },
 };
-// macOS]
-
-const commands /*: Array<Command> */ = [];
-
-commands.push(
-  bundleCommand,
-  startCommand,
-  macosSpmCommand, // [macOS]
-  macosCodegenCommand, // [macOS]
-);
 
 const config = {
-  commands,
+  commands: [macosSpmCommand, macosCodegenCommand] /*:: as Array<Command> */,
   platforms: {} /*:: as {[string]: Readonly<{
       projectConfig: unknown,
       dependencyConfig: unknown,
-      linkConfig?: unknown, // [macOS]
-      npmPackageName?: unknown, // [macOS]
+      linkConfig?: unknown,
+      npmPackageName?: unknown,
     }>} */,
 };
 
-if (ios != null) {
-  config.commands.push(...ios.commands);
-  config.platforms.ios = {
-    projectConfig: ios.projectConfig,
-    dependencyConfig: ios.dependencyConfig,
-  };
-}
-
-if (android != null) {
-  config.commands.push(...android.commands);
-  config.platforms.android = {
-    projectConfig: android.projectConfig,
-    dependencyConfig: android.dependencyConfig,
-  };
-}
-
-// [macOS
 if (macosCommands != null) {
   config.commands.push(...macosCommands);
 }
@@ -250,6 +175,5 @@ if (apple) {
     dependencyConfig: apple.getDependencyConfig(visionos),
   };
 }
-// macOS]
 
 module.exports = config;

@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<650cb266846c66577dde6d7c7a703af1>>
+ * @generated SignedSource<<4b66991416806affd46aab79e36c4a45>>
  */
 
 /**
@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include <react/cxxstableapi/UmbrellaGuard.h>
+#include <react/cxxstableapi/PrivateGuard.h>
 
 #include <react/featureflags/ReactNativeFeatureFlagsOverridesOSSStable.h>
 
@@ -37,11 +37,19 @@ class ReactNativeFeatureFlagsOverridesOSSCanary : public ReactNativeFeatureFlags
     return true;
   }
 
+  bool enableImperativeEvents() override {
+    return true;
+  }
+
   bool enableIntersectionObserverByDefault() override {
     return true;
   }
 
   bool enableSwiftUIBasedFilters() override {
+    return true;
+  }
+
+  bool fixBorderlessRippleAndroid() override {
     return true;
   }
 

@@ -93,8 +93,7 @@ static NSViewController *RCTRedBox2PresentingViewController()
 - (instancetype)initWithCustomButtonTitles:(NSArray<NSString *> *)customButtonTitles
                       customButtonHandlers:(NSArray<RCTRedBox2ButtonPressHandler> *)customButtonHandlers
 {
-  self = [super init];
-  if (self != nullptr) {
+  if (self = [super init]) {
     _lastErrorCookie = -1;
     _customButtonTitles = customButtonTitles;
     _customButtonHandlers = customButtonHandlers;

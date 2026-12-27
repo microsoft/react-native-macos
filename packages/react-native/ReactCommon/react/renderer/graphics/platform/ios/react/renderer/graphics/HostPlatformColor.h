@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/graphics/ColorComponents.h>
 #include <react/utils/hash_combine.h>
 #include <cmath>
@@ -36,7 +38,7 @@ struct Color {
   Color(const ColorWithSystemEffect &colorWithSystemEffect);
 #endif // macOS]
   Color(const ColorComponents &components);
-  Color() : uiColor_(nullptr) {};
+  constexpr Color() : uiColor_(nullptr), uiColorHashValue_(0) {};
   int32_t getColor() const;
   std::size_t getUIColorHash() const;
 

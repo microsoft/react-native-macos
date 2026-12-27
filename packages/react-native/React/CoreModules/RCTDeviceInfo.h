@@ -7,7 +7,7 @@
  
 #import <React/RCTUIKit.h> // [macOS]
 
-#import <React/RCTBridge.h>
+#import <React/RCTBridgeModule.h>
 
 @interface RCTDeviceInfo : NSObject <RCTBridgeModule>
 

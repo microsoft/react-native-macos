@@ -69,7 +69,7 @@
     "@babel/template": "^7.25.0",
     "@react-native/babel-plugin-codegen": "workspace:*",
     "babel-plugin-transform-flow-enums": "^0.0.2",
-    "flow-parser": "0.327.0",
+    "flow-parser": "0.336.0",
     "react-refresh": "^0.14.0"
   },
   "peerDependencies": {
