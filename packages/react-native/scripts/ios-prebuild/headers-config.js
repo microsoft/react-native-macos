@@ -134,9 +134,6 @@ const PodspecExceptions /*: {[key: string]: PodSpecConfiguration} */ = {
             excludePatterns: [
               'react/renderer/components/legacyviewmanagerinterop/tests',
             ],
-            preservePaths: [
-              'react/renderer/components/legacyviewmanagerinterop/platform/**/*.h',
-            ], // [macOS] Do not flatten the upstream iOS copy over the fork header.
             headerDir: 'react/renderer/components/legacyviewmanagerinterop',
           },
         ],

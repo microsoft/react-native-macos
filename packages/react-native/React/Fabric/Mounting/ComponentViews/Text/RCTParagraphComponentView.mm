@@ -10,8 +10,8 @@
 
 #if !TARGET_OS_OSX // [macOS]
 #import <MobileCoreServices/UTCoreTypes.h>
-#import <react/featureflags/ReactNativeFeatureFlags.h>
 #endif // [macOS]
+#import <react/featureflags/ReactNativeFeatureFlags.h>
 #if TARGET_OS_OSX // [macOS
 #import <QuartzCore/CAShapeLayer.h>
 #endif // macOS]
@@ -253,8 +253,6 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _textView.drawingFrame = CGRectOffset(drawingFrame, -textViewFrame.origin.x, -textViewFrame.origin.y);
   if (_selectableTextView) {
     _selectableTextView.frame = self.bounds;
-  } else {
-    _textView.frame = self.bounds;
   }
 }
 
@@ -314,8 +312,8 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _selectableTextView = nil;
 
   self.contentView = _textView;
-  _textView.frame = self.bounds;
   [_textView setNeedsDisplay];
+  [self setNeedsLayout];
 }
 
 - (void)updateSelectableTextStorage

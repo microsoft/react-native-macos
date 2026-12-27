@@ -13,6 +13,7 @@ class HermesEngineTests < Test::Unit::TestCase
   RN = File.expand_path('../..', ENGINE)
   PODSPEC = File.join(ENGINE, 'hermes-engine.podspec')
   METADATA = Hash[*File.read(File.join(ENGINE, 'version.properties')).split(/[=\n]+/)]
+  PREPARE_COMMAND = File.read(File.join(ENGINE, 'utils', 'create-dummy-hermes-xcframework.sh'))
   FLAGS = [nil, '1', '0', '', 'true']
   ENV_KEYS = %w[RCT_HERMES_V1_ENABLED RCT_BUILD_HERMES_FROM_SOURCE
     REACT_NATIVE_OVERRIDE_HERMES_DIR HERMES_ENGINE_TARBALL_PATH HERMES_COMMIT
@@ -118,7 +119,7 @@ class HermesEngineTests < Test::Unit::TestCase
             assert_equal({git: @sandbox::HERMES_GITHUB_URL, commit: 'merge-base-hermes-commit'}, spec.source)
             assert_equal([[:merge_base, @sandbox::HERMES_STABLE_BRANCH]], @calls.reject { |call| call.first == :node })
             assert_equal('${PODS_ROOT}/hermes-engine/build_host_hermesc/bin/hermesc', spec.user_target_xcconfig['HERMES_CLI_PATH'])
-            assert_equal(". '#{RN}/sdks/hermes-engine/utils/create-dummy-hermes-xcframework.sh'", spec.prepare_command)
+            assert_equal(PREPARE_COMMAND, spec.prepare_command)
             assert_equal(2, spec.script_phases.length)
             assert_not_include(spec.subspecs, 'inspector')
           else
@@ -141,7 +142,7 @@ class HermesEngineTests < Test::Unit::TestCase
     assert_equal(METADATA.fetch('HERMES_VERSION_NAME'), spec.version)
     assert_equal(checked_in_source, spec.source)
     assert_empty(@calls)
-    assert_equal(File.read(File.join(ENGINE, 'utils', 'create-dummy-hermes-xcframework.sh')), spec.prepare_command)
+    assert_equal(PREPARE_COMMAND, spec.prepare_command)
   end
 
   def test_explicit_override_order_precedes_the_default_source_policy
