@@ -125,7 +125,9 @@ class HermesEngineTests < Test::Unit::TestCase
             assert_not_include(spec.subspecs, 'inspector')
           else
             assert_equal({http: @sandbox.release_tarball_url(spec.version, :debug)}, spec.source)
-            assert_equal([[:artifact, spec.source[:http]]], @calls.select { |call| call.first == :artifact })
+            # The real probe is memoized, so only distinct requests count.
+            probes = @calls.select { |call| call.first == :artifact }.uniq
+            assert_equal(%i[debug release].map { |type| [:artifact, @sandbox.release_tarball_url(spec.version, type)] }, probes)
             assert_equal([], @calls.select { |call| call.first == :merge_base })
             assert_equal('$(PODS_ROOT)/../compiler/hermesc/osx-bin/hermesc', spec.user_target_xcconfig['HERMES_CLI_PATH'])
             assert_equal('destroot/Library/Frameworks/macosx/hermesvm.framework', spec.subspecs['Pre-built'].osx.vendored_frameworks)
