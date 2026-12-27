@@ -10,16 +10,9 @@
 #import <React/RCTUIKit.h> // [macOS]
 #import <React/RCTImageLoader.h>
 
-unsigned char blackGIF[] = {0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00,
-                            0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x2c, 0x00, 0x00, 0x00, 0x00,
-                            0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b};
+@interface RCTImageLoaderTestsImageCache : NSObject<RCTImageCache>
 
-RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader1) RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader2)
-    RCTDefineImageDecoder(RCTImageLoaderTestsDecoder1) RCTDefineImageDecoder(RCTImageLoaderTestsDecoder2)
-
-        @interface RCTImageLoaderTestsImageCache : NSObject<RCTImageCache>
-
-@property (nonatomic, strong) UIImage *image;
+@property (nonatomic, strong) RCTPlatformImage *image; // [macOS]
 @property (nonatomic, copy) NSString *URLString;
 @property (nonatomic, assign) CGSize requestedSize;
 @property (nonatomic, assign) BOOL didMissRequestedSize;
@@ -29,7 +22,7 @@ RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader1) RCTDefineImageURLLoader(R
 
 @implementation RCTImageLoaderTestsImageCache
 
-- (UIImage *)imageForUrl:(NSString *)url size:(CGSize)size scale:(CGFloat)scale resizeMode:(RCTResizeMode)resizeMode
+- (RCTPlatformImage *)imageForUrl:(NSString *)url size:(CGSize)size scale:(CGFloat)scale resizeMode:(RCTResizeMode)resizeMode // [macOS]
 {
   if (![url isEqualToString:self.URLString] || scale != 1 || resizeMode != RCTResizeModeStretch) {
     return nil;
@@ -45,7 +38,7 @@ RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader1) RCTDefineImageURLLoader(R
   return nil;
 }
 
-- (void)addImageToCache:(__unused UIImage *)image
+- (void)addImageToCache:(__unused RCTPlatformImage *)image
                     URL:(__unused NSString *)url
                    size:(__unused CGSize)size
                   scale:(__unused CGFloat)scale
@@ -65,9 +58,14 @@ RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader1) RCTDefineImageURLLoader(R
 - (void)testCachedImagePreservesNaturalSizeWhenNotClipped
 {
   CGSize imageSize = CGSizeMake(200, 100);
-  UIGraphicsBeginImageContextWithOptions(imageSize, YES, 1);
-  UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-  UIGraphicsEndImageContext();
+  // [macOS
+  RCTUIGraphicsImageRendererFormat *format = [RCTUIGraphicsImageRendererFormat defaultFormat];
+  format.scale = 1;
+  format.opaque = YES;
+  RCTUIGraphicsImageRenderer *renderer = [[RCTUIGraphicsImageRenderer alloc] initWithSize:imageSize format:format];
+  RCTPlatformImage *image = [renderer imageWithActions:^(__unused RCTUIGraphicsImageRendererContext *context){
+  }];
+  // macOS]
 
   RCTImageLoaderTestsImageCache *imageCache = [RCTImageLoaderTestsImageCache new];
   imageCache.image = image;
@@ -92,7 +90,7 @@ RCTDefineImageURLLoader(RCTImageLoaderTestsURLLoader1) RCTDefineImageURLLoader(R
                             resizeMode:RCTResizeModeStretch
                          progressBlock:nil
                       partialLoadBlock:nil
-                       completionBlock:^(NSError *error, UIImage *loadedImage) {
+                       completionBlock:^(NSError *error, RCTPlatformImage *loadedImage) { // [macOS]
                          XCTAssertNil(error);
                          XCTAssertEqualObjects(loadedImage, image);
                          [expectation fulfill];
