@@ -1266,7 +1266,6 @@ declare class Alert {
     defaultInputs?: DefaultInputsArray,
     modal?: boolean | null | undefined,
     critical?: boolean | null | undefined,
-    userInterfaceStyle?: ("dark" | "light" | "unspecified") | null | undefined,
   ): void
 }
 declare type AlertButton = {

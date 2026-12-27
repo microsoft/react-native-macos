@@ -224,7 +224,16 @@ class Alert {
       // [macOS
     } else if (Platform.OS === 'macos') {
       const defaultInputs: DefaultInputsArray = [{default: defaultValue}];
-      Alert.promptMacOS(title, message, callbackOrButtons, type, defaultInputs);
+      Alert.promptMacOS(
+        title,
+        message,
+        callbackOrButtons,
+        type,
+        defaultInputs,
+        undefined,
+        undefined,
+        options?.userInterfaceStyle,
+      );
     }
     // macOS]
   }

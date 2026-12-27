@@ -54,6 +54,21 @@ describe('Alert on macOS', () => {
     );
   });
 
+  it('passes userInterfaceStyle to the native prompt', () => {
+    Alert.prompt('Title', 'Message', undefined, 'plain-text', '', undefined, {
+      userInterfaceStyle: 'light',
+    });
+
+    expect(mockAlertWithArgs).toHaveBeenCalledTimes(1);
+    expect(mockAlertWithArgs.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        title: 'Title',
+        type: 'plain-text',
+        userInterfaceStyle: 'light',
+      }),
+    );
+  });
+
   it('leaves userInterfaceStyle out when it is not given', () => {
     Alert.alert('Title', 'Message');
 
