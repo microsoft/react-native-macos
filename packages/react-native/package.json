@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/microsoft/react-native-macos.git",
+    "url": "https://github.com/microsoft/react-native-macos",
     "directory": "packages/react-native"
   },
   "homepage": "https://reactnative.dev/",
@@ -184,13 +184,13 @@
   },
   "dependencies": {
     "@jest/create-cache-key-function": "^29.7.0",
-    "@react-native-macos/virtualized-lists": "workspace:*",
     "@react-native/assets-registry": "0.84.1",
     "@react-native/codegen": "0.84.1",
     "@react-native/community-cli-plugin": "0.84.1",
     "@react-native/gradle-plugin": "0.84.1",
     "@react-native/js-polyfills": "0.84.1",
     "@react-native/normalize-colors": "0.84.1",
+    "@react-native/virtualized-lists": "0.84.1",
     "abort-controller": "^3.0.0",
     "anser": "^1.4.9",
     "ansi-regex": "^5.0.0",
