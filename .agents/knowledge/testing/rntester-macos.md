@@ -9,7 +9,7 @@ sources:
   - packages/rn-tester/Podfile:6-28
   - packages/rn-tester/js/utils/RNTesterList.macos.js
   - .yarnrc.yml#nodeLinker
-  - packages/community-cli-plugin/src/commands/start/middleware.js#cli-server-api
+  - packages/community-cli-plugin/src/dev-server/loadCommunityMiddleware.js#cli-server-api
 verified: 2026-12-03
 rules: [build-like-ci, open-workspace]
 related: [tooling.commands]
