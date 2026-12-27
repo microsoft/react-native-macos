@@ -12,7 +12,6 @@
 
 'use strict';
 
-const {create} = require('../../../jest/renderer');
 const ScrollView = require('../../Components/ScrollView/ScrollView').default;
 const FlatList = require('../FlatList').default;
 const {
@@ -21,6 +20,7 @@ const {
   getOffsetToShowRow,
   getSelectionKeyAction,
 } = require('../ListSelection');
+const {create} = require('@react-native/jest-preset/jest/renderer');
 const React = require('react');
 const {createRef} = require('react');
 const {act} = require('react-test-renderer');
