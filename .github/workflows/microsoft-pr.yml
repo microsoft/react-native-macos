@@ -3,7 +3,9 @@ name: PR
 on:
   pull_request:
     types: [opened, synchronize, edited]
-    branches: ['main', '*-stable', 'release/*', '*-merge']
+    branches: ['main', '*-stable', 'release/*', '*-merge', 'review/**', 'saadnajmi/0-85-redbox2-merge']
+||||||| 4442cae78e6
+    branches: [ "main", "*-stable", "release/*", "*-merge" ]
 
 concurrency:
   # Ensure single build of a pull request. `main` should not be affected.
