@@ -336,7 +336,7 @@ const APIs: Array<RNTesterModuleInfo> = (
     },
     {
       key: 'TestLibraryExample',
-      module: require('../examples/TestLibrary/TestLibraryExample'),
+      module: require('../examples/TestLibrary/TestLibraryExample.ios'), // [macOS]
     },
     {
       key: 'TimerExample',
