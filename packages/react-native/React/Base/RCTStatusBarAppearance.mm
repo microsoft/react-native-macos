@@ -7,7 +7,7 @@
 
 #import "RCTStatusBarAppearance.h"
 
-#if !TARGET_OS_TV
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
 #import "RCTAssert.h"
 #import "RCTUtils.h"
 
@@ -52,6 +52,7 @@ static UIStatusBarAnimation sUpdateAnimation = UIStatusBarAnimationNone;
 
 + (void)updateStatusBarAnimated:(BOOL)animated
 {
+#if !TARGET_OS_VISION // [visionOS]
   UIViewController *viewController = RCTPresentedViewController();
   if (animated) {
     [UIView animateWithDuration:UINavigationControllerHideShowBarDuration
@@ -61,6 +62,7 @@ static UIStatusBarAnimation sUpdateAnimation = UIStatusBarAnimationNone;
   } else {
     [viewController setNeedsStatusBarAppearanceUpdate];
   }
+#endif // [visionOS]
 }
 
 @end

@@ -727,7 +727,9 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
   // Must run after `super updateProps:` so it is based on the latest calculated view.
   ((RCTEnhancedScrollView *)_scrollView).inverted = [self isInverted];
+#if !TARGET_OS_OSX // [macOS]
   [self _updateContentViewSafeAreaPadding];
+#endif // [macOS]
 }
 
 - (void)updateState:(const State::Shared &)state oldState:(const State::Shared &)oldState
@@ -1279,9 +1281,12 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     // The view is being removed, ensure that the scroll end event is dispatched
     [self _handleScrollEndIfNeeded];
   }
+#if !TARGET_OS_OSX // [macOS]
   [self _updateContentViewSafeAreaPadding];
+#endif // [macOS]
 }
 
+#if !TARGET_OS_OSX // [macOS]
 - (void)safeAreaInsetsDidChange
 {
   [super safeAreaInsetsDidChange];
@@ -1344,6 +1349,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   }
   [(RCTScrollContentViewComponentView *)_contentView setSafeAreaPadding:padding contentInsetAdjustment:contentInset];
 }
+#endif // [macOS]
 
 - (void)_handleScrollEndIfNeeded
 {
@@ -1543,7 +1549,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   [self _forceDispatchNextScrollEvent];
 
   if (!ReactNativeFeatureFlags::fixProgrammaticScrollMomentumEventsIOS()) {
-    [_scrollView setContentOffset:offset animated:animated];
+    [(RCTEnhancedScrollView *)_scrollView setContentOffset:offset animated:animated]; // [macOS]
     if (!animated) {
       [self _handleFinishedScrolling:_scrollView];
     }
@@ -1551,7 +1557,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   }
 
   if (!animated) {
-    [_scrollView setContentOffset:offset animated:NO];
+    [(RCTEnhancedScrollView *)_scrollView setContentOffset:offset animated:NO]; // [macOS]
     // When not animated, the expected workflow in ``scrollViewDidEndScrollingAnimation`` after scrolling is not going
     // to get triggered. We will need to manually execute here.
     [self _handleFinishedScrolling:_scrollView];
@@ -1566,7 +1572,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   _isProgrammaticScrollAnimating = YES;
   NSUInteger generation = ++_programmaticScrollGeneration;
 
-  [_scrollView setContentOffset:offset animated:YES];
+  [(RCTEnhancedScrollView *)_scrollView setContentOffset:offset animated:YES]; // [macOS]
 
   if (_isProgrammaticScrollAnimating &&
       (self.window == nil || CGPointEqualToPoint(_scrollView.contentOffset, offset))) {

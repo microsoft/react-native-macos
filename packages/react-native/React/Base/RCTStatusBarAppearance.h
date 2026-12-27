@@ -5,6 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#import <TargetConditionals.h> // [macOS]
+
+#if !TARGET_OS_OSX // [macOS]
 #import <UIKit/UIKit.h>
 
 #if !TARGET_OS_TV
@@ -26,3 +29,4 @@ NS_ASSUME_NONNULL_BEGIN
 
 NS_ASSUME_NONNULL_END
 #endif
+#endif // [macOS]
