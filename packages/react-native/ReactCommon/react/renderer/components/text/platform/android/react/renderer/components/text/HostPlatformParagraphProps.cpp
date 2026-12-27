@@ -7,13 +7,13 @@
 
 #include "HostPlatformParagraphProps.h"
 
-#include <react/featureflags/ReactNativeFeatureFlags.h>
 #include <react/renderer/attributedstring/conversions.h>
 #include <react/renderer/attributedstring/primitives.h>
 #include <react/renderer/components/text/conversions.h>
 #include <react/renderer/core/graphicsConversions.h>
 #include <react/renderer/core/propsConversions.h>
 #include <react/renderer/debug/debugStringConvertibleUtils.h>
+#include <react/utils/FloatComparison.h>
 
 #include <glog/logging.h>
 
@@ -24,33 +24,24 @@ HostPlatformParagraphProps::HostPlatformParagraphProps(
     const HostPlatformParagraphProps& sourceProps,
     const RawProps& rawProps)
     : BaseParagraphProps(context, sourceProps, rawProps),
-      disabled(
-          ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
-              ? sourceProps.disabled
-              : convertRawProp(
-                    context,
-                    rawProps,
-                    "disabled",
-                    sourceProps.disabled,
-                    false)),
-      selectionColor(
-          ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
-              ? sourceProps.selectionColor
-              : convertRawProp(
-                    context,
-                    rawProps,
-                    "selectionColor",
-                    sourceProps.selectionColor,
-                    {})),
-      dataDetectorType(
-          ReactNativeFeatureFlags::enableCppPropsIteratorSetter()
-              ? sourceProps.dataDetectorType
-              : convertRawProp(
-                    context,
-                    rawProps,
-                    "dataDetectorType",
-                    sourceProps.dataDetectorType,
-                    {}))
+      disabled(convertRawProp(
+          context,
+          rawProps,
+          "disabled",
+          sourceProps.disabled,
+          false)),
+      selectionColor(convertRawProp(
+          context,
+          rawProps,
+          "selectionColor",
+          sourceProps.selectionColor,
+          {})),
+      dataDetectorType(convertRawProp(
+          context,
+          rawProps,
+          "dataDetectorType",
+          sourceProps.dataDetectorType,
+          {}))
 
 {};
 
@@ -138,12 +129,6 @@ folly::dynamic HostPlatformParagraphProps::getDiffProps(
     result["minimumFontSize"] = paragraphAttributes.minimumFontSize;
   }
 
-  if (!floatEquality(
-          paragraphAttributes.maximumFontSize,
-          oldProps->paragraphAttributes.maximumFontSize)) {
-    result["maximumFontSize"] = paragraphAttributes.maximumFontSize;
-  }
-
   if (paragraphAttributes.includeFontPadding !=
       oldProps->paragraphAttributes.includeFontPadding) {
     result["includeFontPadding"] = paragraphAttributes.includeFontPadding;
@@ -155,12 +140,22 @@ folly::dynamic HostPlatformParagraphProps::getDiffProps(
         toString(paragraphAttributes.android_hyphenationFrequency);
   }
 
+  if (paragraphAttributes.lineBreak !=
+      oldProps->paragraphAttributes.lineBreak) {
+    result["lineBreak"] = toString(paragraphAttributes.lineBreak);
+  }
+
+  if (paragraphAttributes.wordBreak !=
+      oldProps->paragraphAttributes.wordBreak) {
+    result["wordBreak"] = toString(paragraphAttributes.wordBreak);
+  }
+
   if (paragraphAttributes.textAlignVertical !=
       oldProps->paragraphAttributes.textAlignVertical) {
     result["textAlignVertical"] =
         paragraphAttributes.textAlignVertical.has_value()
         ? toString(paragraphAttributes.textAlignVertical.value())
-        : nullptr;
+        : folly::dynamic(nullptr);
   }
 
   if (isSelectable != oldProps->isSelectable) {

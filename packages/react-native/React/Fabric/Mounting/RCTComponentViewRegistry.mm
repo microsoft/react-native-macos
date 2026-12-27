@@ -24,6 +24,7 @@ const NSInteger RCTComponentViewRegistryRecyclePoolMaxSize = 1024;
 @implementation RCTComponentViewRegistry {
   std::unordered_map<Tag, RCTComponentViewDescriptor> _registry;
   std::unordered_map<ComponentHandle, std::vector<RCTComponentViewDescriptor>> _recyclePool;
+  std::shared_ptr<ImageManager> _imageManager;
 }
 
 - (instancetype)init
@@ -57,6 +58,10 @@ const NSInteger RCTComponentViewRegistryRecyclePoolMaxSize = 1024;
 #else // [macOS
   componentViewDescriptor.view.reactTag = @(tag);
 #endif // macOS]
+  // Also set on recycled views, so they always use the current manager.
+  if (_imageManager && [componentViewDescriptor.view isKindOfClass:[RCTViewComponentView class]]) {
+    [(RCTViewComponentView *)componentViewDescriptor.view setBackgroundImageManager:_imageManager];
+  }
   auto it = _registry.insert({tag, componentViewDescriptor});
   return it.first->second;
 }
@@ -127,6 +132,11 @@ const NSInteger RCTComponentViewRegistryRecyclePoolMaxSize = 1024;
   [componentViewDescriptor.view prepareForRecycle];
 
   recycledViews.push_back(componentViewDescriptor);
+}
+
+- (void)setImageManager:(std::shared_ptr<ImageManager>)imageManager
+{
+  _imageManager = std::move(imageManager);
 }
 
 - (void)handleApplicationDidReceiveMemoryWarningNotification

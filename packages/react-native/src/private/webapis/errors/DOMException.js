@@ -13,11 +13,10 @@
  * See https://webidl.spec.whatwg.org/#idl-DOMException.
  */
 
-// flowlint unsafe-getters-setters:off
-
 import {setPlatformObject} from '../webidl/PlatformObjects';
+import setWebInterfaceToStringTag from '../webidl/setWebInterfaceToStringTag';
 
-const ERROR_NAME_TO_ERROR_CODE_MAP: {[string]: number} = {
+const ERROR_NAME_TO_ERROR_CODE_MAP: {[key: string]: number} = {
   IndexSizeError: 1,
   HierarchyRequestError: 3,
   WrongDocumentError: 4,
@@ -42,7 +41,7 @@ const ERROR_NAME_TO_ERROR_CODE_MAP: {[string]: number} = {
   DataCloneError: 25,
 };
 
-const ERROR_CODES: {[string]: number} = {
+const ERROR_CODES: {[key: string]: number} = {
   INDEX_SIZE_ERR: 1,
   DOMSTRING_SIZE_ERR: 2,
   HIERARCHY_REQUEST_ERR: 3,
@@ -73,57 +72,82 @@ const ERROR_CODES: {[string]: number} = {
 /* eslint-disable @react-native/monorepo/require-extends-error */
 // $FlowExpectedError[incompatible-variance] name is writable in Error but not in DOMException, but this is how it works on Web.
 export default class DOMException extends Error {
-  static +INDEX_SIZE_ERR: 1;
-  static +DOMSTRING_SIZE_ERR: 2;
-  static +HIERARCHY_REQUEST_ERR: 3;
-  static +WRONG_DOCUMENT_ERR: 4;
-  static +INVALID_CHARACTER_ERR: 5;
-  static +NO_DATA_ALLOWED_ERR: 6;
-  static +NO_MODIFICATION_ALLOWED_ERR: 7;
-  static +NOT_FOUND_ERR: 8;
-  static +NOT_SUPPORTED_ERR: 9;
-  static +INUSE_ATTRIBUTE_ERR: 10;
-  static +INVALID_STATE_ERR: 11;
-  static +SYNTAX_ERR: 12;
-  static +INVALID_MODIFICATION_ERR: 13;
-  static +NAMESPACE_ERR: 14;
-  static +INVALID_ACCESS_ERR: 15;
-  static +VALIDATION_ERR: 16;
-  static +TYPE_MISMATCH_ERR: 17;
-  static +SECURITY_ERR: 18;
-  static +NETWORK_ERR: 19;
-  static +ABORT_ERR: 20;
-  static +URL_MISMATCH_ERR: 21;
-  static +QUOTA_EXCEEDED_ERR: 22;
-  static +TIMEOUT_ERR: 23;
-  static +INVALID_NODE_TYPE_ERR: 24;
-  static +DATA_CLONE_ERR: 25;
+  static readonly INDEX_SIZE_ERR: 1;
+  static readonly DOMSTRING_SIZE_ERR: 2;
+  static readonly HIERARCHY_REQUEST_ERR: 3;
+  static readonly WRONG_DOCUMENT_ERR: 4;
+  static readonly INVALID_CHARACTER_ERR: 5;
+  static readonly NO_DATA_ALLOWED_ERR: 6;
+  static readonly NO_MODIFICATION_ALLOWED_ERR: 7;
+  static readonly NOT_FOUND_ERR: 8;
+  static readonly NOT_SUPPORTED_ERR: 9;
+  static readonly INUSE_ATTRIBUTE_ERR: 10;
+  static readonly INVALID_STATE_ERR: 11;
+  static readonly SYNTAX_ERR: 12;
+  static readonly INVALID_MODIFICATION_ERR: 13;
+  static readonly NAMESPACE_ERR: 14;
+  static readonly INVALID_ACCESS_ERR: 15;
+  static readonly VALIDATION_ERR: 16;
+  static readonly TYPE_MISMATCH_ERR: 17;
+  static readonly SECURITY_ERR: 18;
+  static readonly NETWORK_ERR: 19;
+  static readonly ABORT_ERR: 20;
+  static readonly URL_MISMATCH_ERR: 21;
+  static readonly QUOTA_EXCEEDED_ERR: 22;
+  static readonly TIMEOUT_ERR: 23;
+  static readonly INVALID_NODE_TYPE_ERR: 24;
+  static readonly DATA_CLONE_ERR: 25;
 
-  +INDEX_SIZE_ERR: 1;
-  +DOMSTRING_SIZE_ERR: 2;
-  +HIERARCHY_REQUEST_ERR: 3;
-  +WRONG_DOCUMENT_ERR: 4;
-  +INVALID_CHARACTER_ERR: 5;
-  +NO_DATA_ALLOWED_ERR: 6;
-  +NO_MODIFICATION_ALLOWED_ERR: 7;
-  +NOT_FOUND_ERR: 8;
-  +NOT_SUPPORTED_ERR: 9;
-  +INUSE_ATTRIBUTE_ERR: 10;
-  +INVALID_STATE_ERR: 11;
-  +SYNTAX_ERR: 12;
-  +INVALID_MODIFICATION_ERR: 13;
-  +NAMESPACE_ERR: 14;
-  +INVALID_ACCESS_ERR: 15;
-  +VALIDATION_ERR: 16;
-  +TYPE_MISMATCH_ERR: 17;
-  +SECURITY_ERR: 18;
-  +NETWORK_ERR: 19;
-  +ABORT_ERR: 20;
-  +URL_MISMATCH_ERR: 21;
-  +QUOTA_EXCEEDED_ERR: 22;
-  +TIMEOUT_ERR: 23;
-  +INVALID_NODE_TYPE_ERR: 24;
-  +DATA_CLONE_ERR: 25;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INDEX_SIZE_ERR: 1;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly DOMSTRING_SIZE_ERR: 2;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly HIERARCHY_REQUEST_ERR: 3;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly WRONG_DOCUMENT_ERR: 4;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INVALID_CHARACTER_ERR: 5;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NO_DATA_ALLOWED_ERR: 6;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NO_MODIFICATION_ALLOWED_ERR: 7;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NOT_FOUND_ERR: 8;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NOT_SUPPORTED_ERR: 9;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INUSE_ATTRIBUTE_ERR: 10;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INVALID_STATE_ERR: 11;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly SYNTAX_ERR: 12;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INVALID_MODIFICATION_ERR: 13;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NAMESPACE_ERR: 14;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INVALID_ACCESS_ERR: 15;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly VALIDATION_ERR: 16;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly TYPE_MISMATCH_ERR: 17;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly SECURITY_ERR: 18;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NETWORK_ERR: 19;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly ABORT_ERR: 20;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly URL_MISMATCH_ERR: 21;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly QUOTA_EXCEEDED_ERR: 22;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly TIMEOUT_ERR: 23;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly INVALID_NODE_TYPE_ERR: 24;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly DATA_CLONE_ERR: 25;
 
   #name: string;
   #code: number;
@@ -140,10 +164,12 @@ export default class DOMException extends Error {
     }
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get name(): string {
     return this.#name;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get code(): number {
     return this.#code;
   }
@@ -164,3 +190,5 @@ for (const code in ERROR_CODES) {
 setPlatformObject(DOMException, {
   clone: exception => new DOMException(exception.message, exception.name),
 });
+
+setWebInterfaceToStringTag(DOMException.prototype, 'DOMException');

@@ -7,6 +7,9 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <mutex>
 #include <optional>
 
 namespace facebook::react::jsinspector_modern {
@@ -18,6 +21,15 @@ namespace facebook::react::jsinspector_modern {
 class InspectorFlags {
  public:
   static InspectorFlags &getInstance();
+
+  InspectorFlags(const InspectorFlags &) = delete;
+  InspectorFlags &operator=(const InspectorFlags &) = delete;
+
+  /**
+   * Flag determining if the inspector backend should strictly assert that only
+   * a single host is registered.
+   */
+  bool getAssertSingleHostState() const;
 
   /**
    * Flag determining if the modern CDP backend should be enabled.
@@ -31,9 +43,14 @@ class InspectorFlags {
   bool getIsProfilingBuild() const;
 
   /**
-   * Flag determining if network inspection is enabled.
+   * Flag determining if Page.captureScreenshot CDP method is enabled.
    */
-  bool getNetworkInspectionEnabled() const;
+  bool getScreenshotCaptureEnabled() const;
+
+  /**
+   * Flag determining if frame recording (timings + screenshots) is enabled.
+   */
+  bool getFrameRecordingEnabled() const;
 
   /**
    * Flag determining if the V2 in-app Performance Monitor is enabled.
@@ -54,18 +71,19 @@ class InspectorFlags {
 
  private:
   struct Values {
+    bool assertSingleHostState;
+    bool screenshotCaptureEnabled;
+    bool frameRecordingEnabled;
     bool fuseboxEnabled;
     bool isProfilingBuild;
-    bool networkInspectionEnabled;
     bool perfIssuesEnabled;
     bool operator==(const Values &) const = default;
   };
 
   InspectorFlags() = default;
-  InspectorFlags(const InspectorFlags &) = delete;
-  InspectorFlags &operator=(const InspectorFlags &) = default;
   ~InspectorFlags() = default;
 
+  mutable std::mutex mutex_;
   mutable std::optional<Values> cachedValues_;
   mutable bool inconsistentFlagsStateLogged_{false};
   bool fuseboxDisabledForTest_{false};

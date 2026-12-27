@@ -7,6 +7,8 @@
 
 #include "JavaInteropTurboModule.h"
 
+#ifndef RCT_REMOVE_LEGACY_MODULE_INTEROP
+
 namespace facebook::react {
 
 namespace {
@@ -40,7 +42,6 @@ JavaInteropTurboModule::JavaInteropTurboModule(
     const std::vector<MethodDescriptor>& methodDescriptors)
     : JavaTurboModule(params),
       methodDescriptors_(methodDescriptors),
-      methodIDs_(methodDescriptors.size()),
       constantsCache_(jsi::Value::undefined()) {
   for (const auto& methodDescriptor : methodDescriptors) {
     methodMap_[methodDescriptor.methodName] = MethodMetadata{
@@ -71,11 +72,10 @@ jsi::Value JavaInteropTurboModule::create(
               jsi::Value ret = this->invokeJavaMethod(
                   rt,
                   this->methodDescriptors_[i].jsiReturnKind,
-                  this->methodDescriptors_[i].methodName,
-                  this->methodDescriptors_[i].jniSignature,
+                  this->methodDescriptors_[i].methodName.c_str(),
+                  this->methodDescriptors_[i].jniSignature.c_str(),
                   args,
-                  count,
-                  this->methodIDs_[i]);
+                  count);
 
               bool isRetValid = ret.isUndefined() || ret.isNull() ||
                   (ret.isObject() && !ret.asObject(rt).isFunction(rt));
@@ -110,11 +110,10 @@ jsi::Value JavaInteropTurboModule::create(
             return this->invokeJavaMethod(
                 rt,
                 this->methodDescriptors_[i].jsiReturnKind,
-                this->methodDescriptors_[i].methodName,
-                this->methodDescriptors_[i].jniSignature,
+                this->methodDescriptors_[i].methodName.c_str(),
+                this->methodDescriptors_[i].jniSignature.c_str(),
                 args,
-                count,
-                this->methodIDs_[i]);
+                count);
           });
     }
   }
@@ -189,3 +188,5 @@ std::vector<facebook::jsi::PropNameID> JavaInteropTurboModule::getPropertyNames(
 }
 
 } // namespace facebook::react
+
+#endif // RCT_REMOVE_LEGACY_MODULE_INTEROP

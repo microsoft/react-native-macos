@@ -18,9 +18,11 @@ import RNTesterText from '../../components/RNTesterText';
 import checkImageSource from './check.png';
 import mixedCheckboxImageSource from './mixed.png';
 import uncheckImageSource from './uncheck.png';
-import React, {createRef, useEffect, useRef, useState} from 'react';
+import * as React from 'react';
+import {createRef, useEffect, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
+  ActivityIndicator,
   Alert,
   Button,
   Image,
@@ -30,7 +32,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TextInput,
   TouchableNativeFeedback,
   TouchableOpacity,
@@ -1250,13 +1251,13 @@ class FakeSliderExampleForAccessibilityValue extends React.Component<
 }
 
 class AnnounceForAccessibility extends React.Component<{}> {
-  _handleOnPress = (): TimeoutID =>
+  _handleOnPress = (): ReturnType<typeof setTimeout> =>
     setTimeout(
       () => AccessibilityInfo.announceForAccessibility('Announcement Test'),
       1000,
     );
 
-  _handleOnPressQueued = (): TimeoutID =>
+  _handleOnPressQueued = (): ReturnType<typeof setTimeout> =>
     setTimeout(
       () =>
         AccessibilityInfo.announceForAccessibilityWithOptions(
@@ -1293,6 +1294,44 @@ class AnnounceForAccessibility extends React.Component<{}> {
     );
   };
 
+  _handleOnPressHighPriority = () => {
+    setTimeout(
+      () =>
+        AccessibilityInfo.announceForAccessibilityWithOptions(
+          'High Priority Announcement Test',
+          {priority: 'high'},
+        ),
+      1000,
+    );
+
+    setTimeout(
+      () =>
+        AccessibilityInfo.announceForAccessibility(
+          'Normal Priority Announcement',
+        ),
+      1100,
+    );
+  };
+
+  _handleOnPressLowPriority = () => {
+    setTimeout(
+      () =>
+        AccessibilityInfo.announceForAccessibilityWithOptions(
+          'Low Priority Announcement Test',
+          {priority: 'low'},
+        ),
+      1000,
+    );
+
+    setTimeout(
+      () =>
+        AccessibilityInfo.announceForAccessibility(
+          'Normal Priority Announcement',
+        ),
+      1100,
+    );
+  };
+
   render(): React.Node {
     return Platform.OS === 'ios' ? (
       <View>
@@ -1307,6 +1346,14 @@ class AnnounceForAccessibility extends React.Component<{}> {
         <Button
           onPress={this._handleOnPressQueueMultiple}
           title="Announce for Accessibility Queue Multiple"
+        />
+        <Button
+          onPress={this._handleOnPressHighPriority}
+          title="Announce for Accessibility High Priority"
+        />
+        <Button
+          onPress={this._handleOnPressLowPriority}
+          title="Announce for Accessibility Low Priority"
         />
       </View>
     ) : (
@@ -1461,8 +1508,8 @@ class EnabledExample extends React.Component<
   state: {isEnabled: boolean} = {
     isEnabled: false,
   };
-  _subscription: EventSubscription;
-  componentDidMount(): null | Promise<mixed> {
+  _subscription: EventSubscription | undefined;
+  componentDidMount(): null | Promise<unknown> {
     this._subscription = AccessibilityInfo.addEventListener(
       this.props.eventListener,
       this._handleToggled,
@@ -1553,6 +1600,11 @@ class DisplayOptionsStatusExample extends React.Component<{}> {
               optionName={'Invert Colors'}
               optionChecker={AccessibilityInfo.isInvertColorsEnabled}
               notification={'invertColorsChanged'}
+            />
+            <DisplayOptionStatusExample
+              optionName={'Show Borders'}
+              optionChecker={AccessibilityInfo.isShowBordersEnabled}
+              notification={'showBordersChanged'}
             />
             <DisplayOptionStatusExample
               optionName={'Reduce Transparency'}
@@ -2181,10 +2233,10 @@ function AriaHiddenExample(): React.Node {
         aria-label={
           ariaHidden ? 'This should be hidden' : 'This should be accessible'
         }>
-        <Text>View with Text content</Text>
+        <RNTesterText>View with Text content</RNTesterText>
       </View>
 
-      <Text aria-hidden={ariaHidden}>Regular Text</Text>
+      <RNTesterText aria-hidden={ariaHidden}>Regular Text</RNTesterText>
 
       <TextInput
         editable={false}
@@ -2213,7 +2265,7 @@ function AriaHiddenExample(): React.Node {
           ariaHidden ? 'This should be hidden' : 'This should be accessible'
         }
         style={styles.button}>
-        <Text>Pressable with text content</Text>
+        <RNTesterText>Pressable with text content</RNTesterText>
       </Pressable>
 
       <Image
@@ -2225,13 +2277,23 @@ function AriaHiddenExample(): React.Node {
         source={require('../../assets/like.png')}
         style={styles.button}
       />
+
+      <ScrollView aria-hidden={ariaHidden} style={{maxHeight: 60}}>
+        <RNTesterText>
+          {ariaHidden
+            ? 'ScrollView content that should be hidden'
+            : 'ScrollView content that should be accessible'}
+        </RNTesterText>
+      </ScrollView>
+
+      <ActivityIndicator aria-hidden={ariaHidden} />
     </View>
   );
 }
 
 // [macOS
 // Exercise macOS-specific role mappings on a View; 'none' clears the role and restores its default.
-const macOSSpecificRoles: $ReadOnlyArray<
+const macOSSpecificRoles: ReadonlyArray<
   'menuitem' | 'option' | 'tab' | 'none',
 > = ['menuitem', 'option', 'tab', 'none'];
 

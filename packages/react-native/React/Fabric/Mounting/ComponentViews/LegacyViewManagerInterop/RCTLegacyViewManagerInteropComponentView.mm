@@ -7,12 +7,15 @@
 
 #import "RCTLegacyViewManagerInteropComponentView.h"
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
+
 #import <React/RCTAssert.h>
 #import <React/RCTBridge+Private.h>
 #import <React/RCTConstants.h>
 #import <React/UIView+React.h>
 #import <react/renderer/components/legacyviewmanagerinterop/LegacyViewManagerInteropComponentDescriptor.h>
 #import <react/renderer/components/legacyviewmanagerinterop/LegacyViewManagerInteropViewProps.h>
+#import <react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h>
 #import <react/utils/ManagedObjectWrapper.h>
 #import "RCTLegacyViewManagerInteropCoordinatorAdapter.h"
 
@@ -128,9 +131,10 @@ static NSString *const kRCTLegacyInteropChildIndexKey = @"index";
 
   for (Class moduleClass in registeredModules) {
     id<RCTBridgeModule> bridgeModule = (id<RCTBridgeModule>)moduleClass;
-    NSString *moduleName = [[bridgeModule moduleName] isEqualToString:@""]
+    NSString *exportedName = [bridgeModule respondsToSelector:@selector(moduleName)] ? [bridgeModule moduleName] : nil;
+    NSString *moduleName = exportedName.length == 0
         ? [NSStringFromClass(moduleClass) stringByReplacingOccurrencesOfString:@"Manager" withString:@""]
-        : [bridgeModule moduleName];
+        : exportedName;
 
     if (supportedLegacyViewComponents[moduleName] == NULL) {
       supportedLegacyViewComponents[moduleName] = moduleClass;
@@ -292,4 +296,17 @@ static NSString *const kRCTLegacyInteropChildIndexKey = @"index";
   [_adapter handleCommand:(NSString *)commandName args:(NSArray *)args];
 }
 
+- (RCTPlatformView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event // [macOS]
+{
+  RCTPlatformView *result = [super hitTest:point withEvent:event]; // [macOS]
+
+  if (result == self) {
+    return nil;
+  }
+
+  return result;
+}
+
 @end
+
+#endif // RCT_REMOVE_LEGACY_COMPONENT_INTEROP

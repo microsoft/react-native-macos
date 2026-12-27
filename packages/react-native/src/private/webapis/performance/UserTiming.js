@@ -8,7 +8,6 @@
  * @format
  */
 
-// flowlint unsafe-getters-setters:off
 import type {
   DOMHighResTimeStamp,
   PerformanceEntryInit,
@@ -18,27 +17,36 @@ import type {
   ExtensionTrackEntryPayload,
 } from './UserTimingExtensibility';
 
-import {getCurrentTimeStamp} from './internals/Utilities';
-import {PerformanceEntry} from './PerformanceEntry';
+import setWebInterfaceToStringTag from '../webidl/setWebInterfaceToStringTag';
+import withIllegalConstructor, {
+  getInternalConstructor,
+} from '../webidl/withIllegalConstructor';
+import PerformanceEntry from './PerformanceEntry';
+import NativePerformance from './specs/NativePerformance';
+
+const PerformanceEntryBase: typeof PerformanceEntry =
+  getInternalConstructor(PerformanceEntry);
+
+const {now} = NativePerformance;
 
 export type DetailType =
-  | mixed
+  | unknown
   // This will effectively ignored by Flow (mixed | anything = mixed)
   // but we'll use it as documentation for how to use the extensibility API.
   | {devtools?: ExtensionMarkerPayload | ExtensionTrackEntryPayload, ...};
 
 export interface PerformanceMarkOptions {
-  +detail?: DetailType;
-  +startTime?: DOMHighResTimeStamp;
+  readonly detail?: DetailType;
+  readonly startTime?: DOMHighResTimeStamp;
 }
 
 export type TimeStampOrName = DOMHighResTimeStamp | string;
 
 export interface PerformanceMeasureInit extends PerformanceEntryInit {
-  +detail?: DetailType;
+  readonly detail?: DetailType;
 }
 
-class PerformanceMarkTemplate extends PerformanceEntry {
+class PerformanceMarkTemplate extends PerformanceEntryBase {
   // We don't use private fields because they're significantly slower to
   // initialize on construction and to access.
   __detail: DetailType;
@@ -47,13 +55,14 @@ class PerformanceMarkTemplate extends PerformanceEntry {
   constructor(markName: string, markOptions?: PerformanceMarkOptions) {
     super('mark', {
       name: markName,
-      startTime: markOptions?.startTime ?? getCurrentTimeStamp(),
+      startTime: markOptions?.startTime ?? now(),
       duration: 0,
     });
 
     this.__detail = markOptions?.detail ?? null;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get detail(): DetailType {
     return this.__detail;
   }
@@ -73,16 +82,20 @@ export const PerformanceMark: typeof PerformanceMarkTemplate =
   ) {
     this.__entryType = 'mark';
     this.__name = markName;
-    this.__startTime = markOptions?.startTime ?? getCurrentTimeStamp();
+    this.__startTime = markOptions?.startTime ?? now();
     this.__duration = 0;
 
     this.__detail = markOptions?.detail ?? null;
   };
 
-// $FlowExpectedError[prop-missing]
 PerformanceMark.prototype = PerformanceMarkTemplate.prototype;
+Object.defineProperty(PerformanceMark.prototype, 'constructor', {
+  value: PerformanceMark,
+  configurable: true,
+  writable: true,
+});
 
-class PerformanceMeasureTemplate extends PerformanceEntry {
+class PerformanceMeasureTemplate extends PerformanceEntryBase {
   // We don't use private fields because they're significantly slower to
   // initialize on construction and to access.
   __detail: DetailType;
@@ -94,13 +107,14 @@ class PerformanceMeasureTemplate extends PerformanceEntry {
     this.__detail = init?.detail ?? null;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get detail(): DetailType {
     return this.__detail;
   }
 }
 
 // We do the same here as we do for `PerformanceMark` for performance reasons.
-export const PerformanceMeasure: typeof PerformanceMeasureTemplate =
+const PerformanceMeasure: typeof PerformanceMeasureTemplate =
   // $FlowExpectedError[incompatible-type]
   function PerformanceMeasure(
     this: PerformanceMeasureTemplate,
@@ -114,17 +128,17 @@ export const PerformanceMeasure: typeof PerformanceMeasureTemplate =
     this.__detail = init.detail ?? null;
   };
 
-// $FlowExpectedError[prop-missing]
 PerformanceMeasure.prototype = PerformanceMeasureTemplate.prototype;
 
-export const PerformanceMeasure_public: typeof PerformanceMeasure =
-  /* eslint-disable no-shadow */
-  // $FlowExpectedError[incompatible-type]
-  function PerformanceMeasure() {
-    throw new TypeError(
-      "Failed to construct 'PerformanceMeasure': Illegal constructor",
-    );
-  };
+export function createPerformanceMeasure(
+  init: PerformanceMeasureInit,
+): PerformanceMeasureTemplate {
+  return new PerformanceMeasure(init);
+}
 
-// $FlowExpectedError[prop-missing]
-PerformanceMeasure_public.prototype = PerformanceMeasure.prototype;
+const PublicPerformanceMeasure: typeof PerformanceMeasure =
+  withIllegalConstructor(PerformanceMeasure);
+export {PublicPerformanceMeasure as PerformanceMeasure};
+
+setWebInterfaceToStringTag(PerformanceMark.prototype, 'PerformanceMark');
+setWebInterfaceToStringTag(PerformanceMeasure.prototype, 'PerformanceMeasure');

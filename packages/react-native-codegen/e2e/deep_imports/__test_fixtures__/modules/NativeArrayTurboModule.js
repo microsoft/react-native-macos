@@ -8,19 +8,22 @@
  * @format
  */
 
-import type {TurboModule} from 'react-native/Libraries/TurboModule/RCTExport';
+import type {TurboModule} from 'react-native';
 
-import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
+import {TurboModuleRegistry} from 'react-native';
 
 export type ArrayType = string;
 type AnotherArray = Array<ArrayType>;
 
 export interface Spec extends TurboModule {
-  +getArray: (a: Array<any>) => Array<string>;
-  +getReadOnlyArray: (a: Array<any>) => $ReadOnlyArray<string>;
-  +getArrayWithAlias: (a: AnotherArray, b: Array<ArrayType>) => AnotherArray;
+  readonly getArray: (a: Array<any>) => Array<string>;
+  readonly getReadOnlyArray: (a: Array<any>) => ReadonlyArray<string>;
+  readonly getArrayWithAlias: (
+    a: AnotherArray,
+    b: Array<ArrayType>,
+  ) => AnotherArray;
 }
 
-export default (TurboModuleRegistry.getEnforcing<Spec>(
+export default TurboModuleRegistry.getEnforcing<Spec>(
   'SampleTurboModule',
-): Spec);
+) as Spec;

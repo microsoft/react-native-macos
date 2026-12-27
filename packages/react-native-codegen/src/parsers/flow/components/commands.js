@@ -19,21 +19,22 @@ import type {
 import type {Parser} from '../../parser';
 import type {TypeDeclarationMap} from '../../utils';
 
+const {getTypeArguments} = require('../../utils');
 const {getValueFromTypes} = require('../utils.js');
 
 // $FlowFixMe[unclear-type] there's no flowtype for ASTs
-type EventTypeAST = Object;
+type EventTypeAST = any;
 
 function buildCommandSchema(
   property: EventTypeAST,
   types: TypeDeclarationMap,
   parser: Parser,
-): $ReadOnly<{
+): Readonly<{
   name: string,
   optional: boolean,
   typeAnnotation: {
     type: 'FunctionTypeAnnotation',
-    params: $ReadOnlyArray<{
+    params: ReadonlyArray<{
       name: string,
       optional: boolean,
       typeAnnotation: CommandParamTypeAnnotation,
@@ -49,14 +50,12 @@ function buildCommandSchema(
 
   const firstParam = value.params[0].typeAnnotation;
 
-  if (
-    !(
-      firstParam.id != null &&
-      firstParam.id.type === 'QualifiedTypeIdentifier' &&
-      firstParam.id.qualification.name === 'React' &&
-      firstParam.id.id.name === 'ElementRef'
-    )
-  ) {
+  if (!(
+    firstParam.id != null &&
+    firstParam.id.type === 'QualifiedTypeIdentifier' &&
+    firstParam.id.qualification.name === 'React' &&
+    firstParam.id.id.name === 'ElementRef'
+  )) {
     throw new Error(
       `The first argument of method ${name} must be of type React.ElementRef<>`,
     );
@@ -105,17 +104,18 @@ function buildCommandSchema(
         break;
       case 'Array':
       case '$ReadOnlyArray':
+      case 'ReadonlyArray':
         /* $FlowFixMe[invalid-compare] Error discovered during Constant
          * Condition roll out. See https://fburl.com/workplace/4oq3zi07. */
         if (!paramValue.type === 'GenericTypeAnnotation') {
           throw new Error(
-            'Array and $ReadOnlyArray are GenericTypeAnnotation for array',
+            'Array, $ReadOnlyArray and ReadonlyArray are GenericTypeAnnotation for array',
           );
         }
         returnType = {
           type: 'ArrayTypeAnnotation',
           elementType: getCommandArrayElementTypeType(
-            paramValue.typeParameters.params[0],
+            getTypeArguments(paramValue).params[0],
             parser,
           ),
         };
@@ -130,7 +130,7 @@ function buildCommandSchema(
         };
         break;
       default:
-        (type: mixed);
+        (type) as unknown;
         throw new Error(
           `Unsupported param type for method "${name}", param "${paramName}". Found ${type}`,
         );
@@ -159,7 +159,7 @@ function buildCommandSchema(
 type Allowed = ComponentCommandArrayTypeAnnotation['elementType'];
 
 function getCommandArrayElementTypeType(
-  inputType: mixed,
+  inputType: unknown,
   parser: Parser,
 ): Allowed {
   // TODO: T172453752 support more complex type annotation for array element
@@ -223,10 +223,10 @@ function getCommandArrayElementTypeType(
 }
 
 function getCommands(
-  commandTypeAST: $ReadOnlyArray<EventTypeAST>,
+  commandTypeAST: ReadonlyArray<EventTypeAST>,
   types: TypeDeclarationMap,
   parser: Parser,
-): $ReadOnlyArray<NamedShape<CommandTypeAnnotation>> {
+): ReadonlyArray<NamedShape<CommandTypeAnnotation>> {
   return commandTypeAST
     .filter(property => property.type === 'ObjectTypeProperty')
     .map(property => buildCommandSchema(property, types, parser))

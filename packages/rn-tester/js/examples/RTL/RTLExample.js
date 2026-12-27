@@ -11,9 +11,11 @@
 'use strict';
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import RNTexterText from '../../components/RNTesterText';
-import React from 'react';
+import * as React from 'react';
+import {useState} from 'react';
 import {
   Alert,
   Animated,
@@ -22,6 +24,7 @@ import {
   Image,
   PixelRatio,
   Platform,
+  Pressable,
   StyleSheet,
   Switch,
   Text,
@@ -34,7 +37,7 @@ type RTLToggleState = {isRTL: boolean, ...};
 
 type AnimationState = {
   toggleStatus: any,
-  linear: Object,
+  linear: any,
   windowWidth: number,
   ...
 };
@@ -156,7 +159,7 @@ type RTLSwitcherComponentState = {
 };
 
 function withRTLState(
-  Component: ({
+  Component: (v: {
     isRTL: boolean,
     setRTL: (isRTL: boolean) => void,
     style?: any,
@@ -297,13 +300,13 @@ class AnimationExample extends React.Component<any, AnimationState> {
     );
   }
 
-  _onLayout = (e: Object) => {
+  _onLayout = (e: any) => {
     this.setState({
       windowWidth: e.nativeEvent.layout.width,
     });
   };
 
-  _linearTap = (e: Object) => {
+  _linearTap = (e: any) => {
     this.setState({
       toggleStatus: {
         ...this.state.toggleStatus,
@@ -594,6 +597,60 @@ const BorderExample = withRTLState(({isRTL, setRTL}) => {
   );
 });
 
+component DirectionExample() {
+  const [direction, setDirection] = useState<'ltr' | 'rtl'>('ltr');
+  return (
+    <View>
+      <Button
+        onPress={() => setDirection(d => (d === 'ltr' ? 'rtl' : 'ltr'))}
+        title={`direction: ${direction}`}
+        color="gray"
+        accessibilityLabel="Toggle direction style"
+      />
+      <View style={{direction}}>
+        <DirectionBox
+          label="backgroundColor"
+          style={{backgroundColor: '#ddd'}}
+        />
+        <DirectionBox
+          label="border (start: red, end: green)"
+          style={{
+            borderEndColor: 'green',
+            borderStartColor: 'red',
+            borderWidth: 6,
+          }}
+        />
+        <DirectionBox
+          label="backgroundImage"
+          style={{
+            backgroundImage: 'linear-gradient(90deg, #e66465, #9198e5)',
+          }}
+        />
+        {Platform.OS === 'android' && (
+          <DirectionBox label="elevation (Android)" style={{elevation: 2}} />
+        )}
+        {Platform.OS === 'android' && (
+          <Pressable
+            android_ripple={{color: 'red', borderless: false}}
+            style={[styles.directionStyleBox, {backgroundColor: '#ddd'}]}>
+            <RNTexterText style={{textAlign: 'center'}}>
+              ripple (Android)
+            </RNTexterText>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+component DirectionBox(label: string, style?: StyleProp<ViewStyle>) {
+  return (
+    <View style={[styles.directionStyleBox, style]}>
+      <RNTexterText style={{textAlign: 'center'}}>{label}</RNTexterText>
+    </View>
+  );
+}
+
 const directionStyle = (isRTL: boolean) =>
   Platform.OS !== 'android' ? {direction: isRTL ? 'rtl' : 'ltr'} : null;
 
@@ -708,6 +765,13 @@ const styles = StyleSheet.create({
   bold: {
     fontWeight: 'bold',
   },
+  directionStyleBox: {
+    alignItems: 'center',
+    borderTopStartRadius: 30,
+    height: 60,
+    justifyContent: 'center',
+    marginTop: 8,
+  },
   rtlToggler: {
     color: 'gray',
     padding: 8,
@@ -735,7 +799,7 @@ exports.examples = [
   {
     title: 'Default Text Alignment',
     description: ('In iOS, it depends on active language. ' +
-      'In Android, it depends on the text content.': string),
+      'In Android, it depends on the text content.') as string,
     render: function (): React.MixedElement {
       return <TextAlignmentExample style={styles.fontSizeSmall} />;
     },
@@ -743,7 +807,7 @@ exports.examples = [
   {
     title: "Using textAlign: 'left'",
     description: ('In iOS/Android, text alignment flips regardless of ' +
-      'languages or text content.': string),
+      'languages or text content.') as string,
     render: function (): React.MixedElement {
       return (
         <TextAlignmentExample
@@ -755,7 +819,7 @@ exports.examples = [
   {
     title: "Using textAlign: 'right'",
     description: ('In iOS/Android, text alignment flips regardless of ' +
-      'languages or text content.': string),
+      'languages or text content.') as string,
     render: function (): React.MixedElement {
       return (
         <TextAlignmentExample
@@ -766,7 +830,7 @@ exports.examples = [
   },
   {
     title: "Using textAlign: 'right' for TextInput",
-    description: ('Flip TextInput direction to RTL': string),
+    description: 'Flip TextInput direction to RTL' as string,
     render: function (): React.MixedElement {
       return <TextInputExample style={[styles.textAlignRight]} />;
     },
@@ -830,6 +894,15 @@ exports.examples = [
     title: 'Border',
     render: function (): React.MixedElement {
       return <BorderExample />;
+    },
+  },
+  {
+    title: 'Direction Style',
+    description:
+      ("A view's 'direction' style sets the layout direction for it and its " +
+        "children, independent of the app's RTL setting.") as string,
+    render: function (): React.MixedElement {
+      return <DirectionExample />;
     },
   },
 ] as Array<RNTesterModuleExample>;

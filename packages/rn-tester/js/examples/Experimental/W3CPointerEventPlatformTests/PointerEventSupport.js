@@ -82,19 +82,33 @@ export function check_PointerEvent(
     },
   };
 
-  [
-    ['readonly', 'long', 'pointerId'],
-    ['readonly', 'float', 'width'],
-    ['readonly', 'float', 'height'],
-    ['readonly', 'float', 'pressure'],
-    ['readonly', 'long', 'tiltX'],
-    ['readonly', 'long', 'tiltY'],
-    ['readonly', 'string', 'pointerType'],
-    ['readonly', 'boolean', 'isPrimary'],
-    ['readonly', 'long', 'detail', 0],
-    ['readonly', 'object', 'fromElement', null],
-    ['readonly', 'object', 'toElement', null],
-  ].forEach(attr => {
+  (
+    [
+      ['readonly', 'long', 'pointerId'],
+      ['readonly', 'float', 'width'],
+      ['readonly', 'float', 'height'],
+      ['readonly', 'float', 'pressure'],
+      ['readonly', 'long', 'tiltX'],
+      ['readonly', 'long', 'tiltY'],
+      ['readonly', 'string', 'pointerType'],
+      ['readonly', 'boolean', 'isPrimary'],
+      ['readonly', 'long', 'detail', 0],
+      ['readonly', 'object', 'fromElement', null],
+      ['readonly', 'object', 'toElement', null],
+    ] as [
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      Array<string>,
+      [string, string, string, number],
+      [string, string, string, null],
+      [string, string, string, null],
+    ]
+  ).forEach(attr => {
     // const readonly = attr[0];
     const type = attr[1];
     const name = attr[2];
@@ -212,13 +226,13 @@ export function check_PointerEvent(
  * view events with the same handler
  */
 export function useTestEventHandler(
-  eventNames: $ReadOnlyArray<string>,
+  eventNames: ReadonlyArray<string>,
   handler: (event: any, eventName: string) => void,
 ): ViewProps {
   const eventProps: any = useMemo(() => {
     const handlerFactory = (eventName: string) => (event: any) =>
       handler(event, eventName);
-    const props: {[string]: (event: any) => void} = {};
+    const props: {[key: string]: (event: any) => void} = {};
     for (const eventName of eventNames) {
       const eventPropName =
         'on' + eventName[0].toUpperCase() + eventName.slice(1);
@@ -243,15 +257,15 @@ export function mkEvent(id: string, eventName: EventName): EventOccurrence {
   };
 }
 
-export type EventTrackerProps = $ReadOnly<{
+export type EventTrackerProps = Readonly<{
   eventsRef?: {current: Array<EventOccurrence>},
-  onAnyEvent?: (EventOccurrence, PointerEvent) => void,
+  onAnyEvent?: (v0: EventOccurrence, v1: PointerEvent) => void,
   eventsToTrack: Array<EventName>,
   id: string,
   ...ViewProps,
 }>;
 
-type HandlerFunction = PointerEvent => void;
+type HandlerFunction = (v: PointerEvent) => void;
 
 export function EventTracker(props: EventTrackerProps): React.MixedElement {
   const {eventsToTrack, eventsRef, id, style, onAnyEvent, ...viewProps} = props;

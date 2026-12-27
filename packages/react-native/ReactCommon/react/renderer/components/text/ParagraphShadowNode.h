@@ -7,13 +7,15 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/RendererCore.h>
+#include <React/View.h>
 #include <react/renderer/components/text/BaseTextShadowNode.h>
 #include <react/renderer/components/text/ParagraphEventEmitter.h>
 #include <react/renderer/components/text/ParagraphProps.h>
 #include <react/renderer/components/text/ParagraphState.h>
-#include <react/renderer/components/view/ConcreteViewShadowNode.h>
-#include <react/renderer/core/LayoutContext.h>
-#include <react/renderer/core/ShadowNode.h>
+#include <react/renderer/components/text/TextLayoutLinesProvider.h>
 #include <react/renderer/textlayoutmanager/TextLayoutManager.h>
 #include <react/renderer/textlayoutmanager/TextLayoutManagerExtended.h>
 
@@ -26,9 +28,10 @@ extern const char ParagraphComponentName[];
  * containing and displaying text. Text content is represented as nested <Text>
  * and <RawText> components.
  */
-class ParagraphShadowNode final
+class ParagraphShadowNode
     : public ConcreteViewShadowNode<ParagraphComponentName, ParagraphProps, ParagraphEventEmitter, ParagraphState>,
-      public BaseTextShadowNode {
+      public BaseTextShadowNode,
+      public TextLayoutLinesProvider {
  public:
   using ConcreteViewShadowNode::ConcreteViewShadowNode;
 
@@ -39,23 +42,7 @@ class ParagraphShadowNode final
 
   ParagraphShadowNode(const ShadowNode &sourceShadowNode, const ShadowNodeFragment &fragment);
 
-  static ShadowNodeTraits BaseTraits()
-  {
-    auto traits = ConcreteViewShadowNode::BaseTraits();
-    traits.set(ShadowNodeTraits::Trait::LeafYogaNode);
-    traits.set(ShadowNodeTraits::Trait::MeasurableYogaNode);
-    traits.set(ShadowNodeTraits::Trait::BaselineYogaNode);
-
-#ifdef ANDROID
-    // Unsetting `FormsStackingContext` trait is essential on Android where we
-    // can't mount views inside `TextView`.
-    // T221699219: This should be removed when PreparedLayoutTextView is rolled
-    // out.
-    traits.unset(ShadowNodeTraits::Trait::FormsStackingContext);
-#endif
-
-    return traits;
-  }
+  static ShadowNodeTraits BaseTraits();
 
   /*
    * Associates a shared TextLayoutManager with the node.
@@ -71,6 +58,16 @@ class ParagraphShadowNode final
   Size measureContent(const LayoutContext &layoutContext, const LayoutConstraints &layoutConstraints) const override;
 
   Float baseline(const LayoutContext &layoutContext, Size size) const override;
+
+  /*
+   * The lines of the last layout, measured when the paragraph has an
+   * `onTextLayout` handler. Null otherwise, and in a revision with new props
+   * or children until it is laid out.
+   */
+  std::shared_ptr<const LinesMeasurements> getLinesMeasurements() const override
+  {
+    return linesMeasurements_;
+  }
 
   /*
    * Internal representation of the nested content of the node in a format
@@ -95,6 +92,15 @@ class ParagraphShadowNode final
   const Content &getContent(const LayoutContext &layoutContext) const;
 
   /*
+   * Drops the content and the layouts measured for it if the content was built
+   * for another font size multiplier or layout direction (it may have been
+   * carried over from a previous revision).
+   */
+  void dropContentBuiltForAnotherContext(const LayoutContext &layoutContext) const;
+
+  LayoutDirection resolvedLayoutDirection() const;
+
+  /*
    * Builds and returns a `Content` object with given `layoutConstraints`.
    */
   Content getContentWithMeasuredAttachments(
@@ -106,19 +112,20 @@ class ParagraphShadowNode final
    * `TextLayoutManager`) if needed.
    */
   template <typename ParagraphStateT>
-  void updateStateIfNeeded(const Content &content, const MeasuredPreparedLayout &layout);
+  void updateStateIfNeeded(const Content &content, const MeasuredPreparedTextLayout &layout);
 
   /*
-   * Creates a `State` object (with `AttributedText` and
-   * `TextLayoutManager`) if needed.
+   * Creates a `State` object (with `AttributedText`, `TextLayoutManager` and,
+   * outside of Android, the size of the content frame) if needed.
    */
   void updateStateIfNeeded(const Content &content);
 
   /**
    * Returns any previously prepared layout, generated for measurement, which
-   * may be used, given the currently assigned layout to the ShadowNode
+   * may be used, given the currently assigned layout to the ShadowNode and
+   * the current pixel density
    */
-  MeasuredPreparedLayout *findUsableLayout();
+  const MeasuredPreparedTextLayout *findUsableLayout(Float pointScaleFactor);
 
   /**
    * Returns the final measure of the content frame, before layout rounding
@@ -134,9 +141,13 @@ class ParagraphShadowNode final
 
   /*
    * Intermediate layout results generated during measurement, that may be
-   * reused by the platform.
+   * reused by the platform. Layouts are immutable once measured, so a clone
+   * shares them instead of copying them (on Android, copying one creates a
+   * JNI global reference).
    */
-  mutable std::vector<MeasuredPreparedLayout> measuredLayouts_;
+  mutable std::vector<std::shared_ptr<const MeasuredPreparedTextLayout>> measuredLayouts_;
+
+  std::shared_ptr<const LinesMeasurements> linesMeasurements_;
 };
 
 } // namespace facebook::react

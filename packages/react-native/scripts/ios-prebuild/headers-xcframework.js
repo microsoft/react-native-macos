@@ -1,0 +1,290 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ *
+ * @check-jsdoc
+ * @flow
+ * @format
+ */
+
+/**
+ * Headers-only xcframework emitter — the shared recipe behind
+ * ReactNativeHeaders.xcframework (headers-compose.js) and the
+ * ReactNativeDependenciesHeaders.xcframework sidecar (the deps prebuild's
+ * compose-framework.js). A headers-only artifact is a LIBRARY-type
+ * xcframework: stub static archives (nothing embeds in apps) paired with a
+ * staged Headers dir. The per-slice Headers/ layout and the Info.plist
+ * `HeadersPath` key — what makes SwiftPM auto-serve the headers with zero
+ * flags — are produced by `xcodebuild -create-xcframework -library ...
+ * -headers ...` itself and are never hand-written (framework-type entries
+ * hard-reject `HeadersPath`; verified 2026-07-04).
+ *
+ * This module must stay dependency-light (fs/path/child_process only): the
+ * deps prebuild under scripts/releases requires it across the package
+ * boundary.
+ */
+
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// APFS clonefile (-c) is a macOS-only cp flag; plain -R elsewhere (Linux CI
+// exercises these paths through the jest integration tests).
+const CP_FLAGS = process.platform === 'darwin' ? '-Rc' : '-R';
+
+// SupportedPlatform(+variant) from an xcframework Info.plist -> stub recipe.
+// The min OS version in the triple only shapes the stub object file; slice
+// identity (what create-xcframework groups by) comes from platform + variant
+// + archs.
+/**
+ * @type {{
+ *   [key: string]: {sdk: string, os: string, suffix: string},
+ * }}
+ */
+const PLATFORM_STUB_RECIPES = {
+  ios: {sdk: 'iphoneos', os: 'ios15.0', suffix: ''},
+  'ios-simulator': {
+    sdk: 'iphonesimulator',
+    os: 'ios15.0',
+    suffix: '-simulator',
+  },
+  'ios-maccatalyst': {sdk: 'macosx', os: 'ios15.0', suffix: '-macabi'},
+  macos: {sdk: 'macosx', os: 'macosx11.0', suffix: ''},
+  tvos: {sdk: 'appletvos', os: 'tvos15.1', suffix: ''},
+  'tvos-simulator': {
+    sdk: 'appletvsimulator',
+    os: 'tvos15.1',
+    suffix: '-simulator',
+  },
+  xros: {sdk: 'xros', os: 'xros1.0', suffix: ''},
+  'xros-simulator': {sdk: 'xrsimulator', os: 'xros1.0', suffix: '-simulator'},
+};
+
+/**
+ * Derives stub slices matching an existing (binary) xcframework's slice set,
+ * so a headers-only sidecar resolves for every platform the binary does.
+ *
+ * @type {(xcfwPath: string) => Array<import('./types').StubSlice>}
+ */
+function stubSlicesFromXcframework(xcfwPath) {
+  let plist;
+  try {
+    plist = JSON.parse(
+      execFileSync('plutil', [
+        '-convert',
+        'json',
+        '-o',
+        '-',
+        path.join(xcfwPath, 'Info.plist'),
+      ]).toString(),
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `headers-xcframework: failed to parse Info.plist of ${xcfwPath}: ${message}`,
+    );
+  }
+  if (
+    !Array.isArray(plist?.AvailableLibraries) ||
+    plist.AvailableLibraries.length === 0
+  ) {
+    throw new Error(
+      `headers-xcframework: ${xcfwPath} must have a non-empty AvailableLibraries array.`,
+    );
+  }
+  /** @type {Set<string>} */
+  const seen = new Set();
+  return plist.AvailableLibraries.map(lib => {
+    if (
+      lib == null ||
+      typeof lib.SupportedPlatform !== 'string' ||
+      lib.SupportedPlatform.length === 0 ||
+      (lib.SupportedPlatformVariant !== undefined &&
+        (typeof lib.SupportedPlatformVariant !== 'string' ||
+          lib.SupportedPlatformVariant.length === 0))
+    ) {
+      throw new Error(
+        `headers-xcframework: invalid platform metadata in ${xcfwPath}.`,
+      );
+    }
+    const key =
+      lib.SupportedPlatformVariant != null
+        ? `${lib.SupportedPlatform}-${lib.SupportedPlatformVariant}`
+        : lib.SupportedPlatform;
+    if (!Object.hasOwn(PLATFORM_STUB_RECIPES, key)) {
+      throw new Error(
+        `headers-xcframework: no stub recipe for slice '${key}' of ` +
+          `${xcfwPath}. Add it to PLATFORM_STUB_RECIPES.`,
+      );
+    }
+    const recipe = PLATFORM_STUB_RECIPES[key];
+    const archs = lib.SupportedArchitectures;
+    if (
+      !Array.isArray(archs) ||
+      archs.length === 0 ||
+      archs.some(a => typeof a !== 'string' || !/^[A-Za-z0-9_]+$/.test(a)) ||
+      new Set(archs).size !== archs.length
+    ) {
+      throw new Error(
+        `headers-xcframework: invalid SupportedArchitectures for slice '${key}' of ${xcfwPath}.`,
+      );
+    }
+    if (seen.has(key)) {
+      throw new Error(
+        `headers-xcframework: duplicate slice '${key}' of ${xcfwPath}.`,
+      );
+    }
+    seen.add(key);
+    return {
+      name: key,
+      sdk: recipe.sdk,
+      targets: archs.map(a => `${a}-apple-${recipe.os}${recipe.suffix}`),
+    };
+  });
+}
+
+/**
+ * Composes `<name>.xcframework` under `outDir` from an already-populated
+ * Headers stage dir: one stub static archive per slice, then
+ * `xcodebuild -create-xcframework` pairing every archive with the stage.
+ * The caller owns (and cleans) the stage dir.
+ *
+ * @type {(outDir: string, name: string, stage: string, slices: Array<import('./types').StubSlice>) => string}
+ */
+function composeHeadersOnlyXcframework(outDir, name, stage, slices) {
+  if (!Array.isArray(slices) || slices.length === 0) {
+    throw new Error(`headers-xcframework: ${name} requires non-empty slices.`);
+  }
+  const work = fs.mkdtempSync(path.join(outDir, '.stub-work-'));
+  // try/finally so an xcrun/xcodebuild failure mid-compose doesn't leave the
+  // .stub-work-* staging dir behind in outDir.
+  try {
+    fs.writeFileSync(
+      path.join(work, 'stub.c'),
+      `// ${name} is headers-only; this stub satisfies xcframework tooling.\n` +
+        `static int ${name}Stub __attribute__((unused)) = 0;\n`,
+    );
+    const libs = slices.map(slice => {
+      const sdkPath = execFileSync('xcrun', [
+        '--sdk',
+        slice.sdk,
+        '--show-sdk-path',
+      ])
+        .toString()
+        .trim();
+      const thins = slice.targets.map((t, i) => {
+        const obj = path.join(work, `stub-${slice.name}-${i}.o`);
+        execFileSync('xcrun', [
+          'clang',
+          '-c',
+          '-target',
+          t,
+          '-isysroot',
+          sdkPath,
+          path.join(work, 'stub.c'),
+          '-o',
+          obj,
+        ]);
+        const lib = path.join(work, `stub-${slice.name}-${i}.a`);
+        execFileSync('xcrun', ['libtool', '-static', '-o', lib, obj], {
+          stdio: ['ignore', 'pipe', 'ignore'],
+        });
+        return lib;
+      });
+      const outLib = path.join(work, `lib${name}-${slice.name}.a`);
+      if (thins.length === 1) {
+        fs.copyFileSync(thins[0], outLib);
+      } else {
+        execFileSync('xcrun', ['lipo', '-create', ...thins, '-output', outLib]);
+      }
+      return outLib;
+    });
+
+    const outXcfw = path.join(outDir, `${name}.xcframework`);
+    fs.rmSync(outXcfw, {recursive: true, force: true});
+    const xcframeworkArgs = ['-create-xcframework'];
+    for (const l of libs) {
+      xcframeworkArgs.push('-library', l, '-headers', stage);
+    }
+    xcframeworkArgs.push('-output', outXcfw);
+    execFileSync('xcodebuild', xcframeworkArgs, {stdio: 'pipe'});
+    return outXcfw;
+  } finally {
+    fs.rmSync(work, {recursive: true, force: true});
+  }
+}
+
+const DEPS_HEADERS_XCFRAMEWORK_NAME = 'ReactNativeDependenciesHeaders';
+
+/**
+ * Builds ReactNativeDependenciesHeaders.xcframework: the headers-only sidecar
+ * serving the third-party deps namespaces (folly/glog/boost/fmt/
+ * double-conversion/fast_float/SocketRocket). The binary
+ * ReactNativeDependencies.xcframework is FRAMEWORK-type, so its root Headers/
+ * dir is invisible to SwiftPM — this LIBRARY-type sidecar is what makes the
+ * deps headers auto-served, keeping ReactNativeHeaders pure-RN.
+ *
+ * Set-equality with `namespaces` (headers-spec.js DEPS_NAMESPACES) is
+ * enforced fail-closed in BOTH directions: a declared namespace missing from
+ * `depsHeaders` would ship a silently-broken sidecar; an undeclared dir means
+ * a new third-party dep was added without a spec decision.
+ *
+ * @type {(outDir: string, depsHeaders: string, namespaces: Array<string>, slices: Array<import('./types').StubSlice>) => string}
+ */
+function buildDepsHeadersXcframework(outDir, depsHeaders, namespaces, slices) {
+  const found = fs
+    .readdirSync(depsHeaders, {withFileTypes: true})
+    .filter(e => e.isDirectory())
+    .map(e => String(e.name));
+  const missing = namespaces.filter(ns => !found.includes(ns));
+  const undeclared = found.filter(d => !namespaces.includes(d));
+  if (missing.length > 0 || undeclared.length > 0) {
+    throw new Error(
+      `headers-xcframework: deps namespaces out of sync with the spec.\n` +
+        (missing.length > 0
+          ? `  missing from ${depsHeaders}: ${missing.join(', ')}\n`
+          : '') +
+        (undeclared.length > 0
+          ? `  undeclared in DEPS_NAMESPACES (headers-spec.js): ${undeclared.join(', ')}\n`
+          : '') +
+        `Declare new deps deliberately — the sidecar and the spec must agree.`,
+    );
+  }
+
+  const stage = fs.mkdtempSync(path.join(outDir, '.deps-headers-stage-'));
+  // try/finally so a cp/compose failure doesn't leave the .deps-headers-stage-*
+  // dir behind in outDir (= third-party/ for the deps path).
+  let outXcfw;
+  try {
+    for (const ns of namespaces) {
+      execFileSync('/bin/cp', [
+        CP_FLAGS,
+        path.join(depsHeaders, ns),
+        path.join(stage, ns),
+      ]);
+    }
+    outXcfw = composeHeadersOnlyXcframework(
+      outDir,
+      DEPS_HEADERS_XCFRAMEWORK_NAME,
+      stage,
+      slices,
+    );
+  } finally {
+    fs.rmSync(stage, {recursive: true, force: true});
+  }
+  console.log(
+    `headers-xcframework: ${DEPS_HEADERS_XCFRAMEWORK_NAME}.xcframework ` +
+      `(${slices.map(s => s.name).join(', ')}) -> ${outXcfw} ` +
+      `(namespaces: ${namespaces.join(', ')})`,
+  );
+  return outXcfw;
+}
+
+module.exports = {
+  DEPS_HEADERS_XCFRAMEWORK_NAME,
+  buildDepsHeadersXcframework,
+  composeHeadersOnlyXcframework,
+  stubSlicesFromXcframework,
+};

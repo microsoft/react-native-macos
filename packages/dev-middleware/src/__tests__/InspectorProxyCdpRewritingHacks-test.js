@@ -20,14 +20,14 @@ import {
   serveStaticText,
   withServerForEachTest,
 } from './ServerUtils';
-import {createHash} from 'crypto';
+import {createHash} from 'node:crypto';
+import until from 'wait-for-expect';
 
 // WebSocket is unreliable when using fake timers.
 jest.useRealTimers();
 
 jest.setTimeout(10000);
 
-const fetchOriginal = fetch;
 const fetchSpy: JestMockFn<
   Parameters<typeof fetch>,
   ReturnType<typeof fetch>,
@@ -38,7 +38,7 @@ describe.each(['HTTP', 'HTTPS'])(
   protocol => {
     // Inspector proxy tests are using a self-signed certificate for HTTPS tests.
     if (protocol === 'HTTPS') {
-      withFetchSelfSignedCertsForAllTests(fetchSpy, fetchOriginal);
+      withFetchSelfSignedCertsForAllTests(fetchSpy);
     }
 
     const serverRef = withServerForEachTest({
@@ -67,7 +67,6 @@ describe.each(['HTTP', 'HTTPS'])(
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         },
       );
       try {
@@ -107,7 +106,6 @@ describe.each(['HTTP', 'HTTPS'])(
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         },
       );
       try {
@@ -146,7 +144,6 @@ describe.each(['HTTP', 'HTTPS'])(
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         },
         {
           deviceHostHeader: '192.168.0.123:' + serverRef.port,
@@ -188,7 +185,6 @@ describe.each(['HTTP', 'HTTPS'])(
               app: 'bar-app',
               id: 'page1',
               title: 'bar-title',
-              vm: 'bar-vm',
             },
             {
               deviceHostHeader: sourceHost,
@@ -223,7 +219,6 @@ describe.each(['HTTP', 'HTTPS'])(
               app: 'bar-app',
               id: 'page1',
               title: 'bar-title',
-              vm: 'bar-vm',
             },
             {
               deviceHostHeader: sourceHost,
@@ -270,10 +265,12 @@ describe.each(['HTTP', 'HTTPS'])(
               app: 'bar-app',
               id: 'page1',
               title: 'bar-title',
-              vm: 'bar-vm',
             },
             {
-              debuggerHostHeader: 'localhost:' + serverRef.port,
+              debuggerHeaders: {
+                Host: 'localhost:' + serverRef.port,
+                Origin: 'http://localhost:8081',
+              },
               deviceHostHeader: sourceHost,
             },
           );
@@ -352,7 +349,6 @@ describe.each(['HTTP', 'HTTPS'])(
                 app: 'bar-app',
                 id: 'page1',
                 title: 'bar-title',
-                vm: 'bar-vm',
               },
               {
                 deviceHostHeader: sourceHost,
@@ -392,7 +388,6 @@ describe.each(['HTTP', 'HTTPS'])(
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         },
         {
           deviceHostHeader: '127.0.0.1:' + serverRef.port,
@@ -427,7 +422,6 @@ describe.each(['HTTP', 'HTTPS'])(
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
         );
         try {
@@ -467,15 +461,14 @@ describe.each(['HTTP', 'HTTPS'])(
         }
       });
 
-      test('throws when attempting to pass a filesystem url', async () => {
-        const {device, debugger_} = await createAndConnectTarget(
+      test('forwards to the target for a url the proxy cannot fetch', async () => {
+        const {device, debugger_, sessionId} = await createAndConnectTarget(
           serverRef,
           autoCleanup.signal,
           {
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
         );
 
@@ -492,31 +485,75 @@ describe.each(['HTTP', 'HTTPS'])(
               hash: createHash('sha256').update('').digest('hex'),
             },
           });
-          const response = await debugger_.sendAndGetResponse({
+          const message = {
             id: 1,
             method: 'Debugger.getScriptSource',
             params: {
               scriptId: 'script1',
             },
+          };
+          await sendFromDebuggerToTarget(debugger_, device, 'page1', message, {
+            sessionId,
           });
-          expect(response.result).toEqual(
-            expect.objectContaining({
-              error: {
-                message: expect.stringContaining(
-                  'Can\'t parse requested URL "__fixtures__/mock-source-file.txt"',
-                ),
-              },
-            }),
-          );
 
-          // The device does not receive the getScriptSource request, since it
-          // is handled by the proxy.
-          expect(device.wrappedEventParsed).not.toBeCalledWith({
+          // The proxy only fetches HTTP(S) urls itself, so rather than failing
+          // it hands the request to the target.
+          expect(device.wrappedEventParsed).toBeCalledWith({
             pageId: 'page1',
-            wrappedEvent: expect.objectContaining({
-              method: 'Debugger.getScriptSource',
-            }),
+            sessionId,
+            wrappedEvent: message,
           });
+        } finally {
+          device.close();
+          debugger_.close();
+        }
+      });
+
+      test('forwards to the target for a script with no url', async () => {
+        const {device, debugger_, sessionId} = await createAndConnectTarget(
+          serverRef,
+          autoCleanup.signal,
+          {
+            app: 'bar-app',
+            id: 'page1',
+            title: 'bar-title',
+          },
+        );
+
+        try {
+          // Targets report an empty url for code they compiled from a debugger
+          // expression, such as code typed into the DevTools console.
+          await sendFromTargetToDebugger(device, debugger_, 'page1', {
+            method: 'Debugger.scriptParsed',
+            params: {
+              scriptId: 'script1',
+              url: '',
+            },
+          });
+          const message = {
+            id: 1,
+            method: 'Debugger.getScriptSource',
+            params: {
+              scriptId: 'script1',
+            },
+          };
+          await sendFromDebuggerToTarget(debugger_, device, 'page1', message, {
+            sessionId,
+          });
+          expect(device.wrappedEventParsed).toBeCalledWith({
+            pageId: 'page1',
+            sessionId,
+            wrappedEvent: message,
+          });
+
+          // The target answers, and the proxy relays that back to the debugger.
+          const response = {id: 1, result: {scriptSource: 'debugger;'}};
+          device.sendWrappedEvent('page1', response);
+          await until(() =>
+            expect(debugger_.handle).toBeCalledWith(
+              expect.objectContaining(response),
+            ),
+          );
         } finally {
           device.close();
           debugger_.close();
@@ -532,7 +569,6 @@ describe.each(['HTTP', 'HTTPS'])(
         capabilities: {
           nativeSourceCodeFetching: true,
         },
-        vm: 'bar-vm',
       };
 
       describe('Debugger.scriptParsed', () => {
@@ -563,7 +599,7 @@ describe.each(['HTTP', 'HTTPS'])(
 
       describe('Debugger.getScriptSource', () => {
         test('should forward request directly to device (does not read source from disk in proxy)', async () => {
-          const {device, debugger_} = await createAndConnectTarget(
+          const {device, debugger_, sessionId} = await createAndConnectTarget(
             serverRef,
             autoCleanup.signal,
             pageDescription,
@@ -576,10 +612,17 @@ describe.each(['HTTP', 'HTTPS'])(
                 scriptId: 'script1',
               },
             };
-            await sendFromDebuggerToTarget(debugger_, device, 'page1', message);
+            await sendFromDebuggerToTarget(
+              debugger_,
+              device,
+              'page1',
+              message,
+              {sessionId},
+            );
 
             expect(device.wrappedEventParsed).toBeCalledWith({
               pageId: 'page1',
+              sessionId,
               wrappedEvent: message,
             });
           } finally {
@@ -591,7 +634,7 @@ describe.each(['HTTP', 'HTTPS'])(
 
       describe('Network.loadNetworkResource', () => {
         test('should forward event directly to client (does not rewrite url host)', async () => {
-          const {device, debugger_} = await createAndConnectTarget(
+          const {device, debugger_, sessionId} = await createAndConnectTarget(
             serverRef,
             autoCleanup.signal,
             pageDescription,
@@ -604,11 +647,19 @@ describe.each(['HTTP', 'HTTPS'])(
                 url: `${protocol.toLowerCase()}://10.0.2.2:${serverRef.port}`,
               },
             };
-            await sendFromDebuggerToTarget(debugger_, device, 'page1', message);
-            expect(device.wrappedEventParsed).toBeCalledWith({
-              pageId: 'page1',
-              wrappedEvent: message,
-            });
+            await sendFromDebuggerToTarget(
+              debugger_,
+              device,
+              'page1',
+              message,
+              {sessionId},
+            );
+            expect(device.wrappedEventParsed).toBeCalledWith(
+              expect.objectContaining({
+                pageId: 'page1',
+                wrappedEvent: message,
+              }),
+            );
           } finally {
             device.close();
             debugger_.close();

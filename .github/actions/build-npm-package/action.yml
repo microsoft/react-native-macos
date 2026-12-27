@@ -4,10 +4,8 @@ inputs:
   release-type:
     required: true
     description: The type of release we are building. It could be nightly, release or dry-run
-  gha-npm-token:
-    required: false
-    description: The GHA npm token, required only to publish to npm
-    default: ''
+  hermes-version:
+    description: The Hermes compiler version resolved for the Apple prebuild
   gradle-cache-encryption-key:
     description: The encryption key needed to store the Gradle Configuration cache
 
@@ -18,15 +16,23 @@ runs:
       shell: bash
       run: git config --global --add safe.directory '*'
     - name: Download ReactNativeDependencies
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-artifact
       with:
         pattern: ReactNativeDependencies*
         path: ./packages/react-native/ReactAndroid/external-artifacts/artifacts
         merge-multiple: true
     - name: Download ReactCore artifacts
-      uses: actions/download-artifact@v4
+      uses: ./.github/actions/download-artifact
       with:
         pattern: ReactCore*
+        path: ./packages/react-native/ReactAndroid/external-artifacts/artifacts
+        merge-multiple: true
+    # ReactNativeDependenciesHeaders* is already covered by the
+    # ReactNativeDependencies* pattern above; ReactNativeHeaders* needs its own.
+    - name: Download ReactNativeHeaders artifacts
+      uses: ./.github/actions/download-artifact
+      with:
+        pattern: ReactNativeHeaders*
         path: ./packages/react-native/ReactAndroid/external-artifacts/artifacts
         merge-multiple: true
     - name: Print Artifacts Directory
@@ -35,10 +41,16 @@ runs:
     - name: Setup gradle
       uses: ./.github/actions/setup-gradle
       with:
+        cache-disabled: ${{ inputs.release-type == 'release' }}
         cache-encryption-key: ${{ inputs.gradle-cache-encryption-key }}
     - name: Setup node.js
       uses: ./.github/actions/setup-node
+      with:
+        node-version: '24'
+        registry-url: 'https://registry.npmjs.org'
     - name: Install dependencies
+      env:
+        REACT_NATIVE_CI_HERMES_VERSION: ${{ inputs.hermes-version }}
       uses: ./.github/actions/yarn-install
     - name: Build packages
       shell: bash
@@ -46,13 +58,12 @@ runs:
     - name: Build types
       shell: bash
       run: yarn build-types --skip-snapshot
-    # Continue with publish steps
-    - name: Set npm credentials
-      if: ${{ inputs.release-type == 'release' ||
-        inputs.release-type == 'nightly' }}
-      shell: bash
-      run: echo "//registry.npmjs.org/:_authToken=${{ inputs.gha-npm-token }}" > ~/.npmrc
+    # `npm publish` below authenticates via npm Trusted Publishing (OIDC).
+    # The caller (the reusable `publish-npm.yml` workflow) MUST grant
+    # `id-token: write`; this composite action runs inside that job.
     - name: Publish NPM
+      env:
+        REACT_NATIVE_CI_HERMES_VERSION: ${{ inputs.hermes-version }}
       shell: bash
       run: |
         echo "GRADLE_OPTS = $GRADLE_OPTS"
@@ -64,8 +75,21 @@ runs:
           export ORG_GRADLE_PROJECT_reactNativeArchitectures="armeabi-v7a,arm64-v8a,x86,x86_64"
         fi
         node ./scripts/releases-ci/publish-npm.js -t ${{ inputs.release-type }}
+    - name: Verify Apple Maven publication
+      if: ${{ inputs.release-type == 'dry-run' }}
+      shell: bash
+      run: |
+        ./gradlew :packages:react-native:ReactAndroid:external-artifacts:publishAllPublicationsToMavenTempLocalRepository
+        node - <<'NODE'
+        const fs = require('node:fs');
+        const {verifyArtifactsAreOnMavenLocal} = require('./.github/workflow-scripts/verifyArtifactsAreOnMaven');
+        const properties = fs.readFileSync('packages/react-native/ReactAndroid/gradle.properties', 'utf8');
+        const version = properties.match(/^VERSION_NAME=(.+)$/m)?.[1]?.trim();
+        if (!version) throw new Error('Missing Maven publication VERSION_NAME');
+        verifyArtifactsAreOnMavenLocal(version, '/tmp/maven-local');
+        NODE
     - name: Upload npm logs
-      uses: actions/upload-artifact@v4.3.4
+      uses: ./.github/actions/upload-artifact
       with:
         name: npm-logs
         path: ~/.npm/_logs
@@ -80,7 +104,7 @@ runs:
 
         echo "$FILENAME" > build/react-native-package-version
     - name: Upload release package
-      uses: actions/upload-artifact@v4.3.4
+      uses: ./.github/actions/upload-artifact
       if: ${{ inputs.release-type == 'dry-run' }}
       with:
         name: react-native-package

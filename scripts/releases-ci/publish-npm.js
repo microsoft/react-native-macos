@@ -4,32 +4,30 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
 
 'use strict';
 
-/*::
-import type {BuildType} from '../releases/utils/version-utils';
-*/
+/** @typedef {import('../releases/utils/version-utils').BuildType} BuildType */
 
 const {
   updateReactNativeArtifacts,
 } = require('../releases/set-rn-artifacts-version');
 const {setVersion} = require('../releases/set-version');
 const {
-  updateHermesVersionsToNightly,
+  updateHermesVersionsToPrebuilt,
 } = require('../releases/utils/hermes-utils');
 const {getNpmInfo, publishPackage} = require('../releases/utils/npm-utils');
 const {
   publishAndroidArtifactsToMaven,
   publishExternalArtifactsToMaven,
 } = require('../releases/utils/release-utils');
-const {REPO_ROOT} = require('../shared/consts');
-const {getPackages} = require('../shared/monorepoUtils');
-const fs = require('fs');
-const path = require('path');
+const {getBranchName} = require('../releases/utils/scm-utils');
+const {REACT_NATIVE_PACKAGE_DIR} = require('../shared/consts');
+const {getPackages, getReactNativePackage} = require('../shared/monorepoUtils');
 const yargs = require('yargs');
 
 /**
@@ -72,7 +70,9 @@ async function main() {
   await publishNpm(buildType);
 }
 
-async function publishMonorepoPackages(tag /*: ?string */) {
+async function publishMonorepoPackages(
+  /** @type {string | null | undefined} */ tag,
+) {
   const projectInfo = await getPackages({
     includePrivate: false,
     includeReactNative: false,
@@ -96,13 +96,24 @@ async function publishMonorepoPackages(tag /*: ?string */) {
   }
 }
 
-async function publishNpm(buildType /*: BuildType */) /*: Promise<void> */ {
+/** @type {(buildType: BuildType, hermesVersion?: string | null | void) => Promise<void>} */
+async function publishNpm(
+  buildType,
+  hermesVersion = process.env.REACT_NATIVE_CI_HERMES_VERSION,
+) {
   const {version, tag} = getNpmInfo(buildType);
+
+  // Reuse the version selected for the Apple prebuild instead of querying npm
+  // again, which could produce a package with a different Hermes runtime.
+  if (hermesVersion) {
+    await updateHermesVersionsToPrebuilt(hermesVersion);
+  }
 
   // For stable releases, ci job `prepare_package_for_release` handles this
   if (buildType === 'nightly') {
-    // Set hermes versions to latest available
-    await updateHermesVersionsToNightly();
+    if (!hermesVersion) {
+      await updateHermesVersionsToPrebuilt();
+    }
 
     // Set same version for all monorepo packages
     await setVersion(version);
@@ -111,18 +122,14 @@ async function publishNpm(buildType /*: BuildType */) /*: Promise<void> */ {
     // Before updating React Native artifacts versions for dry-run, we check if the version has already been set.
     // If it has, we don't need to update the artifacts at all (at this will revert them back to 1000.0.0)
     // If it hasn't, we can update the native artifacts accordingly.
-    const reactNativePackageJson = path.join(
-      REPO_ROOT,
-      'packages',
-      'react-native',
-      'package.json',
-    );
-    const packageJsonContent = fs.readFileSync(reactNativePackageJson, 'utf8');
-    const packageJson = JSON.parse(packageJsonContent);
+    const projectInfo = await getReactNativePackage();
 
-    if (packageJson.version === '1000.0.0') {
-      // Set hermes versions to latest available
-      await updateHermesVersionsToNightly();
+    if (projectInfo.version === '1000.0.0') {
+      // Set hermes versions to latest available if not on a stable branch
+      if (!hermesVersion && !/.*-stable/.test(getBranchName())) {
+        await updateHermesVersionsToPrebuilt();
+      }
+
       await updateReactNativeArtifacts(version, buildType);
     }
   }
@@ -141,8 +148,7 @@ async function publishNpm(buildType /*: BuildType */) /*: Promise<void> */ {
   // NPM publishing is done just after.
   publishExternalArtifactsToMaven(version, buildType);
 
-  const packagePath = path.join(REPO_ROOT, 'packages', 'react-native');
-  const result = publishPackage(packagePath, {
+  const result = publishPackage(REACT_NATIVE_PACKAGE_DIR, {
     tags: [tag],
   });
 

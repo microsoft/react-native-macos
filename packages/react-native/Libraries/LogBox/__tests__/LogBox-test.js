@@ -17,8 +17,8 @@ const LogBox = require('../LogBox').default;
 declare var console: any;
 
 function mockFilterResult(returnValues: $FlowFixMe) {
-  (LogBoxData.checkWarningFilter: any).mockReturnValue({
-    finalFormat: 'Warning: ...',
+  (LogBoxData.checkWarningFilter as any).mockReturnValue({
+    finalFormat: '...',
     forceDialogImmediately: false,
     suppressDialog_LEGACY: false,
     suppressCompletely: false,
@@ -124,17 +124,6 @@ describe('LogBox', () => {
     console.warn('...');
     expect(LogBoxData.addLog).not.toBeCalled();
     expect(LogBoxData.reportLogBoxError).toBeCalledWith(mockError);
-  });
-
-  it('only registers errors beginning with "Warning: "', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    LogBox.install();
-
-    console.error('...');
-    expect(LogBoxData.addLog).not.toBeCalled();
-    expect(LogBoxData.checkWarningFilter).not.toBeCalled();
   });
 
   it('registers react errors with the formatting from filter', () => {
@@ -245,121 +234,6 @@ describe('LogBox', () => {
     );
   });
 
-  it('registers warning module errors with the formatting from filter', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    mockFilterResult({
-      finalFormat: 'Custom format',
-    });
-
-    ExceptionsManager.installConsoleErrorReporter();
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).toBeCalledWith(
-      expect.objectContaining({
-        message: {content: 'Custom format', substitutions: []},
-        category: 'Custom format',
-      }),
-    );
-    expect(LogBoxData.checkWarningFilter).toBeCalledWith('...');
-  });
-
-  it('registers warning module errors as errors by default', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    mockFilterResult({});
-
-    ExceptionsManager.installConsoleErrorReporter();
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).toBeCalledWith(
-      expect.objectContaining({level: 'error'}),
-    );
-    expect(LogBoxData.checkWarningFilter).toBeCalledWith('...');
-  });
-
-  it('registers warning module errors with only legacy suppression as warning', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    mockFilterResult({
-      suppressDialog_LEGACY: true,
-      monitorEvent: 'warning',
-    });
-
-    ExceptionsManager.installConsoleErrorReporter();
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).toBeCalledWith(
-      expect.objectContaining({level: 'warn'}),
-    );
-  });
-
-  it('registers warning module errors with a forced dialog as fatals', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    mockFilterResult({
-      forceDialogImmediately: true,
-      monitorEvent: 'warning',
-    });
-
-    ExceptionsManager.installConsoleErrorReporter();
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).toBeCalledWith(
-      expect.objectContaining({level: 'fatal'}),
-    );
-  });
-
-  it('ignores warning module errors that are suppressed completely', () => {
-    jest.spyOn(LogBoxData, 'addLog');
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-
-    mockFilterResult({
-      suppressCompletely: true,
-      monitorEvent: 'warning',
-    });
-
-    ExceptionsManager.installConsoleErrorReporter();
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).not.toBeCalled();
-  });
-
-  it('ignores warning module errors that are pattern ignored', () => {
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-    jest.spyOn(LogBoxData, 'isMessageIgnored').mockReturnValue(true);
-    jest.spyOn(LogBoxData, 'addLog');
-
-    mockFilterResult({});
-
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).not.toBeCalled();
-  });
-
-  it('ignores warning module errors that are from LogBox itself', () => {
-    jest.spyOn(LogBoxData, 'checkWarningFilter');
-    jest.spyOn(LogBoxData, 'isLogBoxErrorMessage').mockReturnValue(true);
-    jest.spyOn(LogBoxData, 'addLog');
-
-    mockFilterResult({});
-
-    LogBox.install();
-
-    console.error('Warning: ...');
-    expect(LogBoxData.addLog).not.toBeCalled();
-  });
-
   it('ignores logs that are pattern ignored"', () => {
     jest.spyOn(LogBoxData, 'checkWarningFilter');
     jest.spyOn(LogBoxData, 'isMessageIgnored').mockReturnValue(true);
@@ -399,7 +273,6 @@ describe('LogBox', () => {
     expect(LogBoxData.addLog).toBeCalledWith({
       category: '﻿%s ...',
       componentStack: [],
-      componentStackType: 'legacy',
       level: 'warn',
       message: {
         content: '(ADVICE) ...',
@@ -432,7 +305,6 @@ describe('LogBox', () => {
       category: 'test',
       message: {content: 'Some warning', substitutions: []},
       componentStack: [],
-      componentStackType: null,
     });
 
     expect(LogBoxData.addLog).not.toHaveBeenCalled();
@@ -456,6 +328,95 @@ describe('LogBox', () => {
     });
 
     expect(LogBoxData.addException).not.toHaveBeenCalled();
+  });
+
+  it('does not prevent default on exception listener after uninstalling and registers once across reinstalls', () => {
+    const previousRegister = global.RN$registerExceptionListener;
+    const previousIsRuntimeReady = global.RN$isRuntimeReady;
+    const listeners: Array<(error: $FlowFixMe) => void> = [];
+    global.RN$registerExceptionListener = jest.fn(listener => {
+      listeners.push(listener);
+    });
+    global.RN$isRuntimeReady = () => true;
+
+    try {
+      jest.isolateModules(() => {
+        const IsolatedLogBoxData = require('../Data/LogBoxData');
+        const IsolatedLogBox = require('../LogBox').default;
+        jest.spyOn(IsolatedLogBoxData, 'addException');
+
+        IsolatedLogBox.install();
+        expect(global.RN$registerExceptionListener).toHaveBeenCalledTimes(1);
+
+        const errorWhileInstalled = {
+          message: 'Installed error',
+          originalMessage: null,
+          name: 'Error',
+          componentStack: null,
+          stack: [],
+          id: 1,
+          isFatal: true,
+          isComponentError: false,
+          preventDefault: jest.fn(),
+        };
+        listeners.forEach(listener => listener(errorWhileInstalled));
+        expect(errorWhileInstalled.preventDefault).toHaveBeenCalledTimes(1);
+        expect(IsolatedLogBoxData.addException).toHaveBeenCalledTimes(1);
+
+        IsolatedLogBox.uninstall();
+
+        const errorWhileUninstalled = {
+          ...errorWhileInstalled,
+          id: 2,
+          preventDefault: jest.fn(),
+        };
+        listeners.forEach(listener => listener(errorWhileUninstalled));
+        expect(errorWhileUninstalled.preventDefault).not.toHaveBeenCalled();
+        expect(IsolatedLogBoxData.addException).toHaveBeenCalledTimes(1);
+
+        IsolatedLogBox.install();
+        expect(global.RN$registerExceptionListener).toHaveBeenCalledTimes(1);
+
+        const errorAfterReinstall = {
+          ...errorWhileInstalled,
+          id: 3,
+          preventDefault: jest.fn(),
+        };
+        listeners.forEach(listener => listener(errorAfterReinstall));
+        expect(errorAfterReinstall.preventDefault).toHaveBeenCalledTimes(1);
+        expect(IsolatedLogBoxData.addException).toHaveBeenCalledTimes(2);
+
+        IsolatedLogBox.uninstall();
+      });
+    } finally {
+      global.RN$registerExceptionListener = previousRegister;
+      global.RN$isRuntimeReady = previousIsRuntimeReady;
+    }
+  });
+
+  it('forwards RCTLog warnings to console.warn without adding logs after uninstalling', () => {
+    const previousNativeLoggingHook = global.nativeLoggingHook;
+    const consoleWarn = console.warn;
+    global.nativeLoggingHook = jest.fn();
+
+    try {
+      jest.isolateModules(() => {
+        const IsolatedLogBoxData = require('../Data/LogBoxData');
+        const IsolatedLogBox = require('../LogBox').default;
+        const IsolatedRCTLog = require('../../Utilities/RCTLog').default;
+        jest.spyOn(IsolatedLogBoxData, 'addLog');
+
+        IsolatedLogBox.install();
+        IsolatedLogBox.uninstall();
+
+        IsolatedRCTLog.logIfNoNativeHook('warn', 'Native warning');
+
+        expect(IsolatedLogBoxData.addLog).not.toHaveBeenCalled();
+        expect(consoleWarn).toHaveBeenCalledWith('Native warning');
+      });
+    } finally {
+      global.nativeLoggingHook = previousNativeLoggingHook;
+    }
   });
 
   it('preserves decorations of console.error after installing/uninstalling', () => {

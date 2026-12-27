@@ -9,9 +9,9 @@
  */
 
 import * as EnvironmentOptions from './EnvironmentOptions';
-import {spawn, spawnSync} from 'child_process';
-import fs from 'fs';
-import os from 'os';
+import {spawn, spawnSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 // $FlowExpectedError[untyped-import]
 import {SourceMapConsumer} from 'source-map';
 
@@ -24,19 +24,31 @@ export enum HermesVariant {
   StaticHermesExperimental, // Static Hermes Trunk
 }
 
+export type EnvironmentOverrides = {
+  LLVM_PROFILE_FILE?: string,
+};
+
 export function getBuckOptionsForHermes(
   variant: HermesVariant,
-): $ReadOnlyArray<string> {
+): ReadonlyArray<string> {
   const baseOptions = EnvironmentOptions.enableJSMemoryInstrumentation
     ? ['-c hermes.memory_instrumentation=true']
     : [];
   switch (variant) {
     case HermesVariant.Hermes:
-      return baseOptions;
+      return [...baseOptions, '-c hermes.static_hermes=legacy'];
     case HermesVariant.StaticHermesStable:
-      return [...baseOptions, '-c hermes.static_hermes=stable'];
+      return [
+        ...baseOptions,
+        '-c hermes.static_hermes=stable',
+        '--modifier=fbsource//xplat/hermes_common:internal_javascript_native[enabled]',
+      ];
     case HermesVariant.StaticHermesExperimental:
-      return [...baseOptions, '-c hermes.static_hermes=trunk'];
+      return [
+        ...baseOptions,
+        '-c hermes.static_hermes=trunk',
+        '--modifier=fbsource//xplat/hermes_common:internal_javascript_native[enabled]',
+      ];
   }
 }
 
@@ -51,12 +63,20 @@ export function getHermesCompilerTarget(variant: HermesVariant): string {
   }
 }
 
-export function getBuckModesForPlatform(
-  enableRelease: boolean = false,
-): $ReadOnlyArray<string> {
-  let mode = enableRelease ? 'opt' : 'dev';
+export function getBuckModesForPlatform({
+  enableCoverage,
+  enableOptimized,
+}: {
+  enableCoverage: boolean,
+  enableOptimized: boolean,
+}): ReadonlyArray<string> {
+  const modes = ['@//xplat/mode/react-native/granite'];
+  if (enableOptimized) {
+    modes.push('@//xplat/mode/hermes/opt');
+  }
 
-  if (enableRelease) {
+  let sanitizer: ?('asan' | 'tsan') = null;
+  if (enableOptimized) {
     if (EnvironmentOptions.enableASAN || EnvironmentOptions.enableTSAN) {
       printConsoleLog({
         type: 'console-log',
@@ -66,47 +86,75 @@ export function getBuckModesForPlatform(
       });
     }
   } else {
-    if (EnvironmentOptions.enableASAN) {
+    if (EnvironmentOptions.enableASAN && EnvironmentOptions.enableTSAN) {
       printConsoleLog({
         type: 'console-log',
         level: 'warn',
         message:
           'ASAN and TSAN modes cannot be used together. Using ASAN mode as a fallback.',
       });
-      mode = 'dev-asan';
+      sanitizer = 'asan';
     } else if (EnvironmentOptions.enableASAN) {
-      mode = 'dev-asan';
+      sanitizer = 'asan';
     } else if (EnvironmentOptions.enableTSAN) {
-      mode = 'dev-tsan';
+      sanitizer = 'tsan';
     }
   }
 
-  let osPlatform;
   switch (os.platform()) {
-    case 'linux':
-      osPlatform = `@//arvr/mode/linux/${mode}`;
+    case 'linux': {
+      let mode = enableOptimized ? 'opt' : 'dev-nosan';
+      if (sanitizer != null) {
+        mode = `dev-${sanitizer}`;
+      } else if (enableCoverage) {
+        mode = enableOptimized ? 'opt-cov' : 'dev-cov';
+      }
+      modes.push(
+        `@//fbcode/mode/${mode}`,
+        // The tester and hermesc binaries are copied out of `buck-out`, so
+        // they cannot depend on shared libraries next to them.
+        '--modifier=ovr_config//build_mode/constraints:default_link_style[static]',
+      );
       break;
+    }
     case 'darwin':
-      osPlatform =
-        /* $FlowFixMe[invalid-compare] Error discovered during Constant
-         * Condition roll out. See https://fburl.com/workplace/4oq3zi07. */
+      modes.push(
         os.arch() === 'arm64'
-          ? `@//arvr/mode/mac-arm/${mode}`
-          : `@//arvr/mode/mac/${mode}`;
+          ? '@//fbobjc/mode/macosx-arm64'
+          : '@//fbobjc/mode/macosx-x86_64',
+      );
+      // The macOS modes do not set the build mode constraint, which decides
+      // between `REACT_NATIVE_DEBUG` and `REACT_NATIVE_PRODUCTION`.
+      if (enableOptimized) {
+        modes.push(
+          '@//fbobjc/mode/production',
+          '--modifier=ovr_config//build_mode/constraints:opt',
+        );
+      } else {
+        modes.push('--modifier=ovr_config//build_mode/constraints:dev');
+      }
+      if (sanitizer != null) {
+        modes.push(`@//fbobjc/mode/${sanitizer}`);
+      } else if (enableCoverage) {
+        modes.push('@//fbobjc/mode/coverage');
+      }
       break;
     case 'win32':
-      osPlatform = `@//arvr/mode/win/${mode}`;
-      break;
+      throw new Error('Windows is not supported for Fantom');
     default:
       throw new Error(`Unsupported platform: ${os.platform()}`);
   }
 
-  return ['@//xplat/mode/react-native/granite', osPlatform];
-}
+  if (enableCoverage) {
+    modes.push(
+      '-c',
+      'code_coverage.enabled=filtered',
+      '-c',
+      'code_coverage.folder_path_filter=xplat/js/react-native-github',
+    );
+  }
 
-// TODO: T240293839 Remove when we get rid of RN_USE_ANIMATION_BACKEND preprocessor flag
-export function getConfigForAnimationBackend(): $ReadOnlyArray<string> {
-  return ['-c rn.use_animationbackend=true'];
+  return modes;
 }
 
 export type AsyncCommandResult = {
@@ -131,15 +179,25 @@ export type SyncCommandResult = {
   stderr: string,
 };
 
-function maybeLogCommand(command: string, args: $ReadOnlyArray<string>): void {
+function maybeLogCommand(command: string, args: ReadonlyArray<string>): void {
   if (EnvironmentOptions.logCommands) {
     console.log(`RUNNING \`${command} ${args.join(' ')}\``);
   }
 }
 
+function toEnv(env: EnvironmentOverrides): {[key: string]: string} {
+  return Object.keys(env).reduce<{[key: string]: string}>((acc, key) => {
+    if (env[key] != null) {
+      acc[key] = env[key];
+    }
+    return acc;
+  }, {});
+}
+
 export function runCommand(
   command: string,
-  args: $ReadOnlyArray<string>,
+  args: ReadonlyArray<string>,
+  env: EnvironmentOverrides,
 ): AsyncCommandResult {
   maybeLogCommand(command, args);
 
@@ -151,12 +209,15 @@ export function runCommand(
       encoding: 'utf8',
       env: {
         ...process.env,
+        ...toEnv(env),
         PATH: `/usr/local/bin:/usr/bin:${process.env.PATH ?? ''}`,
       },
     },
   );
 
   const result: AsyncCommandResult = {
+    // $FlowFixMe[incompatible-type]
+    // $FlowFixMe[incompatible-variance]
     childProcess,
     done: new Promise(resolve => {
       childProcess.on('close', (code: number, signal: string) => {
@@ -183,7 +244,8 @@ export function runCommand(
 
 export function runCommandSync(
   command: string,
-  args: $ReadOnlyArray<string>,
+  args: ReadonlyArray<string>,
+  env: EnvironmentOverrides,
 ): SyncCommandResult {
   maybeLogCommand(command, args);
 
@@ -191,6 +253,7 @@ export function runCommandSync(
     encoding: 'utf8',
     env: {
       ...process.env,
+      ...toEnv(env),
       PATH: `/usr/local/bin:/usr/bin:${process.env.PATH ?? ''}`,
     },
   });
@@ -201,7 +264,7 @@ export function runCommandSync(
     status: result.status,
     signal: result.signal,
     error: result.error,
-    stdout: result.stdout.toString(),
+    stdout: result.stdout?.toString() ?? '',
     stderr: result.stderr?.toString() ?? '',
   };
 }
@@ -216,16 +279,18 @@ export function getDebugInfoFromCommandResult(
       ? 'succeeded'
       : `failed (status code: ${commandResult.status ?? '(empty)'}${maybeSignal})`;
 
+  const commandLine = `Command ${resultByStatus}: ${commandResult.originalCommand}`;
+  const stdout = commandResult.stdout;
+  const stderr = commandResult.stderr;
+
   const logLines = [
-    `Command ${resultByStatus}: ${commandResult.originalCommand}`,
+    commandLine,
     '',
     'stdout:',
-    // $FlowExpectedError[sketchy-null-string]
-    commandResult.stdout || '(empty)',
+    stdout == null || stdout === '' ? '(empty)' : stdout,
     '',
     'stderr:',
-    // $FlowExpectedError[sketchy-null-string]
-    commandResult.stderr || '(empty)',
+    stderr == null || stderr === '' ? '(empty)' : stderr,
   ];
 
   if (commandResult.error) {
@@ -239,7 +304,7 @@ function getCommandAndArgsWithFDB(
   command: string,
   args: Array<string>,
   useFDB: boolean,
-) {
+): [string, Array<string>] {
   if (useFDB) {
     return ['fdb', [command].concat(args)];
   } else {
@@ -249,6 +314,7 @@ function getCommandAndArgsWithFDB(
 
 export function runBuck2(
   args: Array<string>,
+  env: EnvironmentOverrides,
   options?: {withFDB: boolean},
 ): AsyncCommandResult {
   const [actualCommand, actualArgs] = getCommandAndArgsWithFDB(
@@ -256,11 +322,12 @@ export function runBuck2(
     processArgsForBuck(args),
     options?.withFDB ?? false,
   );
-  return runCommand(actualCommand, actualArgs);
+  return runCommand(actualCommand, actualArgs, env);
 }
 
 export function runBuck2Sync(
   args: Array<string>,
+  env: EnvironmentOverrides,
   options?: {withFDB: boolean},
 ): SyncCommandResult {
   const [actualCommand, actualArgs] = getCommandAndArgsWithFDB(
@@ -268,7 +335,7 @@ export function runBuck2Sync(
     processArgsForBuck(args),
     options?.withFDB ?? false,
   );
-  return runCommandSync(actualCommand, actualArgs);
+  return runCommandSync(actualCommand, actualArgs, env);
 }
 
 function processArgsForBuck(args: Array<string>): Array<string> {
@@ -406,7 +473,7 @@ export function printConsoleLog(log: ConsoleLogMessage): void {
 
 // Returns a markdown table corresponding to the given data, adopted from the RN console.table polyfill implementation
 export function markdownTable(
-  data: {[string]: {[string]: string}},
+  data: {[key: string]: {[key: string]: string}},
   indexColumnName?: string = '',
 ): string {
   const repeat = (element: string, n: number) =>

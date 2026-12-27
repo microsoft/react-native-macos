@@ -42,11 +42,6 @@ RCT_ENUM_CONVERTER(
 
 RCT_EXPORT_MODULE()
 
-- (dispatch_queue_t)methodQueue
-{
-  return dispatch_get_main_queue();
-}
-
 - (void)invalidate
 {
   RCTExecuteOnMainQueue(^{
@@ -80,7 +75,7 @@ RCT_EXPORT_MODULE()
  * The key from the `buttons` dictionary is passed back in the callback on click.
  * Buttons are displayed in the order they are specified.
  */
-RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback : (RCTResponseSenderBlock)callback)
+- (void)alertWithArgs:(JS::NativeAlertManager::Args &)args callback:(RCTResponseSenderBlock)callback
 {
   NSString *title = [RCTConvert NSString:args.title()];
   NSString *message = [RCTConvert NSString:args.message()];
@@ -216,7 +211,7 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
     [alertController show:YES completion:nil];
   });
 #else // [macOS
-  
+  RCTExecuteOnMainQueue(^{
   NSAlert *alert = [NSAlert new];
   if (title.length > 0) {
     alert.messageText = title;
@@ -297,16 +292,17 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
     }
   };
   
-  if (!_alertControllers) {
-    _alertControllers = [NSHashTable weakObjectsHashTable];
+  if (!self->_alertControllers) {
+    self->_alertControllers = [NSHashTable weakObjectsHashTable];
   }
-  [_alertControllers addObject:alert];
+  [self->_alertControllers addObject:alert];
   
   if (modal) {
     callbacksHandlers([alert runModal]);
   } else {
     [alert beginSheetModalForWindow:[NSApp keyWindow] completionHandler:callbacksHandlers];
   }
+  });
 #endif // macOS]
 }
 

@@ -16,13 +16,10 @@ const NativeTiming = {
   setSendIdleEvents: jest.fn(),
 };
 
-jest
-  .enableAutomock()
-  .mock('../NativeTiming', () => ({
-    __esModule: true,
-    default: NativeTiming,
-  }))
-  .unmock('../JSTimers');
+jest.mock('../NativeTiming', () => ({
+  __esModule: true,
+  default: NativeTiming,
+}));
 
 const JSTimers = require('../JSTimers').default;
 
@@ -34,8 +31,7 @@ describe('JSTimers', () => {
   });
 
   afterEach(() => {
-    // $FlowFixMe[prop-missing]
-    console.warn.mockRestore();
+    jest.mocked(console.warn).mockRestore();
   });
 
   it('should call function with setTimeout', () => {

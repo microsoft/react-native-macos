@@ -8,9 +8,46 @@
  * @format
  */
 
+import type {
+  ____TransformStyle_Internal,
+  ImageStyle,
+  NativeColorValue,
+  TextStyle,
+} from '../StyleSheet/StyleSheetTypes';
+import type {
+  InterpolationConfigSupportedOutputType,
+  InterpolationConfigType,
+} from './nodes/AnimatedInterpolation';
+import type {AnimatedNodeConfig} from './nodes/AnimatedNode';
 import type {AnimatedPropsAllowlist} from './nodes/AnimatedProps';
 
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
+
+type KeyAllowlist<K extends string> = Readonly<Partial<Record<K, true>>>;
+type KeyOfUnion<T> = T extends unknown ? keyof T : empty;
+
+type AnimatableStyle = Readonly<{...TextStyle, ...ImageStyle}>;
+type StyleKey = keyof AnimatableStyle;
+type ColorStyleKey = Values<{
+  [K in StyleKey]: NativeColorValue extends NonNullable<AnimatableStyle[K]>
+    ? K
+    : empty,
+}>;
+
+type TransformEntry = Exclude<
+  NonNullable<____TransformStyle_Internal['transform']>,
+  string,
+>[number];
+type TransformKey = KeyOfUnion<NonNullable<TransformEntry>>;
+type LegacyTransformStyleKey = Extract<
+  TransformKey,
+  'scaleX' | 'scaleY' | 'translateX' | 'translateY',
+>;
+
+type InterpolationParamKey = Exclude<
+  keyof InterpolationConfigType<InterpolationConfigSupportedOutputType>,
+  keyof AnimatedNodeConfig,
+>;
 
 /**
  * Styles allowed by the native animated implementation.
@@ -18,7 +55,7 @@ import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNa
  * In general native animated implementation should support any numeric or color property that
  * doesn't need to be updated through the shadow view hierarchy (all non-layout properties).
  */
-const SUPPORTED_COLOR_STYLES: {[string]: true} = {
+const SUPPORTED_COLOR_STYLES = {
   backgroundColor: true,
   borderBottomColor: true,
   borderColor: true,
@@ -29,9 +66,9 @@ const SUPPORTED_COLOR_STYLES: {[string]: true} = {
   borderTopColor: true,
   color: true,
   tintColor: true,
-};
+} as const satisfies KeyAllowlist<ColorStyleKey>;
 
-const SUPPORTED_STYLES: {[string]: true} = {
+const SUPPORTED_STYLES = {
   ...SUPPORTED_COLOR_STYLES,
   borderBottomEndRadius: true,
   borderBottomLeftRadius: true,
@@ -59,9 +96,66 @@ const SUPPORTED_STYLES: {[string]: true} = {
   scaleY: true,
   translateX: true,
   translateY: true,
-};
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  ...(ReactNativeFeatureFlags.useSharedAnimatedBackend()
+    ? ({
+        /* dimension */
+        height: true,
+        maxHeight: true,
+        maxWidth: true,
+        minHeight: true,
+        minWidth: true,
+        width: true,
+        /* position */
+        bottom: true,
+        end: true,
+        left: true,
+        right: true,
+        start: true,
+        top: true,
+        /* flex */
+        flex: true,
+        flexGrow: true,
+        flexShrink: true,
+        flexBasis: true,
+        aspectRatio: true,
+        /* margin */
+        margin: true,
+        marginLeft: true,
+        marginRight: true,
+        marginTop: true,
+        marginBottom: true,
+        marginStart: true,
+        marginEnd: true,
+        marginHorizontal: true,
+        marginVertical: true,
+        /* padding */
+        padding: true,
+        paddingLeft: true,
+        paddingRight: true,
+        paddingTop: true,
+        paddingBottom: true,
+        paddingStart: true,
+        paddingEnd: true,
+        paddingHorizontal: true,
+        paddingVertical: true,
+        /* border width */
+        borderWidth: true,
+        borderLeftWidth: true,
+        borderRightWidth: true,
+        borderTopWidth: true,
+        borderBottomWidth: true,
+        borderStartWidth: true,
+        borderEndWidth: true,
+        /* gap */
+        gap: true,
+        rowGap: true,
+        columnGap: true,
+      } as const)
+    : {}),
+} as const satisfies KeyAllowlist<StyleKey | LegacyTransformStyleKey>;
 
-const SUPPORTED_TRANSFORMS: {[string]: true} = {
+const SUPPORTED_TRANSFORMS = {
   translateX: true,
   translateY: true,
   scale: true,
@@ -75,17 +169,18 @@ const SUPPORTED_TRANSFORMS: {[string]: true} = {
   skewX: true,
   skewY: true,
   ...(ReactNativeFeatureFlags.shouldUseAnimatedObjectForTransform()
-    ? {matrix: true}
+    ? ({matrix: true} as const)
     : {}),
-};
+} as const satisfies KeyAllowlist<TransformKey>;
 
-const SUPPORTED_INTERPOLATION_PARAMS: {[string]: true} = {
+const SUPPORTED_INTERPOLATION_PARAMS = {
   inputRange: true,
   outputRange: true,
   extrapolate: true,
   extrapolateRight: true,
   extrapolateLeft: true,
-};
+  easing: true,
+} as const satisfies KeyAllowlist<InterpolationParamKey>;
 
 /**
  * Default allowlist for component props that support native animated values.
@@ -93,18 +188,6 @@ const SUPPORTED_INTERPOLATION_PARAMS: {[string]: true} = {
 export default {
   style: SUPPORTED_STYLES,
 } as AnimatedPropsAllowlist;
-
-export function allowInterpolationParam(param: string): void {
-  SUPPORTED_INTERPOLATION_PARAMS[param] = true;
-}
-
-export function allowStyleProp(prop: string): void {
-  SUPPORTED_STYLES[prop] = true;
-}
-
-export function allowTransformProp(prop: string): void {
-  SUPPORTED_TRANSFORMS[prop] = true;
-}
 
 export function isSupportedColorStyleProp(prop: string): boolean {
   return SUPPORTED_COLOR_STYLES.hasOwnProperty(prop);

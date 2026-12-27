@@ -7,7 +7,9 @@
 
 #pragma once
 
-#include <react/debug/react_native_assert.h>
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
+#include <React/Debug.h>
 #include <react/renderer/core/ConcreteState.h>
 #include <react/renderer/core/Props.h>
 #include <react/renderer/core/PropsParserContext.h>
@@ -66,17 +68,50 @@ class ConcreteShadowNode : public BaseShadowNodeT {
    * A set of traits associated with a particular class.
    * Reimplement in subclasses to declare class-specific traits.
    */
-  static ShadowNodeTraits BaseTraits()
+  static constexpr ShadowNodeTraits BaseTraits()
   {
     return BaseShadowNodeT::BaseTraits();
   }
 
+  /*
+   * Classic / parse path: construct `PropsT` by parsing `rawProps` field-by-
+   * field via the 3-arg `(context, sourceProps, rawProps)` constructor.
+   * `ConcreteComponentDescriptor::cloneProps` calls this when the
+   * iterator-setter path is disabled (per-class via the
+   * `HasIteratorSetterCtor` concept, or globally via the runtime flag).
+   */
   static UnsharedConcreteProps
   Props(const PropsParserContext &context, const RawProps &rawProps, const Props::Shared &baseProps = nullptr)
   {
     return std::make_shared<PropsT>(
         context, baseProps ? static_cast<const PropsT &>(*baseProps) : *defaultSharedProps(), rawProps);
   }
+
+  /*
+   * Iterator-setter path: copy-construct `PropsT` from `baseProps` only.
+   * `ConcreteComponentDescriptor::cloneProps` then walks `rawProps` via
+   * `RawProps::forEachItem` and overwrites individual fields through
+   * `PropsT::setProp`. Available when `PropsT` satisfies
+   * `HasIteratorSetterCtor`.
+   */
+  static UnsharedConcreteProps Props(const Props::Shared &baseProps)
+  {
+    return std::make_shared<PropsT>(baseProps ? static_cast<const PropsT &>(*baseProps) : *defaultSharedProps());
+  }
+
+#ifdef RN_SERIALIZABLE_STATE
+  static void initializeDynamicProps(
+      UnsharedConcreteProps props,
+      const RawProps &rawProps,
+      const Props::Shared &baseProps = nullptr)
+  {
+    if (baseProps) {
+      props->initializeDynamicProps(static_cast<const PropsT &>(*baseProps), rawProps);
+    } else {
+      props->initializeDynamicProps(*defaultSharedProps(), rawProps);
+    }
+  }
+#endif
 
   static const SharedConcreteProps &defaultSharedProps()
   {
@@ -106,7 +141,7 @@ class ConcreteShadowNode : public BaseShadowNodeT {
    * Returns a concrete props object associated with the node, as a shared_ptr.
    * Thread-safe after the node is sealed.
    */
-  const std::shared_ptr<const ConcreteProps> &getConcreteSharedProps() const
+  std::shared_ptr<const ConcreteProps> getConcreteSharedProps() const
   {
     react_native_assert(BaseShadowNodeT::props_ && "Props must not be `nullptr`.");
     return std::static_pointer_cast<const ConcreteProps>(props_);

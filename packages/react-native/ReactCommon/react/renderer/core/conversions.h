@@ -7,7 +7,10 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/core/LayoutPrimitives.h>
+#include <react/renderer/graphics/Size.h>
 
 namespace facebook::react {
 
@@ -20,6 +23,8 @@ inline std::string toString(const LayoutDirection &layoutDirection)
       return "ltr";
     case LayoutDirection::RightToLeft:
       return "rtl";
+    default:
+      return "undefined";
   }
 }
 
@@ -32,6 +37,8 @@ inline int toInt(const LayoutDirection &layoutDirection)
       return 1;
     case LayoutDirection::RightToLeft:
       return 2;
+    default:
+      return 0;
   }
 }
 
@@ -44,6 +51,10 @@ inline int toInt(const DisplayType &displayType)
       return 1;
     case DisplayType::Contents:
       return 2;
+    case DisplayType::Grid:
+      return 3;
+    default:
+      return 0;
   }
 }
 
@@ -56,6 +67,10 @@ inline std::string toString(const DisplayType &displayType)
       return "flex";
     case DisplayType::Contents:
       return "contents";
+    case DisplayType::Grid:
+      return "grid";
+    default:
+      return "none";
   }
 }
 

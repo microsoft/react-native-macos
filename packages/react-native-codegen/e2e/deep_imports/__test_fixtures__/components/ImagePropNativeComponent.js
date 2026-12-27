@@ -8,19 +8,17 @@
  * @format
  */
 
-import type {HostComponent} from 'react-native';
-import type {ViewProps} from 'react-native/Libraries/Components/View/ViewPropTypes';
-import type {ImageSource} from 'react-native/Libraries/Image/ImageSource';
+import type {HostComponent, ImageSource, ViewProps} from 'react-native';
 
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {codegenNativeComponent} from 'react-native';
 
-type NativeProps = $ReadOnly<{
+type NativeProps = Readonly<{
   ...ViewProps,
 
   // Props
   thumbImage?: ImageSource,
 }>;
 
-export default (codegenNativeComponent<NativeProps>(
+export default codegenNativeComponent<NativeProps>(
   'ImagePropNativeComponentView',
-): HostComponent<NativeProps>);
+) as HostComponent<NativeProps>;

@@ -16,6 +16,7 @@
 
 #import <React/RCTLog.h>
 #import <React/RCTUtils.h>
+#import <react/featureflags/ReactNativeFeatureFlags.h>
 
 static CGFloat RCTCeilValue(CGFloat value, CGFloat scale)
 {
@@ -55,6 +56,32 @@ static CGImagePropertyOrientation CGImagePropertyOrientationFromUIImageOrientati
       return kCGImagePropertyOrientationRightMirrored;
     default:
       return kCGImagePropertyOrientationUp;
+  }
+}
+#endif // [macOS]
+
+#if !TARGET_OS_OSX // [macOS]
+static UIImageOrientation UIImageOrientationFromCGImagePropertyOrientation(CGImagePropertyOrientation imageOrientation)
+{
+  switch (imageOrientation) {
+    case kCGImagePropertyOrientationUp:
+      return UIImageOrientationUp;
+    case kCGImagePropertyOrientationDown:
+      return UIImageOrientationDown;
+    case kCGImagePropertyOrientationLeft:
+      return UIImageOrientationLeft;
+    case kCGImagePropertyOrientationRight:
+      return UIImageOrientationRight;
+    case kCGImagePropertyOrientationUpMirrored:
+      return UIImageOrientationUpMirrored;
+    case kCGImagePropertyOrientationDownMirrored:
+      return UIImageOrientationDownMirrored;
+    case kCGImagePropertyOrientationLeftMirrored:
+      return UIImageOrientationLeftMirrored;
+    case kCGImagePropertyOrientationRightMirrored:
+      return UIImageOrientationRightMirrored;
+    default:
+      return UIImageOrientationUp;
   }
 }
 #endif // [macOS]
@@ -273,10 +300,13 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
   }
   NSNumber *width = (NSNumber *)CFDictionaryGetValue(imageProperties, kCGImagePropertyPixelWidth);
   NSNumber *height = (NSNumber *)CFDictionaryGetValue(imageProperties, kCGImagePropertyPixelHeight);
+  NSNumber *orientationNum = (NSNumber *)CFDictionaryGetValue(imageProperties, kCGImagePropertyOrientation);
   CGSize sourceSize = {width.doubleValue, height.doubleValue};
   CFRelease(imageProperties);
 
-  if (CGSizeEqualToSize(destSize, CGSizeZero)) {
+  // No size (for example from `Image.prefetch`): the image isn't decoded for a view yet.
+  BOOL hasDestSize = !CGSizeEqualToSize(destSize, CGSizeZero);
+  if (!hasDestSize) {
     destSize = sourceSize;
     if (!destScale) {
       destScale = 1;
@@ -301,12 +331,17 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
   CGImageRef imageRef;
   BOOL createThumbnail = targetPixelSize.width != 0 && targetPixelSize.height != 0 &&
       (sourceSize.width > targetPixelSize.width || sourceSize.height > targetPixelSize.height);
+#if !TARGET_OS_OSX // [macOS]
+  UIImageOrientation orientation = UIImageOrientationUp;
+#endif // [macOS]
 
   if (createThumbnail) {
     CGFloat maxPixelSize = fmax(targetPixelSize.width, targetPixelSize.height);
 
     // Get a thumbnail of the source image. This is usually slower than creating a full-sized image,
     // but takes up less memory once it's done.
+    // It rotates the image according to the orientation from metadata, so we'll pass `UIImageOrientationUp`
+    // to the `UIImage` initializer
     imageRef = CGImageSourceCreateThumbnailAtIndex(
         sourceRef, 0, (__bridge CFDictionaryRef) @{
           (id)kCGImageSourceShouldAllowFloat : @YES,
@@ -321,6 +356,16 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
         sourceRef, 0, (__bridge CFDictionaryRef) @{
           (id)kCGImageSourceShouldAllowFloat : @YES,
         });
+
+    // Unlike `CGImageSourceCreateThumbnailAtIndex` (with `kCGImageSourceCreateThumbnailWithTransform` set to YES),
+    // `CGImageSourceCreateImageAtIndex` doesn't rotate the image to keep the orientation, so we'll need to pass
+    // the actual orientation (if present) to the `UIImage` initializer
+#if !TARGET_OS_OSX // [macOS]
+    if (orientationNum) {
+      orientation = UIImageOrientationFromCGImagePropertyOrientation(
+          (CGImagePropertyOrientation)[orientationNum unsignedIntValue]);
+    }
+#endif // [macOS]
   }
 
   CFRelease(sourceRef);
@@ -330,11 +375,24 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
 
   // Return image
 #if !TARGET_OS_OSX // [macOS]
-  UIImage *image = [UIImage imageWithCGImage:imageRef scale:destScale orientation:UIImageOrientationUp];
+  UIImage *image = [UIImage imageWithCGImage:imageRef scale:destScale orientation:orientation];
 #else // [macOS
-	NSImage *image = [[NSImage alloc] initWithCGImage:imageRef size:targetSize];
+  NSImage *image = [[NSImage alloc] initWithCGImage:imageRef size:targetSize];
 #endif // macOS]
   CGImageRelease(imageRef);
+
+#if !TARGET_OS_OSX // [macOS] NSImage has no equivalent of imageByPreparingForDisplay
+  // A full-size image from `CGImageSourceCreateImageAtIndex` is decoded lazily, which Core Animation
+  // does on the main thread the first time the image is drawn. This function runs on a background
+  // queue, so decode it here instead. A thumbnail is already decoded. Without a destination size the
+  // image may never be shown (a prefetch), so it stays lazy rather than holding a full-size bitmap.
+  if (hasDestSize && !createThumbnail && facebook::react::ReactNativeFeatureFlags::enableImagePrepareForDisplayIOS()) {
+    UIImage *preparedImage = [image imageByPreparingForDisplay];
+    if (preparedImage) {
+      image = preparedImage;
+    }
+  }
+#endif // [macOS]
   return image;
 }
 

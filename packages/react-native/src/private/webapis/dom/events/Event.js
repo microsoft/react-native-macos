@@ -13,14 +13,17 @@
  * See https://dom.spec.whatwg.org/#interface-event.
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type EventTarget from './EventTarget';
+import type {EventInitWithTimestamp} from './internals/EventInternals';
 
 import {setPlatformObject} from '../../webidl/PlatformObjects';
+import setWebInterfaceToStringTag from '../../webidl/setWebInterfaceToStringTag';
 import {
+  BUBBLED_PROP_NAME_KEY,
+  CAPTURED_PROP_NAME_KEY,
   COMPOSED_PATH_KEY,
   CURRENT_TARGET_KEY,
+  EVENT_INIT_TIMESTAMP_KEY,
   EVENT_PHASE_KEY,
   IN_PASSIVE_LISTENER_FLAG_KEY,
   IS_TRUSTED_KEY,
@@ -32,59 +35,57 @@ import {
   getEventPhase,
   getInPassiveListenerFlag,
   getIsTrusted,
+  getStopPropagationFlag,
   getTarget,
   setStopImmediatePropagationFlag,
   setStopPropagationFlag,
 } from './internals/EventInternals';
 
 export interface EventInit {
-  +bubbles?: boolean;
-  +cancelable?: boolean;
-  +composed?: boolean;
+  readonly bubbles?: boolean;
+  readonly cancelable?: boolean;
+  readonly composed?: boolean;
+  // React Native-specific. When true, the event is a "direct" event: it is
+  // dispatched only to the target node (single AT_TARGET phase) and never
+  // captures or bubbles through ancestors. A direct event must not bubble, so
+  // `bubbles` cannot also be true.
+  readonly rnIsDirect?: boolean;
 }
 
 export default class Event {
-  static +NONE: 0;
-  static +CAPTURING_PHASE: 1;
-  static +AT_TARGET: 2;
-  static +BUBBLING_PHASE: 3;
+  static readonly NONE: 0;
+  static readonly CAPTURING_PHASE: 1;
+  static readonly AT_TARGET: 2;
+  static readonly BUBBLING_PHASE: 3;
 
-  +NONE: 0;
-  +CAPTURING_PHASE: 1;
-  +AT_TARGET: 2;
-  +BUBBLING_PHASE: 3;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly NONE: 0;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly CAPTURING_PHASE: 1;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly AT_TARGET: 2;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  readonly BUBBLING_PHASE: 3;
 
   _bubbles: boolean;
   _cancelable: boolean;
   _composed: boolean;
+  _rnIsDirect: boolean;
   _type: string;
 
   _defaultPrevented: boolean = false;
-  _timeStamp: number = performance.now();
+  _timeStamp: number;
 
-  // $FlowExpectedError[unsupported-syntax]
-  [COMPOSED_PATH_KEY]: boolean = [];
-
-  // $FlowExpectedError[unsupported-syntax]
+  [COMPOSED_PATH_KEY]: ReadonlyArray<EventTarget> = [];
   [CURRENT_TARGET_KEY]: EventTarget | null = null;
-
-  // $FlowExpectedError[unsupported-syntax]
-  [EVENT_PHASE_KEY]: boolean = Event.NONE;
-
-  // $FlowExpectedError[unsupported-syntax]
+  [EVENT_PHASE_KEY]: EventPhase = Event.NONE;
   [IN_PASSIVE_LISTENER_FLAG_KEY]: boolean = false;
-
-  // $FlowExpectedError[unsupported-syntax]
   [IS_TRUSTED_KEY]: boolean = false;
-
-  // $FlowExpectedError[unsupported-syntax]
   [STOP_IMMEDIATE_PROPAGATION_FLAG_KEY]: boolean = false;
-
-  // $FlowExpectedError[unsupported-syntax]
   [STOP_PROPAGATION_FLAG_KEY]: boolean = false;
-
-  // $FlowExpectedError[unsupported-syntax]
   [TARGET_KEY]: EventTarget | null = null;
+  [BUBBLED_PROP_NAME_KEY]: string | null | void;
+  [CAPTURED_PROP_NAME_KEY]: string | null | void;
 
   constructor(type: string, options?: ?EventInit) {
     if (arguments.length < 1) {
@@ -109,49 +110,106 @@ export default class Event {
     this._bubbles = Boolean(options?.bubbles);
     this._cancelable = Boolean(options?.cancelable);
     this._composed = Boolean(options?.composed);
+    this._rnIsDirect = Boolean(options?.rnIsDirect);
+
+    // A direct event is dispatched only to its target and never propagates, so
+    // it cannot bubble. Reject the contradictory combination at construction
+    // time.
+    if (this._rnIsDirect && this._bubbles) {
+      throw new TypeError(
+        "Failed to construct 'Event': 'rnIsDirect' cannot be true when 'bubbles' is also true.",
+      );
+    }
+
+    // For internal construction of events using a custom timestamp (instead of
+    // event object creation), for use cases like dispatching events from the
+    // host platform using the original timestamps.
+    const initTimestamp: number | void = (
+      options as EventInitWithTimestamp | null | void
+    )?.[EVENT_INIT_TIMESTAMP_KEY];
+    this._timeStamp =
+      initTimestamp !== undefined ? initTimestamp : performance.now();
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get bubbles(): boolean {
     return this._bubbles;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get cancelable(): boolean {
     return this._cancelable;
   }
 
+  /**
+   * Historical alias for the stop-propagation flag. Reading it returns whether
+   * `stopPropagation()` has been called (or `cancelBubble` has been set to
+   * `true`). Setting it to `true` stops propagation; setting it to `false` is a
+   * no-op. See https://dom.spec.whatwg.org/#dom-event-cancelbubble.
+   */
+  // $FlowFixMe[unsafe-getters-setters]
+  get cancelBubble(): boolean {
+    return getStopPropagationFlag(this);
+  }
+
+  // $FlowFixMe[unsafe-getters-setters]
+  set cancelBubble(value: boolean) {
+    if (value) {
+      setStopPropagationFlag(this, true);
+    }
+  }
+
+  // $FlowFixMe[unsafe-getters-setters]
   get composed(): boolean {
     return this._composed;
   }
 
+  /**
+   * React Native-specific. When true, this event is dispatched only to its
+   * target (single `AT_TARGET` phase) and never captures or bubbles through
+   * ancestors.
+   */
+  // $FlowFixMe[unsafe-getters-setters]
+  get rnIsDirect(): boolean {
+    return this._rnIsDirect;
+  }
+
+  // $FlowFixMe[unsafe-getters-setters]
   get currentTarget(): EventTarget | null {
     return getCurrentTarget(this);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get defaultPrevented(): boolean {
     return this._defaultPrevented;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get eventPhase(): EventPhase {
     return getEventPhase(this);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get isTrusted(): boolean {
     return getIsTrusted(this);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get target(): EventTarget | null {
     return getTarget(this);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get timeStamp(): number {
     return this._timeStamp;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get type(): string {
     return this._type;
   }
 
-  composedPath(): $ReadOnlyArray<EventTarget> {
+  composedPath(): ReadonlyArray<EventTarget> {
     return getComposedPath(this).slice();
   }
 
@@ -237,3 +295,5 @@ export type EventPhase =
   | (typeof Event)['BUBBLING_PHASE'];
 
 setPlatformObject(Event);
+
+setWebInterfaceToStringTag(Event.prototype, 'Event');

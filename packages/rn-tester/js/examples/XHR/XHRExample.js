@@ -14,6 +14,7 @@ import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
 
 const XHRExampleAbortController = require('./XHRExampleAbortController');
 const XHRExampleBinaryUpload = require('./XHRExampleBinaryUpload');
+const XHRExampleCache = require('./XHRExampleCache');
 const XHRExampleDownload = require('./XHRExampleDownload');
 const XHRExampleFetch = require('./XHRExampleFetch');
 const XHRExampleHeaders = require('./XHRExampleHeaders');
@@ -24,7 +25,7 @@ exports.framework = 'React';
 exports.title = 'XMLHttpRequest';
 exports.category = 'Basic';
 exports.description = ('Example that demonstrates upload and download ' +
-  'requests using XMLHttpRequest.': string);
+  'requests using XMLHttpRequest.') as string;
 exports.examples = [
   {
     title: 'File Download',
@@ -42,6 +43,12 @@ exports.examples = [
     title: 'Fetch Test',
     render(): React.Node {
       return <XHRExampleFetch />;
+    },
+  },
+  {
+    title: 'HTTP Cache',
+    render(): React.Node {
+      return <XHRExampleCache />;
     },
   },
   {

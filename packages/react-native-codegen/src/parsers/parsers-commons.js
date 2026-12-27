@@ -42,6 +42,7 @@ import type {
 const {
   throwIfConfigNotfound,
   throwIfEventEmitterEventTypeIsUnsupported,
+  throwIfEventEmitterPayloadTypeIsUnsupported,
   throwIfEventEmitterTypeIsUnsupported,
   throwIfIncorrectModuleRegistryCallArgument,
   throwIfIncorrectModuleRegistryCallTypeParameterParserError,
@@ -71,18 +72,19 @@ const {
   extractNativeModuleName,
   getConfigType,
   getSortedObject,
+  getTypeArguments,
   isModuleRegistryCall,
   verifyPlatforms,
   visit,
 } = require('./utils');
 const invariant = require('invariant');
 
-export type CommandOptions = $ReadOnly<{
-  supportedCommands: $ReadOnlyArray<string>,
+export type CommandOptions = Readonly<{
+  supportedCommands: ReadonlyArray<string>,
 }>;
 
 // $FlowFixMe[unclear-type] TODO(T108222691): Use flow-types for @babel/parser
-type OptionsAST = Object;
+type OptionsAST = any;
 
 type ExtendedPropResult = {
   type: 'ReactNativeBuiltInType',
@@ -90,7 +92,7 @@ type ExtendedPropResult = {
 } | null;
 
 export type EventArgumentReturnType = {
-  argumentProps: ?$ReadOnlyArray<$FlowFixMe>,
+  argumentProps: ?ReadonlyArray<$FlowFixMe>,
   paperTopLevelNameDeprecated: ?$FlowFixMe,
   bubblingType: ?'direct' | 'bubble',
 };
@@ -106,8 +108,7 @@ function wrapModuleSchema(
   };
 }
 
-// $FlowFixMe[unsupported-variance-annotation]
-function unwrapNullable<+T: NativeModuleTypeAnnotation>(
+function unwrapNullable<T extends NativeModuleTypeAnnotation>(
   x: Nullable<T>,
 ): [T, boolean] {
   if (x.type === 'NullableTypeAnnotation') {
@@ -117,8 +118,7 @@ function unwrapNullable<+T: NativeModuleTypeAnnotation>(
   return [x, false];
 }
 
-// $FlowFixMe[unsupported-variance-annotation]
-function wrapNullable<+T: NativeModuleTypeAnnotation>(
+function wrapNullable<T extends NativeModuleTypeAnnotation>(
   nullable: boolean,
   typeAnnotation: T,
 ): Nullable<T> {
@@ -140,7 +140,7 @@ function assertGenericTypeAnnotationHasExactlyOneTypeParameter(
   typeAnnotation: $FlowFixMe,
   parser: Parser,
 ) {
-  if (typeAnnotation.typeParameters == null) {
+  if (getTypeArguments(typeAnnotation) == null) {
     throw new MissingTypeParameterGenericParserError(
       moduleName,
       typeAnnotation,
@@ -151,11 +151,11 @@ function assertGenericTypeAnnotationHasExactlyOneTypeParameter(
   const typeAnnotationType = parser.typeParameterInstantiation;
 
   invariant(
-    typeAnnotation.typeParameters.type === typeAnnotationType,
+    getTypeArguments(typeAnnotation).type === typeAnnotationType,
     `assertGenericTypeAnnotationHasExactlyOneTypeParameter: Type parameters must be an AST node of type '${typeAnnotationType}'`,
   );
 
-  if (typeAnnotation.typeParameters.params.length !== 1) {
+  if (getTypeArguments(typeAnnotation).params.length !== 1) {
     throw new MoreThanOneTypeParameterGenericParserError(
       moduleName,
       typeAnnotation,
@@ -189,30 +189,42 @@ function getObjectTypeAnnotations(
     if (!isTypeAlias) {
       return;
     }
-    const parent = parser.nextNodeForTypeAlias(value);
+    let parent = parser.nextNodeForTypeAlias(value);
+    // Unwrap $ReadOnly/Readonly wrappers to get the inner object type
+    if (
+      parent.type === 'GenericTypeAnnotation' &&
+      (parent.id?.name === '$ReadOnly' || parent.id?.name === 'Readonly') &&
+      getTypeArguments(parent)?.params?.length === 1
+    ) {
+      parent = getTypeArguments(parent).params[0];
+    } else if (
+      parent.type === 'TSTypeReference' &&
+      parent.typeName?.name === 'Readonly' &&
+      parent.typeParameters?.params?.length === 1
+    ) {
+      parent = parent.typeParameters.params[0];
+    }
     if (
       parent.type !== 'ObjectTypeAnnotation' &&
       parent.type !== 'TSTypeLiteral'
     ) {
       return;
     }
-    const typeProperties = parser
-      .getAnnotatedElementProperties(value)
-      .map(prop =>
-        parseObjectProperty(
-          parent,
-          prop,
-          hasteModuleName,
-          types,
-          aliasMap,
-          {}, // enumMap
-          tryParse,
-          true, // cxxOnly
-          prop?.optional || false,
-          translateTypeAnnotation,
-          parser,
-        ),
-      );
+    const typeProperties = (parent.properties ?? parent.members).map(prop =>
+      parseObjectProperty(
+        parent,
+        prop,
+        hasteModuleName,
+        types,
+        aliasMap,
+        {}, // enumMap
+        tryParse,
+        true, // cxxOnly
+        prop?.optional || false,
+        translateTypeAnnotation,
+        parser,
+      ),
+    );
     aliasMap[key] = {
       type: 'ObjectTypeAnnotation',
       properties: typeProperties,
@@ -295,7 +307,8 @@ function parseObjectProperty(
   if (
     (propertyTypeAnnotation.type === 'FunctionTypeAnnotation' && !cxxOnly) ||
     propertyTypeAnnotation.type === 'PromiseTypeAnnotation' ||
-    propertyTypeAnnotation.type === 'VoidTypeAnnotation'
+    propertyTypeAnnotation.type === 'VoidTypeAnnotation' ||
+    propertyTypeAnnotation.type === 'ArrayBufferTypeAnnotation'
   ) {
     throwIfPropertyValueTypeIsUnsupported(
       hasteModuleName,
@@ -499,12 +512,12 @@ function buildEventEmitterSchema(
   const resolveTypeAnnotationFN = parser.getResolveTypeAnnotationFN();
   const [typeAnnotation, typeAnnotationNullable] = unwrapNullable(value);
   const typeAnnotationUntyped =
-    value.typeParameters.params.length === 1 &&
+    getTypeArguments(value).params.length === 1 &&
     parser.language() === 'TypeScript'
-      ? value.typeParameters.params[0].type === 'TSTypeLiteral' &&
-        value.typeParameters.params[0].members.length === 0
-      : value.typeParameters.params[0].type === 'ObjectTypeAnnotation' &&
-        value.typeParameters.params[0].properties.length === 0;
+      ? getTypeArguments(value).params[0].type === 'TSTypeLiteral' &&
+        getTypeArguments(value).params[0].members.length === 0
+      : getTypeArguments(value).params[0].type === 'ObjectTypeAnnotation' &&
+        getTypeArguments(value).params[0].properties.length === 0;
 
   throwIfEventEmitterTypeIsUnsupported(
     hasteModuleName,
@@ -515,7 +528,7 @@ function buildEventEmitterSchema(
     typeAnnotationUntyped,
   );
   const eventTypeResolutionStatus = resolveTypeAnnotationFN(
-    typeAnnotation.typeParameters.params[0],
+    getTypeArguments(typeAnnotation).params[0],
     types,
     parser,
   );
@@ -529,13 +542,20 @@ function buildEventEmitterSchema(
 
   const eventTypeAnnotation = translateTypeAnnotation(
     hasteModuleName,
-    typeAnnotation.typeParameters.params[0],
+    getTypeArguments(typeAnnotation).params[0],
     types,
     aliasMap,
     enumMap,
     tryParse,
     cxxOnly,
     parser,
+  );
+
+  throwIfEventEmitterPayloadTypeIsUnsupported(
+    hasteModuleName,
+    getTypeArguments(typeAnnotation).params[0],
+    key.name,
+    eventTypeAnnotation,
   );
 
   return {
@@ -592,10 +612,10 @@ function buildSchemaFromConfigType(
       if (parsingErrors.length > 0) {
         /**
          * TODO(T77968131): We have two options:
-         *  - Throw the first error, but indicate there are more then one errors.
+         *  - Throw the first error, but indicate there are more than one error.
          *  - Display all errors, nicely formatted.
          *
-         * For the time being, we're just throw the first error.
+         * For the time being, we're just throwing the first error.
          **/
 
         throw parsingErrors[0];
@@ -628,7 +648,7 @@ function buildSchema(
     parser: Parser,
     translateTypeAnnotation: $FlowFixMe,
   ) => NativeModuleSchema,
-  Visitor: ({isComponent: boolean, isModule: boolean}) => {
+  Visitor: (v: {isComponent: boolean, isModule: boolean}) => {
     [type: string]: (node: $FlowFixMe) => void,
   },
   parser: Parser,
@@ -751,9 +771,9 @@ const buildModuleSchema = (
 ): NativeModuleSchema => {
   const language = parser.language();
   const types = parser.getTypes(ast);
-  const moduleSpecs = (Object.values(types): $ReadOnlyArray<$FlowFixMe>).filter(
-    t => parser.isModuleInterface(t),
-  );
+  const moduleSpecs = (
+    Object.values(types) as ReadonlyArray<$FlowFixMe>
+  ).filter(t => parser.isModuleInterface(t));
 
   throwIfModuleInterfaceNotFound(
     moduleSpecs.length,
@@ -793,7 +813,7 @@ const buildModuleSchema = (
         parser,
       )
     : {};
-  const properties: $ReadOnlyArray<$FlowFixMe> =
+  const properties: ReadonlyArray<$FlowFixMe> =
     language === 'Flow' ? moduleSpec.body.properties : moduleSpec.body.body;
 
   type PropertyShape =
@@ -907,7 +927,7 @@ const buildModuleSchema = (
  */
 function findNativeComponentType(
   statement: $FlowFixMe,
-  foundConfigs: Array<{[string]: string}>,
+  foundConfigs: Array<{[key: string]: string}>,
   parser: Parser,
 ): void {
   let declaration = statement.declaration;
@@ -928,7 +948,7 @@ function findNativeComponentType(
         parser.getTypeArgumentParamsFromDeclaration(declaration);
       const funcArgumentParams = declaration.arguments;
 
-      const nativeComponentType: {[string]: string} =
+      const nativeComponentType: {[key: string]: string} =
         parser.getNativeComponentType(typeArgumentParams, funcArgumentParams);
       if (funcArgumentParams.length > 1) {
         nativeComponentType.optionsExpression = funcArgumentParams[1];
@@ -1043,8 +1063,8 @@ function getCommandTypeNameAndOptionsExpression(
 }
 
 function propertyNames(
-  properties: $ReadOnlyArray<$FlowFixMe>,
-): $ReadOnlyArray<$FlowFixMe> {
+  properties: ReadonlyArray<$FlowFixMe>,
+): ReadonlyArray<$FlowFixMe> {
   return properties
     .map(property => property && property.key && property.key.name)
     .filter(Boolean);
@@ -1109,8 +1129,6 @@ function buildPropSchema(
   };
 }
 
-/* $FlowFixMe[missing-local-annot] The type annotation(s) required by Flow's
- * LTI update could not be added via codemod */
 function getEventArgument(
   argumentProps: PropAST,
   parser: Parser,
@@ -1132,7 +1150,7 @@ function getEventArgument(
 /* $FlowFixMe[signature-verification-failure] there's no flowtype for AST.
  * TODO(T108222691): Use flow-types for @babel/parser */
 function findComponentConfig(ast: $FlowFixMe, parser: Parser) {
-  const foundConfigs: Array<{[string]: string}> = [];
+  const foundConfigs: Array<{[key: string]: string}> = [];
 
   const defaultExports = ast.body.filter(
     node => node.type === 'ExportDefaultDeclaration',
@@ -1293,7 +1311,7 @@ function buildPropertiesForEvent(
 }
 
 function verifyPropNotAlreadyDefined(
-  props: $ReadOnlyArray<PropAST>,
+  props: ReadonlyArray<PropAST>,
   needleProp: PropAST,
 ) {
   const propName = needleProp.key.name;
@@ -1312,7 +1330,7 @@ function handleEventHandler(
     parser: Parser,
     typeAnnotation: $FlowFixMe,
     types: TypeDeclarationMap,
-    bubblingType: void | 'direct' | 'bubble',
+    bubblingType: ?('direct' | 'bubble'),
     paperName: ?$FlowFixMe,
   ) => EventArgumentReturnType,
 ): EventArgumentReturnType {
@@ -1320,7 +1338,7 @@ function handleEventHandler(
   const paperTopLevelNameDeprecated =
     parser.getPaperTopLevelNameDeprecated(typeAnnotation);
 
-  switch (typeAnnotation.typeParameters.params[0].type) {
+  switch (getTypeArguments(typeAnnotation).params[0].type) {
     case parser.nullLiteralTypeAnnotation:
     case parser.undefinedLiteralTypeAnnotation:
       return {
@@ -1331,7 +1349,7 @@ function handleEventHandler(
     default:
       return findEventArgumentsAndType(
         parser,
-        typeAnnotation.typeParameters.params[0],
+        getTypeArguments(typeAnnotation).params[0],
         types,
         eventType,
         paperTopLevelNameDeprecated,

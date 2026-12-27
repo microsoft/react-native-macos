@@ -23,7 +23,7 @@ type DefaultVirtualizedSectionT = {
 };
 
 export type SectionData<SectionItemT, SectionT = DefaultVirtualizedSectionT> =
-  | ($ReadOnly<SectionBase<SectionItemT, SectionT>> & SectionT)
+  | (Readonly<SectionBase<SectionItemT, SectionT>> & SectionT)
   | (SectionBase<SectionItemT, SectionT> & SectionT)
   | SectionT;
 
@@ -31,7 +31,7 @@ export type SectionBase<SectionItemT, SectionT = DefaultVirtualizedSectionT> = {
   /**
    * The data for rendering items in this section.
    */
-  data: $ReadOnlyArray<SectionItemT>,
+  data: ReadonlyArray<SectionItemT>,
   /**
    * Optional key to keep track of section re-ordering. If you don't plan on re-ordering sections,
    * the array index will be used by default.
@@ -59,7 +59,7 @@ type RequiredVirtualizedSectionListProps<
   ItemT,
   SectionT = DefaultVirtualizedSectionT,
 > = {
-  sections: $ReadOnlyArray<SectionData<ItemT, SectionT>>,
+  sections: ReadonlyArray<SectionData<ItemT, SectionT>>,
 };
 
 type OptionalVirtualizedSectionListProps<
@@ -103,7 +103,7 @@ type OptionalVirtualizedSectionListProps<
    * enabled by default on iOS because that is the platform standard there.
    */
   stickySectionHeadersEnabled?: boolean,
-  onEndReached?: ?({distanceFromEnd: number, ...}) => void,
+  onEndReached?: ?(v: {distanceFromEnd: number, ...}) => void,
 };
 
 export type VirtualizedSectionListProps<
@@ -131,16 +131,14 @@ type State = {childProps: VirtualizedListProps, ...};
  */
 class VirtualizedSectionList<
   ItemT,
-  SectionT: SectionBase<
-    ItemT,
+  SectionT extends SectionBase<ItemT, DefaultVirtualizedSectionT> =
     DefaultVirtualizedSectionT,
-  > = DefaultVirtualizedSectionT,
 > extends React.PureComponent<
   VirtualizedSectionListProps<ItemT, SectionT>,
   State,
 > {
   scrollToLocation(params: ScrollToLocationParamsType) {
-    let index = params.itemIndex;
+    let index = params.itemIndex + 1;
     for (let i = 0; i < params.sectionIndex; i++) {
       index += this.props.getItemCount(this.props.sections[i].data) + 2;
     }
@@ -149,10 +147,10 @@ class VirtualizedSectionList<
       return;
     }
     const listRef = this._listRef;
-    if (params.itemIndex > 0 && this.props.stickySectionHeadersEnabled) {
+    if (this.props.stickySectionHeadersEnabled) {
       const frame = listRef
         .__getListMetrics()
-        .getCellMetricsApprox(index - params.itemIndex, listRef.props);
+        .getCellMetricsApprox(index - params.itemIndex - 1, listRef.props);
       viewOffset += frame.length;
     }
     const toIndexParams: {
@@ -189,7 +187,7 @@ class VirtualizedSectionList<
     const listHeaderOffset = this.props.ListHeaderComponent ? 1 : 0;
 
     const stickyHeaderIndices = this.props.stickySectionHeadersEnabled
-      ? ([]: Array<number>)
+      ? ([] as Array<number>)
       : undefined;
 
     let itemCount = 0;
@@ -228,7 +226,7 @@ class VirtualizedSectionList<
 
   _getItem(
     props: VirtualizedSectionListProps<ItemT, SectionT>,
-    sections: ?$ReadOnlyArray<SectionData<ItemT, SectionT>>,
+    sections: ?ReadonlyArray<SectionData<ItemT, SectionT>>,
     index: number,
   ): ?ItemT {
     if (!sections) {
@@ -428,17 +426,19 @@ class VirtualizedSectionList<
 
   _setUpdateHighlightFor = (
     cellKey: string,
-    updateHighlightFn: ?(boolean) => void,
+    updateHighlightFn: ?(v: boolean) => void,
   ) => {
     if (updateHighlightFn != null) {
       this._updateHighlightMap[cellKey] = updateHighlightFn;
     } else {
-      // $FlowFixMe[prop-missing]
-      delete this._updateHighlightFor[cellKey];
+      delete this._updateHighlightMap[cellKey];
     }
   };
 
-  _setUpdatePropsFor = (cellKey: string, updatePropsFn: ?(boolean) => void) => {
+  _setUpdatePropsFor = (
+    cellKey: string,
+    updatePropsFn: ?(v: boolean) => void,
+  ) => {
     if (updatePropsFn != null) {
       this._updatePropsMap[cellKey] = updatePropsFn;
     } else {
@@ -448,7 +448,7 @@ class VirtualizedSectionList<
 
   _getSeparatorComponent(
     index: number,
-    info?: ?Object,
+    info?: ?any,
     listItemCount: number,
   ): ?(React.ComponentType<any> | React.MixedElement) {
     info = info || this._subExtractor(index);
@@ -470,15 +470,15 @@ class VirtualizedSectionList<
     return null;
   }
 
-  _updateHighlightMap: {[string]: (boolean) => void} = {};
-  _updatePropsMap: {[string]: void | (boolean => void)} = {};
+  _updateHighlightMap: {[key: string]: (v: boolean) => void} = {};
+  _updatePropsMap: {[key: string]: void | ((v: boolean) => void)} = {};
   _listRef: ?VirtualizedList;
   _captureRef = (ref: null | VirtualizedList) => {
     this._listRef = ref;
   };
 }
 
-type ItemWithSeparatorCommonProps<ItemT> = $ReadOnly<{
+type ItemWithSeparatorCommonProps<ItemT> = Readonly<{
   leadingItem: ?ItemT,
   leadingSection: ?Object,
   section: Object,
@@ -486,7 +486,7 @@ type ItemWithSeparatorCommonProps<ItemT> = $ReadOnly<{
   trailingSection: ?Object,
 }>;
 
-type ItemWithSeparatorProps<ItemT> = $ReadOnly<{
+type ItemWithSeparatorProps<ItemT> = Readonly<{
   ...ItemWithSeparatorCommonProps<ItemT>,
   LeadingSeparatorComponent: ?(React.ComponentType<any> | React.MixedElement),
   SeparatorComponent: ?(React.ComponentType<any> | React.MixedElement),
@@ -495,16 +495,16 @@ type ItemWithSeparatorProps<ItemT> = $ReadOnly<{
   item: ItemT,
   setSelfHighlightCallback: (
     cellKey: string,
-    updateFn: ?(boolean) => void,
+    updateFn: ?(v: boolean) => void,
   ) => void,
   setSelfUpdatePropsCallback: (
     cellKey: string,
-    updateFn: ?(boolean) => void,
+    updateFn: ?(v: boolean) => void,
   ) => void,
   prevCellKey?: ?string,
   updateHighlightFor: (prevCellKey: string, value: boolean) => void,
   updatePropsFor: (prevCellKey: string, value: Object) => void,
-  renderItem: Function,
+  renderItem: any,
   inverted: boolean,
 }>;
 
@@ -610,24 +610,22 @@ function ItemWithSeparator<ItemT>(
       LeadingSeparatorComponent
     ) : (
       // $FlowFixMe[not-a-component]
-      // $FlowFixMe[incompatible-type]
       <LeadingSeparatorComponent
         highlighted={leadingSeparatorHiglighted}
         {...leadingSeparatorProps}
       />
-    )): any);
+    )) as any);
   const separator =
     SeparatorComponent != null &&
     ((React.isValidElement(SeparatorComponent) ? (
       SeparatorComponent
     ) : (
       // $FlowFixMe[not-a-component]
-      // $FlowFixMe[incompatible-type]
       <SeparatorComponent
         highlighted={separatorHighlighted}
         {...separatorProps}
       />
-    )): any);
+    )) as any);
   const RenderSeparator = leadingSeparator || separator;
   const firstSeparator = inverted === false ? leadingSeparator : separator;
   const secondSeparator = inverted === false ? separator : leadingSeparator;
@@ -643,10 +641,8 @@ function ItemWithSeparator<ItemT>(
 
 const VirtualizedSectionListComponent = VirtualizedSectionList as component<
   ItemT,
-  SectionT: SectionBase<
-    ItemT,
+  SectionT extends SectionBase<ItemT, DefaultVirtualizedSectionT> =
     DefaultVirtualizedSectionT,
-  > = DefaultVirtualizedSectionT,
 >(
   ref?: React.RefSetter<
     interface {

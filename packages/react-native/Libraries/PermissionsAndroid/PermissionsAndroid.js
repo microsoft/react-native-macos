@@ -11,11 +11,16 @@
 import type {DialogOptions} from '../../src/private/specs_DEPRECATED/modules/NativeDialogManagerAndroid';
 
 import NativeDialogManagerAndroid from '../NativeModules/specs/NativeDialogManagerAndroid';
+import Platform from '../Utilities/Platform';
 import NativePermissionsAndroid from './NativePermissionsAndroid';
 import invariant from 'invariant';
 
-const Platform = require('../Utilities/Platform').default;
-
+/**
+ * PermissionsAndroid is deprecated and will be removed in a future release.
+ * Use `react-native-permissions` instead.
+ * @see https://github.com/zoontek/react-native-permissions
+ * @deprecated
+ */
 export type Rationale = {
   title: string,
   message: string,
@@ -31,7 +36,7 @@ const PERMISSION_REQUEST_RESULT = Object.freeze({
   NEVER_ASK_AGAIN: 'never_ask_again',
 });
 
-type PermissionsType = $ReadOnly<{
+type PermissionsType = Readonly<{
   READ_CALENDAR: 'android.permission.READ_CALENDAR',
   WRITE_CALENDAR: 'android.permission.WRITE_CALENDAR',
   CAMERA: 'android.permission.CAMERA',
@@ -75,10 +80,23 @@ type PermissionsType = $ReadOnly<{
   UWB_RANGING: 'android.permission.UWB_RANGING',
   POST_NOTIFICATIONS: 'android.permission.POST_NOTIFICATIONS',
   NEARBY_WIFI_DEVICES: 'android.permission.NEARBY_WIFI_DEVICES',
+  ACCESS_LOCAL_NETWORK: 'android.permission.ACCESS_LOCAL_NETWORK',
 }>;
 
+/**
+ * PermissionsAndroid is deprecated and will be removed in a future release.
+ * Use `react-native-permissions` instead.
+ * @see https://github.com/zoontek/react-native-permissions
+ * @deprecated
+ */
 export type PermissionStatus = 'granted' | 'denied' | 'never_ask_again';
-export type Permission = $Values<PermissionsType>;
+/**
+ * PermissionsAndroid is deprecated and will be removed in a future release.
+ * Use `react-native-permissions` instead.
+ * @see https://github.com/zoontek/react-native-permissions
+ * @deprecated
+ */
+export type Permission = Values<PermissionsType>;
 
 const PERMISSIONS = Object.freeze({
   READ_CALENDAR: 'android.permission.READ_CALENDAR',
@@ -125,16 +143,19 @@ const PERMISSIONS = Object.freeze({
   UWB_RANGING: 'android.permission.UWB_RANGING',
   POST_NOTIFICATIONS: 'android.permission.POST_NOTIFICATIONS',
   NEARBY_WIFI_DEVICES: 'android.permission.NEARBY_WIFI_DEVICES',
+  ACCESS_LOCAL_NETWORK: 'android.permission.ACCESS_LOCAL_NETWORK',
 }) as PermissionsType;
 
-/**
- * `PermissionsAndroid` provides access to Android M's new permissions model.
- *
- * See https://reactnative.dev/docs/permissionsandroid
- */
 class PermissionsAndroidImpl {
+  /**
+   * A list of specified "dangerous" permissions that require prompting the user.
+   */
   PERMISSIONS: PermissionsType = PERMISSIONS;
-  RESULTS: $ReadOnly<{
+
+  /**
+   * Possible results of a permission request.
+   */
+  RESULTS: Readonly<{
     DENIED: 'denied',
     GRANTED: 'granted',
     NEVER_ASK_AGAIN: 'never_ask_again',
@@ -168,10 +189,8 @@ class PermissionsAndroidImpl {
   }
 
   /**
-   * Returns a promise resolving to a boolean value as to whether the specified
-   * permissions has been granted
-   *
-   * See https://reactnative.dev/docs/permissionsandroid#check
+   * Check whether the specified permission has been granted. Returns a
+   * `Promise` resolving to a boolean.
    */
   check(permission: Permission): Promise<boolean> {
     if (Platform.OS !== 'android') {
@@ -222,10 +241,13 @@ class PermissionsAndroidImpl {
   }
 
   /**
-   * Prompts the user to enable a permission and returns a promise resolving to a
-   * string value indicating whether the user allowed or denied the request
+   * Prompt the user to enable a permission. Returns a `Promise` resolving to a
+   * `PermissionStatus` string indicating whether the user allowed or denied the
+   * request.
    *
-   * See https://reactnative.dev/docs/permissionsandroid#request
+   * If the optional `rationale` argument is provided, this function first
+   * checks with the OS whether it is necessary to show an explanatory dialog
+   * before presenting the system permission prompt.
    */
   async request(
     permission: Permission,
@@ -273,19 +295,19 @@ class PermissionsAndroidImpl {
   }
 
   /**
-   * Prompts the user to enable multiple permissions in the same dialog and
-   * returns an object with the permissions as keys and strings as values
-   * indicating whether the user allowed or denied the request
-   *
-   * See https://reactnative.dev/docs/permissionsandroid#requestmultiple
+   * Prompt the user to enable multiple permissions in a single dialog. Returns
+   * a `Promise` resolving to an object mapping each requested permission to its
+   * `PermissionStatus`.
    */
   requestMultiple(
     permissions: Array<Permission>,
-  ): Promise<{[permission: Permission]: PermissionStatus, ...}> {
+    // eslint-disable-next-line no-unused-vars
+  ): Promise<{[permission in Permission]: PermissionStatus}> {
     if (Platform.OS !== 'android') {
       console.warn(
         '"PermissionsAndroid" module works only for Android platform.',
       );
+      // $FlowFixMe[incompatible-type]
       return Promise.resolve({});
     }
 
@@ -293,11 +315,25 @@ class PermissionsAndroidImpl {
       NativePermissionsAndroid,
       'PermissionsAndroid is not installed correctly.',
     );
+    // $FlowFixMe[incompatible-indexer]
     // $FlowFixMe[incompatible-type]
     return NativePermissionsAndroid.requestMultiplePermissions(permissions);
   }
 }
 
+/**
+ * Provides access to Android M's (API 23+) permissions model. Handles prompts
+ * for "dangerous" permissions that require explicit user approval. On devices
+ * before SDK 23, permissions are automatically granted if listed in the
+ * manifest.
+ *
+ * PermissionsAndroid is deprecated and will be removed in a future release.
+ * Use `react-native-permissions` instead.
+ *
+ * @see https://github.com/zoontek/react-native-permissions
+ * @platform android
+ * @deprecated
+ */
 const PermissionsAndroidInstance: PermissionsAndroidImpl =
   new PermissionsAndroidImpl();
 export default PermissionsAndroidInstance;

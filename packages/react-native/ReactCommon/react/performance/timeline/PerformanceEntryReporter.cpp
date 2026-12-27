@@ -7,7 +7,10 @@
 
 #include "PerformanceEntryReporter.h"
 
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+#include <jsinspector-modern/ConsoleTaskOrchestrator.h>
 #include <jsinspector-modern/tracing/PerformanceTracer.h>
+#endif
 #include <react/featureflags/ReactNativeFeatureFlags.h>
 #include <react/timing/primitives.h>
 #include <reactperflogger/ReactPerfettoLogger.h>
@@ -28,11 +31,8 @@ std::vector<PerformanceEntryType> getSupportedEntryTypesInternal() {
       PerformanceEntryType::MEASURE,
       PerformanceEntryType::EVENT,
       PerformanceEntryType::LONGTASK,
+      PerformanceEntryType::RESOURCE,
   };
-
-  if (ReactNativeFeatureFlags::enableResourceTimingAPI()) {
-    supportedEntryTypes.emplace_back(PerformanceEntryType::RESOURCE);
-  }
 
   return supportedEntryTypes;
 }
@@ -346,12 +346,13 @@ void PerformanceEntryReporter::reportResourceTiming(
 void PerformanceEntryReporter::traceMark(
     const PerformanceMark& entry,
     UserTimingDetailProvider&& detailProvider) const {
-  auto& performanceTracer =
-      jsinspector_modern::tracing::PerformanceTracer::getInstance();
-
   if (ReactPerfettoLogger::isTracing()) {
     ReactPerfettoLogger::mark(entry.name, entry.startTime);
   }
+
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  auto& performanceTracer =
+      jsinspector_modern::tracing::PerformanceTracer::getInstance();
 
   if (performanceTracer.isTracing()) {
     performanceTracer.reportMark(
@@ -359,14 +360,22 @@ void PerformanceEntryReporter::traceMark(
         entry.startTime,
         detailProvider != nullptr ? detailProvider() : nullptr);
   }
+#else
+  (void)detailProvider;
+#endif
 }
 
 void PerformanceEntryReporter::traceMeasure(
     const PerformanceMeasure& entry,
     const std::optional<UserTimingDetailProvider>& detailProvider) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
   auto& performanceTracer =
       jsinspector_modern::tracing::PerformanceTracer::getInstance();
-  if (performanceTracer.isTracing() || ReactPerfettoLogger::isTracing()) {
+  const bool isInspectorTracing = performanceTracer.isTracing();
+#else
+  const bool isInspectorTracing = false;
+#endif
+  if (isInspectorTracing || ReactPerfettoLogger::isTracing()) {
     auto detail = detailProvider && detailProvider.has_value()
         ? (*detailProvider)()
         : nullptr;
@@ -380,10 +389,19 @@ void PerformanceEntryReporter::traceMeasure(
           detail != nullptr ? getTrackGroupFromDetail(detail) : std::nullopt);
     }
 
-    if (performanceTracer.isTracing()) {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+    if (isInspectorTracing) {
+      auto taskContext =
+          jsinspector_modern::ConsoleTaskOrchestrator::getInstance().top();
+
       performanceTracer.reportMeasure(
-          entry.name, entry.startTime, entry.duration, std::move(detail));
+          entry.name,
+          entry.startTime,
+          entry.duration,
+          std::move(detail),
+          taskContext ? taskContext->getSerializedStackTrace() : nullptr);
     }
+#endif
   }
 }
 

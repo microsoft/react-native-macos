@@ -20,36 +20,36 @@ import nullthrows from 'nullthrows';
 import {useInsertionEffect, useMemo, useRef} from 'react';
 
 type CompositeKey = {
-  style?: {[string]: CompositeKeyComponent},
-  [string]:
+  style?: {[key: string]: CompositeKeyComponent},
+  [key: string]:
     | CompositeKeyComponent
     | AnimatedEvent
-    | $ReadOnlyArray<mixed>
-    | $ReadOnly<{[string]: mixed}>,
+    | ReadonlyArray<unknown>
+    | Readonly<{[key: string]: unknown}>,
 };
 
 type CompositeKeyComponent =
   | AnimatedNode
-  | $ReadOnlyArray<CompositeKeyComponent | null>
-  | $ReadOnly<{[string]: CompositeKeyComponent}>;
+  | ReadonlyArray<CompositeKeyComponent | null>
+  | Readonly<{[key: string]: CompositeKeyComponent}>;
 
-type $ReadOnlyCompositeKey = $ReadOnly<{
-  style?: $ReadOnly<{[string]: CompositeKeyComponent}>,
-  [string]:
+type $ReadOnlyCompositeKey = Readonly<{
+  style?: Readonly<{[key: string]: CompositeKeyComponent}>,
+  [key: string]:
     | $ReadOnlyCompositeKeyComponent
     | AnimatedEvent
-    | $ReadOnlyArray<mixed>
-    | $ReadOnly<{[string]: mixed}>,
+    | ReadonlyArray<unknown>
+    | Readonly<{[key: string]: unknown}>,
 }>;
 
 type $ReadOnlyCompositeKeyComponent =
   | AnimatedNode
-  | $ReadOnlyArray<$ReadOnlyCompositeKeyComponent | null>
-  | $ReadOnly<{[string]: $ReadOnlyCompositeKeyComponent}>;
+  | ReadonlyArray<$ReadOnlyCompositeKeyComponent | null>
+  | Readonly<{[key: string]: $ReadOnlyCompositeKeyComponent}>;
 
 type AnimatedPropsMemoHook = (
-  () => AnimatedProps,
-  props: $ReadOnly<{[string]: mixed}>,
+  v0: () => AnimatedProps,
+  props: Readonly<{[key: string]: unknown}>,
 ) => AnimatedProps;
 
 /**
@@ -62,14 +62,14 @@ export function createAnimatedPropsMemoHook(
 ): AnimatedPropsMemoHook {
   return function useAnimatedPropsMemo(
     create: () => AnimatedProps,
-    props: $ReadOnly<{[string]: mixed}>,
+    props: Readonly<{[key: string]: unknown}>,
   ): AnimatedProps {
     const compositeKey = useMemo(
       () => createCompositeKeyForProps(props, allowlist),
       [props],
     );
 
-    const prevRef = useRef<?$ReadOnly<{
+    const prevRef = useRef<?Readonly<{
       compositeKey: typeof compositeKey,
       node: AnimatedProps,
     }>>();
@@ -107,7 +107,7 @@ export function createAnimatedPropsMemoHook(
  * returns null.
  */
 export function createCompositeKeyForProps(
-  props: $ReadOnly<{[string]: mixed}>,
+  props: Readonly<{[key: string]: unknown}>,
   allowlist: ?AnimatedPropsAllowlist,
 ): $ReadOnlyCompositeKey | null {
   let compositeKey: CompositeKey | null = null;
@@ -120,9 +120,8 @@ export function createCompositeKeyForProps(
     if (allowlist == null || hasOwn(allowlist, key)) {
       let compositeKeyComponent;
       if (key === 'style') {
-        // $FlowFixMe[incompatible-call] - `style` is a valid argument.
         // $FlowFixMe[incompatible-type] - `flattenStyle` returns an object.
-        const flatStyle: ?{[string]: mixed} = flattenStyle(value);
+        const flatStyle: ?{[key: string]: unknown} = flattenStyle(value);
         if (flatStyle != null) {
           compositeKeyComponent = createCompositeKeyForObject(
             flatStyle,
@@ -160,8 +159,8 @@ export function createCompositeKeyForProps(
  * If `array` contains no `AnimatedNode` instances, this returns null.
  */
 function createCompositeKeyForArray(
-  array: $ReadOnlyArray<mixed>,
-): $ReadOnlyArray<$ReadOnlyCompositeKeyComponent | null> | null {
+  array: ReadonlyArray<unknown>,
+): ReadonlyArray<$ReadOnlyCompositeKeyComponent | null> | null {
   let compositeKey: Array<$ReadOnlyCompositeKeyComponent | null> | null = null;
 
   for (let ii = 0, length = array.length; ii < length; ii++) {
@@ -200,10 +199,11 @@ function createCompositeKeyForArray(
  * If `object` contains no `AnimatedNode` instances, this returns null.
  */
 function createCompositeKeyForObject(
-  object: $ReadOnly<{[string]: mixed}>,
+  object: Readonly<{[key: string]: unknown}>,
   allowlist?: ?AnimatedStyleAllowlist,
-): $ReadOnly<{[string]: $ReadOnlyCompositeKeyComponent}> | null {
-  let compositeKey: {[string]: $ReadOnlyCompositeKeyComponent} | null = null;
+): Readonly<{[key: string]: $ReadOnlyCompositeKeyComponent}> | null {
+  let compositeKey: {[key: string]: $ReadOnlyCompositeKeyComponent} | null =
+    null;
 
   const keys = Object.keys(object);
   for (let ii = 0, length = keys.length; ii < length; ii++) {
@@ -222,7 +222,7 @@ function createCompositeKeyForObject(
       }
       if (compositeKeyComponent != null) {
         if (compositeKey == null) {
-          compositeKey = {} as {[string]: $ReadOnlyCompositeKeyComponent};
+          compositeKey = {} as {[key: string]: $ReadOnlyCompositeKeyComponent};
         }
         compositeKey[key] = compositeKeyComponent;
       }
@@ -353,8 +353,8 @@ function areCompositeKeyComponentsEqual(
 
 // Supported versions of JSC do not implement the newer Object.hasOwn. Remove
 // this shim when they do.
-// $FlowFixMe[method-unbinding]
 const _hasOwnProp = Object.prototype.hasOwnProperty;
-const hasOwn: (obj: $ReadOnly<{...}>, prop: string) => boolean =
-  // $FlowFixMe[method-unbinding]
+const hasOwn: (obj: Readonly<{...}>, prop: string) => boolean =
+  /* $FlowFixMe[invalid-this-arg] Error exposed after fixing this typing
+   * unsoundness in flow */
   Object.hasOwn ?? ((obj, prop) => _hasOwnProp.call(obj, prop));

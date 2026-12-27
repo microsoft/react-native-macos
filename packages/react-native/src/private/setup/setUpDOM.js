@@ -20,6 +20,16 @@ export default function setUpDOM() {
   initialized = true;
 
   polyfillGlobal(
+    'DOMException',
+    () => require('../webapis/errors/DOMException').default,
+  );
+
+  polyfillGlobal(
+    'structuredClone',
+    () => require('../webapis/structuredClone/structuredClone').default,
+  );
+
+  polyfillGlobal(
     'DOMRect',
     () => require('../webapis/geometry/DOMRect').default,
   );
@@ -72,5 +82,17 @@ export default function setUpDOM() {
   polyfillGlobal(
     'HTMLElement',
     () => require('../webapis/dom/nodes/ReactNativeElement').default,
+  );
+
+  polyfillGlobal('Event', () => require('../webapis/dom/events/Event').default);
+
+  polyfillGlobal(
+    'EventTarget',
+    () => require('../webapis/dom/events/EventTarget').default,
+  );
+
+  polyfillGlobal(
+    'CustomEvent',
+    () => require('../webapis/dom/events/CustomEvent').default,
   );
 }

@@ -6,6 +6,8 @@
  */
 
 #import "RCTSampleTurboModule.h"
+
+#import <React/RCTArrayBuffer.h>
 #import "RCTSampleTurboModulePlugin.h"
 
 #import <React/RCTAssert.h>
@@ -14,13 +16,15 @@
 #import <ReactCommon/RCTTurboModuleWithJSIBindings.h>
 #import <React/RCTUIKit.h> // [macOS]
 
+#include <span>
+
 using namespace facebook::react;
 
 @interface RCTSampleTurboModule () <RCTTurboModuleWithJSIBindings, RCTInitializing>
 @end
 
 @implementation RCTSampleTurboModule {
-  NSDictionary *_constants;
+  facebook::react::ModuleConstants<JS::NativeSampleTurboModule::Constants> _constants;
 }
 
 // Backward-compatible export
@@ -36,6 +40,7 @@ RCT_EXPORT_MODULE()
 {
 #if !TARGET_OS_OSX // [macOS]
 #if !TARGET_OS_VISION // [visionOS]
+    // ast-grep-ignore: common/objcpp/no-uiscreen-mainscreen
     UIScreen *mainScreen = UIScreen.mainScreen;
     CGSize screenSize = mainScreen.bounds.size;
 #else // [visionOS
@@ -46,11 +51,11 @@ RCT_EXPORT_MODULE()
     CGSize screenSize = mainScreen.frame.size;
 #endif // macOS]
 
-  _constants = @{
-    @"const1" : @YES,
-    @"const2" : @(screenSize.width),
-    @"const3" : @"something",
-  };
+  _constants = facebook::react::typedConstants<JS::NativeSampleTurboModule::Constants>({
+      .const1 = YES,
+      .const2 = screenSize.width,
+      .const3 = @"something",
+  });
 }
 
 - (dispatch_queue_t)methodQueue
@@ -71,15 +76,44 @@ RCT_EXPORT_MODULE()
   NSLog(@"Invalidating RCTSampleTurboModule...");
 }
 
-- (NSDictionary *)getConstants
+- (facebook::react::ModuleConstants<JS::NativeSampleTurboModule::Constants>)constantsToExport
 {
   return _constants;
 }
 
-// TODO: Remove once fully migrated to TurboModule.
-- (NSDictionary *)constantsToExport
+- (facebook::react::ModuleConstants<JS::NativeSampleTurboModule::Constants>)getConstants
 {
-  return [self getConstants];
+  return _constants;
+}
+
+- (void)getImageUrl:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"Exception", @"Not implemented", nil);
+}
+
+- (void)requestSamplePermission:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"Sample permissions are only available on Android", nil);
+}
+
+- (void)pickMedia:(NSString *_Nullable)mimeType
+          resolve:(RCTPromiseResolveBlock)resolve
+           reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"The photo picker sample is only available on Android", nil);
+}
+
+- (void)pickMultipleMedia:(NSString *_Nullable)mimeType
+                 maxItems:(double)maxItems
+                  resolve:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"E_UNSUPPORTED_PLATFORM", @"The photo picker sample is only available on Android", nil);
+}
+
+- (void)startSecondActivity
+{
+  // Android-only sample method.
 }
 
 #pragma mark - RCTTurboModuleWithJSIBindings
@@ -92,7 +126,7 @@ RCT_EXPORT_MODULE()
 
 #pragma mark - Spec Methods
 
-RCT_EXPORT_METHOD(voidFunc)
+- (void)voidFunc
 {
   // Nothing to do
   [self emitOnPress];
@@ -101,47 +135,47 @@ RCT_EXPORT_METHOD(voidFunc)
   [self emitOnSubmit:@[ @{@"a" : @1, @"b" : @"two"}, @{@"a" : @3, @"b" : @"four"} ]];
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSNumber *, getBool : (BOOL)arg)
+- (NSNumber *)getBool:(BOOL)arg
 {
   return @(arg);
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSNumber *, getEnum : (double)arg)
+- (NSNumber *)getEnum:(double)arg
 {
   return @(arg);
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSNumber *, getNumber : (double)arg)
+- (NSNumber *)getNumber:(double)arg
 {
   return @(arg);
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSString *, getString : (NSString *)arg)
+- (NSString *)getString:(NSString *)arg
 {
   return arg;
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSArray<id<NSObject>> *, getArray : (NSArray *)arg)
+- (NSArray<id<NSObject>> *)getArray:(NSArray *)arg
 {
   return arg;
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getObject : (NSDictionary *)arg)
+- (NSDictionary *)getObject:(NSDictionary *)arg
 {
   return arg;
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getUnsafeObject : (NSDictionary *)arg)
+- (NSDictionary *)getUnsafeObject:(NSDictionary *)arg
 {
   return arg;
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSNumber *, getRootTag : (double)arg)
+- (NSNumber *)getRootTag:(double)arg
 {
   return @(arg);
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getValue : (double)x y : (NSString *)y z : (NSDictionary *)z)
+- (NSDictionary *)getValue:(double)x y:(NSString *)y z:(NSDictionary *)z
 {
   return @{
     @"x" : @(x),
@@ -150,7 +184,34 @@ RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getValue : (double)x y : (NS
   };
 }
 
-RCT_EXPORT_METHOD(getValueWithCallback : (RCTResponseSenderBlock)callback)
+// The argument aliases the JS ArrayBuffer's bytes, so mutating in place is visible to JS.
+- (RCTArrayBuffer *)getArrayBuffer:(RCTArrayBuffer *)buffer
+{
+  auto *bytes = static_cast<uint8_t *>(buffer.mutableBytes);
+  if (bytes == nullptr) {
+    return buffer;
+  }
+
+  std::span<uint8_t> byteSpan(bytes, static_cast<size_t>(buffer.length));
+  for (auto &byte : byteSpan) {
+    byte = static_cast<uint8_t>(byte * 2);
+  }
+  return buffer;
+}
+
+- (RCTArrayBuffer *)createNativeBuffer:(double)size
+{
+  return [RCTArrayBuffer arrayBufferWithLength:(NSUInteger)size];
+}
+
+- (void)processAsyncBuffer:(RCTArrayBuffer *)payload
+                   resolve:(RCTPromiseResolveBlock)resolve
+                    reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(@(payload.length));
+}
+
+- (void)getValueWithCallback:(RCTResponseSenderBlock)callback
 {
   if (callback == nullptr) {
     return;
@@ -158,8 +219,7 @@ RCT_EXPORT_METHOD(getValueWithCallback : (RCTResponseSenderBlock)callback)
   callback(@[ @"value from callback!" ]);
 }
 
-RCT_EXPORT_METHOD(
-    getValueWithPromise : (BOOL)error resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+- (void)getValueWithPromise:(BOOL)error resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   if ((resolve == nullptr) || (reject == nullptr)) {
     return;
@@ -175,42 +235,42 @@ RCT_EXPORT_METHOD(
   }
 }
 
-RCT_EXPORT_METHOD(voidFuncThrows)
+- (void)voidFuncThrows
 {
-  NSException *myException = [NSException exceptionWithName:@"Excepption"
+  NSException *myException = [NSException exceptionWithName:@"Exception"
                                                      reason:@"Intentional exception from ObjC voidFuncThrows"
                                                    userInfo:nil];
   @throw myException;
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getObjectThrows : (NSDictionary *)arg)
+- (NSDictionary *)getObjectThrows:(NSDictionary *)arg
 {
-  NSException *myException = [NSException exceptionWithName:@"Excepption"
+  NSException *myException = [NSException exceptionWithName:@"Exception"
                                                      reason:@"Intentional exception from ObjC getObjectThrows"
                                                    userInfo:nil];
   @throw myException;
 }
 
-RCT_EXPORT_METHOD(promiseThrows : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+- (void)promiseThrows:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
-  NSException *myException = [NSException exceptionWithName:@"Excepption"
+  NSException *myException = [NSException exceptionWithName:@"Exception"
                                                      reason:@"Intentional exception from ObjC promiseThrows"
                                                    userInfo:nil];
   @throw myException;
 }
 
-RCT_EXPORT_METHOD(voidFuncAssert)
+- (void)voidFuncAssert
 {
   RCTAssert(false, @"Intentional assert from ObjC voidFuncAssert");
 }
 
-RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSDictionary *, getObjectAssert : (NSDictionary *)arg)
+- (NSDictionary *)getObjectAssert:(NSDictionary *)arg
 {
   RCTAssert(false, @"Intentional assert from ObjC getObjectAssert");
   return arg;
 }
 
-RCT_EXPORT_METHOD(promiseAssert : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+- (void)promiseAssert:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   RCTAssert(false, @"Intentional assert from ObjC promiseAssert");
 }

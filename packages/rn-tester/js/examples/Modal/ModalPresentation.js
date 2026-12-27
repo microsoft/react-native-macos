@@ -19,7 +19,7 @@ import {RNTesterThemeContext} from '../../components/RNTesterTheme';
 import RNTOption from '../../components/RNTOption';
 import * as React from 'react';
 import {useCallback, useContext, useState} from 'react';
-import {Modal, Platform, StyleSheet, Switch, Text, View} from 'react-native';
+import {Modal, Platform, StyleSheet, Switch, View} from 'react-native';
 
 const animationTypes = ['slide', 'none', 'fade'] as const;
 const presentationStyles = [
@@ -53,24 +53,24 @@ function ModalPresentation() {
   }, []);
 
   const [props, setProps] = useState<ModalProps>({
-    animationType: 'none',
-    transparent: false,
-    hardwareAccelerated: false,
-    statusBarTranslucent: false,
-    navigationBarTranslucent: false,
-    presentationStyle: Platform.select({
-      ios: 'fullScreen',
-      default: undefined,
-    }),
     allowSwipeDismissal: false,
-    supportedOrientations: Platform.select({
-      ios: ['portrait'],
-      default: undefined,
-    }),
+    animationType: 'none',
+    backdropColor: undefined,
+    hardwareAccelerated: false,
+    navigationBarTranslucent: false,
     onDismiss: undefined,
     onShow: undefined,
+    presentationStyle: Platform.select({
+      default: undefined,
+      ios: 'fullScreen',
+    }),
+    statusBarTranslucent: false,
+    supportedOrientations: Platform.select({
+      default: undefined,
+      ios: ['portrait'],
+    }),
+    transparent: false,
     visible: false,
-    backdropColor: undefined,
   });
   const presentationStyle = props.presentationStyle;
   const hardwareAccelerated = props.hardwareAccelerated;
@@ -83,7 +83,7 @@ function ModalPresentation() {
   const [currentOrientation, setCurrentOrientation] = useState('unknown');
 
   type OrientationChangeEvent = Parameters<
-    $NonMaybeType<ModalProps['onOrientationChange']>,
+    NonNullable<ModalProps['onOrientationChange']>,
   >[0];
   const onOrientationChange = (event: OrientationChangeEvent) =>
     setCurrentOrientation(event.nativeEvent.orientation);
@@ -99,8 +99,8 @@ function ModalPresentation() {
           onValueChange={enabled =>
             setProps(prev => ({
               ...prev,
-              statusBarTranslucent: enabled,
               navigationBarTranslucent: false,
+              statusBarTranslucent: enabled,
             }))
           }
         />
@@ -114,8 +114,8 @@ function ModalPresentation() {
           onValueChange={enabled => {
             setProps(prev => ({
               ...prev,
-              statusBarTranslucent: enabled,
               navigationBarTranslucent: enabled,
+              statusBarTranslucent: enabled,
             }));
           }}
         />
@@ -299,14 +299,14 @@ function ModalPresentation() {
         onOrientationChange={onOrientationChange}>
         <View style={styles.modalContainer}>
           <View style={[styles.modalInnerContainer, {backgroundColor}]}>
-            <Text testID="modal_animationType_text">
+            <RNTesterText testID="modal_animationType_text">
               This modal was presented with animationType: '
               {props.animationType}'
-            </Text>
+            </RNTesterText>
             {Platform.OS === 'ios' ? (
-              <Text>
+              <RNTesterText>
                 It is currently displayed in {currentOrientation} mode.
-              </Text>
+              </RNTesterText>
             ) : null}
             <RNTesterButton
               onPress={() => setProps(prev => ({...prev, visible: false}))}>
@@ -336,34 +336,18 @@ function ModalPresentation() {
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-  },
-  rowWithSpaceBetween: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
   block: {
-    borderColor: 'rgba(0,0,0, 0.1)',
     borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0, 0.1)',
     padding: 6,
   },
   inlineBlock: {
-    padding: 6,
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderColor: 'rgba(0,0,0, 0.1)',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    borderColor: 'rgba(0,0,0, 0.1)',
-    borderBottomWidth: 1,
-  },
-  title: {
-    margin: 3,
-    fontWeight: 'bold',
-  },
-  option: {
-    marginRight: 8,
-    marginTop: 6,
+    padding: 6,
   },
   modalContainer: {
     flex: 1,
@@ -374,16 +358,32 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 10,
   },
-  warning: {
+  option: {
+    marginRight: 8,
+    marginTop: 6,
+  },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  rowWithSpaceBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  title: {
+    fontWeight: 'bold',
     margin: 3,
-    fontSize: 12,
+  },
+  warning: {
     color: 'red',
+    fontSize: 12,
+    margin: 3,
   },
 });
 
-export default ({
-  title: 'Modal Presentation',
-  name: 'basic',
+export default {
   description: 'Modals can be presented with or without animation',
+  name: 'basic',
   render: (): React.Node => <ModalPresentation />,
-}: RNTesterModuleExample);
+  title: 'Modal Presentation',
+} as RNTesterModuleExample;

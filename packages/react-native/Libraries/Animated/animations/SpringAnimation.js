@@ -14,12 +14,13 @@ import type AnimatedValue from '../nodes/AnimatedValue';
 import type AnimatedValueXY from '../nodes/AnimatedValueXY';
 import type {AnimationConfig, EndCallback} from './Animation';
 
+import {getCurrentAnimationTime} from '../AnimationTimingUtils';
 import AnimatedColor from '../nodes/AnimatedColor';
 import * as SpringConfig from '../SpringConfig';
 import Animation from './Animation';
 import invariant from 'invariant';
 
-export type SpringAnimationConfig = $ReadOnly<{
+export type SpringAnimationConfig = Readonly<{
   ...AnimationConfig,
   toValue:
     | number
@@ -44,7 +45,7 @@ export type SpringAnimationConfig = $ReadOnly<{
   restSpeedThreshold?: number,
   velocity?:
     | number
-    | $ReadOnly<{
+    | Readonly<{
         x: number,
         y: number,
         ...
@@ -60,7 +61,7 @@ export type SpringAnimationConfig = $ReadOnly<{
   ...
 }>;
 
-export type SpringAnimationConfigSingle = $ReadOnly<{
+export type SpringAnimationConfigSingle = Readonly<{
   ...AnimationConfig,
   toValue: number,
   overshootClamping?: boolean,
@@ -78,7 +79,7 @@ export type SpringAnimationConfigSingle = $ReadOnly<{
   ...
 }>;
 
-opaque type SpringAnimationInternalState = $ReadOnly<{
+opaque type SpringAnimationInternalState = Readonly<{
   lastPosition: number,
   lastVelocity: number,
   lastTime: number,
@@ -89,21 +90,26 @@ export default class SpringAnimation extends Animation {
   _restDisplacementThreshold: number;
   _restSpeedThreshold: number;
   _lastVelocity: number;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _startPosition: number;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _lastPosition: number;
-  _fromValue: number;
+  _fromValue: number | undefined;
   _toValue: number;
   _stiffness: number;
   _damping: number;
   _mass: number;
   _initialVelocity: number;
   _delay: number;
-  _timeout: ?TimeoutID;
-  _startTime: number;
+  _timeout: ?ReturnType<typeof setTimeout>;
+  _startTime: number | undefined;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _lastTime: number;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _frameTime: number;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _onUpdate: (value: number) => void;
-  _animationFrame: ?AnimationFrameID;
+  _animationFrame: ?number;
   _platformConfig: ?PlatformConfig;
 
   constructor(config: SpringAnimationConfigSingle) {
@@ -168,7 +174,7 @@ export default class SpringAnimation extends Animation {
     invariant(this._mass > 0, 'Mass value must be greater than 0');
   }
 
-  __getNativeAnimationConfig(): $ReadOnly<{
+  __getNativeAnimationConfig(): Readonly<{
     damping: number,
     initialVelocity: number,
     iterations: number,
@@ -211,7 +217,7 @@ export default class SpringAnimation extends Animation {
     this._lastPosition = this._startPosition;
 
     this._onUpdate = onUpdate;
-    this._lastTime = Date.now();
+    this._lastTime = getCurrentAnimationTime();
     this._frameTime = 0.0;
 
     if (previousAnimation instanceof SpringAnimation) {
@@ -225,6 +231,7 @@ export default class SpringAnimation extends Animation {
 
     const start = () => {
       const useNativeDriver = this.__startAnimationIfNative(animatedValue);
+      // TODO: T274006331 - Remove js-only animation once shared backend is fully rolled out
       if (!useNativeDriver) {
         this.onUpdate();
       }
@@ -273,7 +280,7 @@ export default class SpringAnimation extends Animation {
     // computation and will continue on the next frame. It's better to have it
     // running at faster speed than jumping to the end.
     const MAX_STEPS = 64;
-    let now = Date.now();
+    let now = getCurrentAnimationTime();
     if (now > this._lastTime + MAX_STEPS) {
       now = this._lastTime + MAX_STEPS;
     }
@@ -358,12 +365,13 @@ export default class SpringAnimation extends Animation {
       this.__notifyAnimationEnd({finished: true});
       return;
     }
-    // $FlowFixMe[method-unbinding] added when improving typing for this parameters
+    // $FlowFixMe[invalid-tuple-arity]
     this._animationFrame = requestAnimationFrame(this.onUpdate.bind(this));
   }
 
   stop(): void {
     super.stop();
+    // $FlowFixMe[incompatible-type]
     clearTimeout(this._timeout);
     if (this._animationFrame != null) {
       global.cancelAnimationFrame(this._animationFrame);

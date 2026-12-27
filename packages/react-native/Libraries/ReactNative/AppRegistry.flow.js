@@ -4,34 +4,58 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
 import type {ViewStyleProp} from '../StyleSheet/StyleSheet';
 import type {RootTag} from '../Types/RootTagTypes';
-import type {IPerformanceLogger} from '../Utilities/createPerformanceLogger';
 import type {DisplayModeType} from './DisplayMode';
+import type {IPerformanceLogger} from './IPerformanceLogger.flow';
 
+import * as React from 'react';
+
+// $FlowFixMe[unclear-type]
 type HeadlessTask = (taskData: any) => Promise<void>;
 export type TaskProvider = () => HeadlessTask;
 
+// $FlowFixMe[unclear-type]
 export type ComponentProvider = () => React.ComponentType<any>;
 export type ComponentProviderInstrumentationHook = (
   component_: ComponentProvider,
   scopedPerformanceLogger: IPerformanceLogger,
+  // $FlowFixMe[unclear-type]
 ) => React.ComponentType<any>;
+export type RootConfig = Readonly<{
+  identifierPrefix?: string,
+  onCaughtError?: (
+    error: unknown,
+    errorInfo: {
+      readonly componentStack?: ?string,
+      readonly errorBoundary?: ?React.Component<unknown, unknown>,
+    },
+  ) => void,
+  onRecoverableError?: (
+    error: unknown,
+    errorInfo: {readonly componentStack?: ?string},
+  ) => void,
+  onUncaughtError?: (
+    error: unknown,
+    errorInfo: {readonly componentStack?: ?string},
+  ) => void,
+}>;
+
 export type AppConfig = {
   appKey: string,
   component?: ComponentProvider,
   run?: Runnable,
   section?: boolean,
+  renderRootOptions?: RootConfig,
   ...
 };
 export type AppParameters = {
-  initialProps: $ReadOnly<{[string]: mixed, ...}>,
+  initialProps: Readonly<{[key: string]: unknown, ...}>,
   rootTag: RootTag,
-  fabric?: boolean,
 };
 export type Runnable = (
   appParameters: AppParameters,
@@ -39,11 +63,15 @@ export type Runnable = (
 ) => void;
 export type Runnables = {[appKey: string]: Runnable};
 export type Registry = {
-  sections: $ReadOnlyArray<string>,
+  sections: ReadonlyArray<string>,
   runnables: Runnables,
   ...
 };
 export type WrapperComponentProvider = (
-  appParameters: Object,
+  appParameters?: AppParameters,
+  appKey?: string,
+  // $FlowFixMe[unclear-type]
 ) => React.ComponentType<any>;
-export type RootViewStyleProvider = (appParameters: Object) => ViewStyleProp;
+export type RootViewStyleProvider = (
+  appParameters: AppParameters,
+) => ViewStyleProp;

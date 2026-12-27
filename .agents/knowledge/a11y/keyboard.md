@@ -9,7 +9,7 @@ sources:
   - packages/react-native/Libraries/Components/TextInput/TextInput.js#focusable
   - packages/react-native/Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m#acceptsFirstResponder
   - packages/react-native/Libraries/AppDelegate/RCTAppDelegate.mm#autorecalculatesKeyViewLoop
-  - packages/rn-tester/RNTester/AppDelegate.mm#NSWindow
+  - packages/rn-tester/RNTester-macOS/AppDelegate.mm#NSWindow
   - packages/react-native/Libraries/NativeComponent/BaseViewConfig.macos.js#enableFocusRing
 verified: 2026-10-28
 rules: [one-tab-stop, test-recalculated-loop]

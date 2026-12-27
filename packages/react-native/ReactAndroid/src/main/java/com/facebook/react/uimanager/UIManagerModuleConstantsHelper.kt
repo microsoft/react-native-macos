@@ -10,7 +10,6 @@ package com.facebook.react.uimanager
 import androidx.annotation.VisibleForTesting
 import com.facebook.common.logging.FLog
 import com.facebook.react.common.build.ReactBuildConfig
-import com.facebook.react.internal.featureflags.ReactNativeNewArchitectureFeatureFlags.enableFabricRenderer
 import com.facebook.react.internal.featureflags.ReactNativeNewArchitectureFeatureFlags.useFabricInterop
 import java.util.Locale
 
@@ -37,8 +36,27 @@ internal object UIManagerModuleConstantsHelper {
           mapOf(
               "ViewManagerNames" to ArrayList<String?>(resolver.getViewManagerNames()),
               "LazyViewManagersEnabled" to true,
-          )
+          ),
       )
+
+  /**
+   * Generates [UIManagerModule] constants that contain only the names of the eager view managers,
+   * under `EagerViewManagerNames`. JS builds the config of each one on first use with
+   * `getConstantsForViewManager`, which returns the same config as [createConstants].
+   */
+  @JvmStatic
+  @JvmName("internal_createConstantsWithEagerViewManagerNames")
+  internal fun createConstantsWithEagerViewManagerNames(
+      eagerViewManagerNames: Collection<String>
+  ): MutableMap<String, Any> {
+    val constants: MutableMap<String, Any> = UIManagerModuleConstants.constants.toMutableMap()
+    constants["genericBubblingEventTypes"] = UIManagerModuleConstants.bubblingEventTypeConstants
+    constants["genericDirectEventTypes"] = UIManagerModuleConstants.directEventTypeConstants
+    if (eagerViewManagerNames.isNotEmpty()) {
+      constants["EagerViewManagerNames"] = ArrayList(eagerViewManagerNames)
+    }
+    return constants
+  }
 
   @JvmStatic
   val defaultExportableEventTypes: Map<String, Any>
@@ -144,7 +162,7 @@ internal object UIManagerModuleConstantsHelper {
     var viewManagerBubblingEvents: MutableMap<String, Any>? =
         viewManager.exportedCustomBubblingEventTypeConstants
     if (viewManagerBubblingEvents != null) {
-      if (enableFabricRenderer() && useFabricInterop()) {
+      if (!ReactBuildConfig.UNSTABLE_REMOVE_LEGACY_COMPONENT_INTEROP && useFabricInterop()) {
         // For Fabric, events needs to be fired with a "top" prefix.
         // For the sake of Fabric Interop, here we normalize events adding "top" in their
         // name if the user hasn't provided it.
@@ -161,7 +179,7 @@ internal object UIManagerModuleConstantsHelper {
         viewManager.exportedCustomDirectEventTypeConstants
     validateDirectEventNames(viewManager.getName(), viewManagerDirectEvents)
     if (viewManagerDirectEvents != null) {
-      if (enableFabricRenderer() && useFabricInterop()) {
+      if (!ReactBuildConfig.UNSTABLE_REMOVE_LEGACY_COMPONENT_INTEROP && useFabricInterop()) {
         // For Fabric, events needs to be fired with a "top" prefix.
         // For the sake of Fabric Interop, here we normalize events adding "top" in their
         // name if the user hasn't provided it.
@@ -192,7 +210,7 @@ internal object UIManagerModuleConstantsHelper {
 
   @VisibleForTesting
   internal fun normalizeEventTypes(
-      eventsToNormalize: MutableMap<String, Any>
+      eventsToNormalize: MutableMap<String, Any>,
   ): MutableMap<String, Any> {
     var events = eventsToNormalize
     val keysToNormalize: MutableSet<String> = hashSetOf()

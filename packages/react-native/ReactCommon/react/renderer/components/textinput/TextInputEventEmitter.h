@@ -7,11 +7,16 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/View.h>
 #include <react/renderer/attributedstring/AttributedString.h>
-#include <react/renderer/components/view/ViewEventEmitter.h>
 #if TARGET_OS_OSX // [macOS
 #include <react/renderer/components/view/MouseEvent.h>
 #endif // macOS]
+
+#include <string>
+#include <vector>
 
 namespace facebook::react {
 
@@ -30,6 +35,7 @@ class TextInputEventEmitter : public ViewEventEmitter {
     int eventCount;
     Size layoutMeasurement;
     Float zoomScale;
+    bool responderIgnoreScroll{false};
     Tag target;
  #if TARGET_OS_OSX // [macOS
     bool autoCorrectEnabled;
@@ -49,6 +55,19 @@ class TextInputEventEmitter : public ViewEventEmitter {
   };
 #endif // macOS]
 
+  enum class InputSuggestionKind { Base, SmartReply, PhotoSearch };
+
+  struct InputSuggestionMetrics {
+    InputSuggestionKind kind{InputSuggestionKind::Base};
+    // Set for `SmartReply`.
+    std::string smartReply;
+    // Set for `PhotoSearch`.
+    std::vector<std::string> whoValues;
+    std::vector<std::string> whatValues;
+    std::vector<std::string> whereValues;
+    std::vector<std::string> whenValues;
+  };
+
   void onFocus(const Metrics &textInputMetrics) const;
   void onBlur(const Metrics &textInputMetrics) const;
   void onChange(const Metrics &textInputMetrics) const;
@@ -64,14 +83,23 @@ class TextInputEventEmitter : public ViewEventEmitter {
   void onGrammarCheckChange(const Metrics &textInputMetrics) const;
   void onPaste(const PasteMetrics &pasteMetrics) const;
  #endif // macOS]
+  void onInsertInputSuggestion(const InputSuggestionMetrics &inputSuggestionMetrics) const;
 
- private:
+ protected:
+  /*
+   * For a platform's text input event emitter that adds its own events. They
+   * dispatch the shared text input payload, and can build on it with
+   * `textInputMetricsPayload`.
+   */
   void dispatchTextInputEvent(
       const std::string &name,
       const Metrics &textInputMetrics,
       bool includeSelectionState = false) const;
 
   void dispatchTextInputContentSizeChangeEvent(const std::string &name, const Metrics &textInputMetrics) const;
+
+  static jsi::Value
+  textInputMetricsPayload(jsi::Runtime &runtime, const Metrics &textInputMetrics, bool includeSelectionState);
 };
 
 } // namespace facebook::react

@@ -10,32 +10,13 @@
 
 import type {ConfigT, InputConfigT} from 'metro-config';
 
+import INTERNAL_CALLSITES_PATTERNS from './internalCallsites.json';
 import {getDefaultConfig as getBaseConfig, mergeConfig} from 'metro-config';
 
 export type {MetroConfig} from 'metro-config';
 
 const INTERNAL_CALLSITES_REGEX = new RegExp(
-  [
-    '/Libraries/BatchedBridge/MessageQueue\\.js$',
-    '/Libraries/Core/.+\\.js$',
-    '/Libraries/LogBox/.+\\.js$',
-    '/Libraries/Network/.+\\.js$',
-    '/Libraries/Pressability/.+\\.js$',
-    '/Libraries/Renderer/implementations/.+\\.js$',
-    '/Libraries/Utilities/.+\\.js$',
-    '/Libraries/vendor/.+\\.js$',
-    '/Libraries/WebSocket/.+\\.js$',
-    '/src/private/renderer/errorhandling/.+\\.js$',
-    '/metro-runtime/.+\\.js$',
-    '/node_modules/@babel/runtime/.+\\.js$',
-    '/node_modules/@react-native/js-polyfills/.+\\.js$',
-    '/node_modules/invariant/.+\\.js$',
-    '/node_modules/react-devtools-core/.+\\.js$',
-    '/node_modules/react-native/index.js$',
-    '/node_modules/react-refresh/.+\\.js$',
-    '/node_modules/scheduler/.+\\.js$',
-    '^\\[native code\\]$',
-  ]
+  INTERNAL_CALLSITES_PATTERNS
     // Make patterns work with both Windows and POSIX paths.
     .map(pathPattern => pathPattern.replaceAll('/', '[/\\\\]'))
     .join('|'),
@@ -59,12 +40,14 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
       unstable_conditionNames: ['react-native'],
     },
     serializer: {
-      // Note: This option is overridden in cli-plugin-metro (getOverrideConfig)
+      // NOTE: Overridden in community-cli-plugin
       getModulesRunBeforeMainModule: () => [
-        require.resolve('react-native/Libraries/Core/InitializeCore'),
+        require.resolve('react-native-macos/setup-env', {
+          paths: [projectRoot],
+        }), // [macOS]
       ],
       getPolyfills: () => require('@react-native/js-polyfills')(),
-      isThirdPartyModule({path: modulePath}: $ReadOnly<{path: string, ...}>) {
+      isThirdPartyModule({path: modulePath}: Readonly<{path: string, ...}>) {
         return (
           INTERNAL_CALLSITES_REGEX.test(modulePath) ||
           /(?:^|[/\\])node_modules[/\\]/.test(modulePath)
@@ -75,7 +58,7 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
       port: Number(process.env.RCT_METRO_PORT) || 8081,
     },
     symbolicator: {
-      customizeFrame: (frame: $ReadOnly<{file: ?string, ...}>) => {
+      customizeFrame: (frame: Readonly<{file: ?string, ...}>) => {
         const collapse = Boolean(
           frame.file != null && INTERNAL_CALLSITES_REGEX.test(frame.file),
         );
@@ -83,14 +66,9 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
       },
     },
     transformer: {
-      allowOptionalDependencies: true,
-      assetRegistryPath: 'react-native/Libraries/Image/AssetRegistry',
-      asyncRequireModulePath: require.resolve(
-        'metro-runtime/src/modules/asyncRequire',
-      ),
-      babelTransformerPath: require.resolve(
-        '@react-native/metro-babel-transformer',
-      ),
+      assetRegistryPath: 'react-native/asset-registry',
+      babelTransformerPath:
+        require.resolve('@react-native/metro-babel-transformer'),
       getTransformOptions: async () => ({
         transform: {
           experimentalImportSupport: false,
@@ -98,11 +76,7 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
         },
       }),
     },
-    watchFolders: [],
   };
-
-  // Set global hook so that the CLI can detect when this config has been loaded
-  global.__REACT_NATIVE_METRO_CONFIG_LOADED = true;
 
   const metroDefaults = getBaseConfig.getDefaultValues(projectRoot);
 

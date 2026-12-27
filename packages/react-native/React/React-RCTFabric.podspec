@@ -70,14 +70,18 @@ Pod::Spec.new do |s|
   s.dependency "RCTSwiftUIWrapper"
 
   add_dependency(s, "React-FabricImage")
+  add_dependency(s, "React-cxxreact")
   add_dependency(s, "React-Fabric", :additional_framework_paths => [
     "react/renderer/components/scrollview/platform/cxx",
+    "react/renderer/components/scrollview/platform/ios",
+    "react/renderer/components/legacyviewmanagerinterop/platform/ios",
     "react/renderer/components/view/platform/cxx",
     "react/renderer/imagemanager/platform/ios",
   ])
   add_dependency(s, "React-FabricComponents", :additional_framework_paths => [
     "react/renderer/textlayoutmanager/platform/ios",
     "react/renderer/components/scrollview/platform/cxx",
+    "react/renderer/components/scrollview/platform/ios",
     "react/renderer/components/text/platform/cxx",
     "react/renderer/components/textinput/platform/ios",
     "react/renderer/components/switch/iosswitch",
@@ -102,6 +106,7 @@ Pod::Spec.new do |s|
   add_dependency(s, "React-networking", :framework_name => 'React_networking')
   add_dependency(s, "React-renderercss")
   add_dependency(s, "React-RCTFBReactNativeSpec")
+  add_dependency(s, "React-cxxstableapi")
 
   depend_on_js_engine(s)
   add_rn_third_party_dependencies(s)
@@ -111,4 +116,6 @@ Pod::Spec.new do |s|
     test_spec.source_files = podspec_sources("Tests/**/*.{mm}", "")
     test_spec.framework = "XCTest"
   end
+
+  mark_as_react_native_build(s)
 end

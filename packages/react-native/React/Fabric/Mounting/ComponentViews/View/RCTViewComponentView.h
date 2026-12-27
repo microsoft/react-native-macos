@@ -10,16 +10,19 @@
 #import <React/RCTComponentViewProtocol.h>
 #import <React/RCTConstants.h>
 #import <React/RCTTouchableComponentViewProtocol.h>
+#import <React/RendererCore.h>
 #import <React/UIView+ComponentViewProtocol.h>
-#import <react/renderer/components/view/ViewEventEmitter.h>
-#import <react/renderer/components/view/ViewProps.h>
-#import <react/renderer/core/EventEmitter.h>
-#import <react/renderer/core/LayoutMetrics.h>
-#import <react/renderer/core/Props.h>
+#import <React/View.h>
 
 #if TARGET_OS_OSX // [macOS
 #include <react/renderer/components/view/MouseEvent.h>
 #endif // macOS]
+
+#include <memory>
+
+namespace facebook::react {
+class ImageManager;
+} // namespace facebook::react
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -72,6 +75,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, assign) UIEdgeInsets hitTestEdgeInsets;
 
 /**
+ * Used to load the `url()` entries of `backgroundImage`.
+ * Set by `RCTComponentViewRegistry` when it creates the view.
+ */
+- (void)setBackgroundImageManager:(std::shared_ptr<facebook::react::ImageManager>)imageManager;
+
+/**
  * Enforcing `call super` semantic for overridden methods from `RCTComponentViewProtocol`.
  * The methods update the instance variables.
  */
@@ -83,6 +92,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask NS_REQUIRES_SUPER;
 - (void)prepareForRecycle NS_REQUIRES_SUPER;
 - (RCTPlatformView *)betterHitTest:(CGPoint)point withEvent:(UIEvent *)event; // [macOS]
+#if TARGET_OS_TV
+- (UIView *)viewToFocus;
+- (void)focus;
+- (void)blur;
+#endif
 
 /*
  * This is the label that would be coopted by another element

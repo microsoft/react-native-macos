@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict
  * @format
  */
@@ -22,10 +23,25 @@ const PODS_LOCATIONS = [
 module.exports = {
   transform: {
     '^.+\\.(bmp|gif|jpg|jpeg|mp4|png|psd|svg|webp)$':
-      '<rootDir>/packages/react-native/jest/assetFileTransformer.js',
+      '<rootDir>/packages/jest-preset/jest/assetFileTransformer.js',
     '.*': './jest/preprocessor.js',
   },
-  setupFiles: ['./packages/react-native/jest/local-setup.js'],
+  resolver: './packages/jest-preset/jest/resolver.js',
+  moduleNameMapper: {
+    // `resolver.js` strips `exports`, so alias these subpaths to their `src/` impl.
+    '^react-native/react-private-interface$':
+      '<rootDir>/packages/react-native/src/react-private-interface.js',
+    '^react-native/setup-env$':
+      '<rootDir>/packages/react-native/src/setup-env.js',
+    '^react-native/unstable-internals-do-not-use$':
+      '<rootDir>/packages/react-native/src/unstable-internals-do-not-use.js',
+    // [macOS
+    // These mappers allow out-of-tree platforms tests to resolve RN imports
+    '^react-native/(.*)': '<rootDir>/packages/react-native/$1',
+    '^react-native$': '<rootDir>/packages/react-native/index.js',
+    // macOS]
+  },
+  setupFiles: ['./packages/jest-preset/jest/local-setup.js'],
   fakeTimers: {
     enableGlobally: true,
     legacyFakeTimers: false,
@@ -36,34 +52,27 @@ module.exports = {
   },
   // This allows running Meta-internal tests with the `-test.fb.js` suffix.
   testRegex: '/__tests__/.*-test(\\.fb)?\\.js$',
+  /** @type {ReadonlyArray<string>} */
   testPathIgnorePatterns: [
     '/node_modules/',
     '<rootDir>/packages/react-native/sdks',
     '<rootDir>/packages/react-native/Libraries/Renderer',
     '<rootDir>/packages/react-native/sdks/hermes/',
     ...PODS_LOCATIONS,
-  ] /*:: as $ReadOnlyArray<string> */,
+  ],
   transformIgnorePatterns: ['node_modules/(?!@react-native/)'],
   haste: {
     defaultPlatform: 'ios',
     platforms: ['ios', 'android', 'macos'], // [macOS]
   },
-  // [macOS
-  moduleNameMapper: {
-    // These mappers allow out-of-tree platforms tests to resolve RN imports
-    '^react-native/(.*)': '<rootDir>/packages/react-native/$1',
-    '^react-native$': '<rootDir>/packages/react-native/index.js',
-  },
-  // macOS]
-  moduleFileExtensions: [
-    'fb.js',
-    ...defaults.moduleFileExtensions,
-  ] /*:: as $ReadOnlyArray<string> */,
+  /** @type {ReadonlyArray<string>} */
+  moduleFileExtensions: ['fb.js', ...defaults.moduleFileExtensions],
+  /** @type {ReadonlyArray<string>} */
   modulePathIgnorePatterns: [
     'scripts/.*/__fixtures__/',
     '<rootDir>/packages/react-native/sdks/hermes/',
     ...PODS_LOCATIONS,
-  ] /*:: as $ReadOnlyArray<string> */,
+  ],
   unmockedModulePathPatterns: [
     'node_modules/react/',
     'packages/react-native/Libraries/Renderer',

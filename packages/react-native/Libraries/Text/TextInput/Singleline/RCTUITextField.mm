@@ -9,7 +9,6 @@
 
 #import <React/RCTBackedTextInputDelegateAdapter.h>
 #import <React/RCTBackedTextInputDelegate.h> // [macOS]
-#import <React/RCTTextAttributes.h>
 #import <React/RCTUtils.h>
 #import <React/UIView+React.h>
 
@@ -79,6 +78,19 @@
 
 @end
 #endif // macOS]
+
+#if !TARGET_OS_OSX // [macOS]
+@interface RCTBackedTextFieldDelegateAdapter (PendingTextInputEdit)
+- (void)invalidatePendingTextInputEdit;
+- (void)schedulePendingTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
+@end
+#endif // [macOS]
+
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+@interface RCTBackedTextFieldDelegateAdapter (InputSuggestion) <UITextFieldDelegate>
+@property (nonatomic, assign) BOOL handlesInputSuggestions;
+@end
+#endif
 
 @implementation RCTUITextField {
   RCTBackedTextFieldDelegateAdapter *_textInputDelegateAdapter;
@@ -506,6 +518,15 @@
     [textAttributes setValue:self.placeholderColor ?: [RCTPlatformColor placeholderTextColor]
                       forKey:NSForegroundColorAttributeName]; // [macOS]
 
+  // UITextField's placeholder label keeps the paragraph style of the previous placeholder and applies it to a
+  // placeholder that has none, so a line height that was removed from the text attributes would still be used.
+  // A paragraph style matching the label's initial one avoids that.
+  if (textAttributes[NSParagraphStyleAttributeName] == nil) {
+    NSMutableParagraphStyle *paragraphStyle = [NSMutableParagraphStyle new];
+    paragraphStyle.lineBreakMode = NSLineBreakByTruncatingTail;
+    textAttributes[NSParagraphStyleAttributeName] = paragraphStyle;
+  }
+
   return textAttributes;
 }
 
@@ -522,10 +543,19 @@
   return [super canPerformAction:action withSender:sender];
 }
 
+// UIKit queries this when the keyboard becomes active, including when the app returns to the
+// foreground. The default implementation calls `canPerformAction:` with `paste:`, which
+// synchronously queries the system pasteboard on the main thread and can hang the app. TextInput
+// only accepts text, so opt out of image paste; text paste is unaffected.
+- (BOOL)supportsImagePaste
+{
+  return NO;
+}
+
 - (void)buildMenuWithBuilder:(id<UIMenuBuilder>)builder
 {
 #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 170000
-  if (@available(iOS 17.0, *)) {
+  if (@available(iOS 17.0, tvOS 17.0, *)) {
     if (_contextMenuHidden) {
       [builder removeMenuForIdentifier:UIMenuAutoFill];
     }
@@ -688,6 +718,31 @@
 
   [super setSelectedTextRange:selectedTextRange];
 }
+
+#if !TARGET_OS_OSX // [macOS]
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (void)rct_setHandlesInputSuggestions:(BOOL)handlesInputSuggestions
+{
+  if (_textInputDelegateAdapter.handlesInputSuggestions == handlesInputSuggestions) {
+    return;
+  }
+  _textInputDelegateAdapter.handlesInputSuggestions = handlesInputSuggestions;
+  // UIKit caches which optional methods its delegate implements.
+  [super setDelegate:nil];
+  [super setDelegate:_textInputDelegateAdapter];
+}
+#endif
+
+- (void)rct_invalidatePendingTextInputEdit
+{
+  [_textInputDelegateAdapter invalidatePendingTextInputEdit];
+}
+
+- (void)rct_enqueueTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText
+{
+  [_textInputDelegateAdapter schedulePendingTextInputEditWithRange:range replacementText:replacementText];
+}
+#endif // [macOS]
 
 - (void)scrollRangeToVisible:(NSRange)range
 {

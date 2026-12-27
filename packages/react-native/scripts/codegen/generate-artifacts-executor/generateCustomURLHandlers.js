@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
@@ -11,9 +12,9 @@
 'use strict';
 
 const {TEMPLATES_FOLDER_PATH} = require('./constants');
-const {parseiOSAnnotations} = require('./utils');
-const fs = require('fs');
-const path = require('path');
+const {parseiOSAnnotations, writeFileSyncIfChanged} = require('./utils');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MODULES_PROTOCOLS_H_TEMPLATE_PATH = path.join(
   TEMPLATES_FOLDER_PATH,
@@ -26,14 +27,17 @@ const MODULES_PROTOCOLS_MM_TEMPLATE_PATH = path.join(
 );
 
 function generateCustomURLHandlers(
-  libraries /*: $ReadOnlyArray<$FlowFixMe> */,
-  outputDir /*: string */,
+  /** @type {ReadonlyArray<$FlowFixMe>} */ libraries,
+  /** @type {string} */ outputDir,
 ) {
   const iosAnnotations = parseiOSAnnotations(libraries);
 
-  const imageURLLoaderModules = new Set /*::<string>*/();
-  const imageDataDecoderModules = new Set /*::<string>*/();
-  const urlRequestHandlersModules = new Set /*::<string>*/();
+  /** @type {Set<string>} */
+  const imageURLLoaderModules = new Set();
+  /** @type {Set<string>} */
+  const imageDataDecoderModules = new Set();
+  /** @type {Set<string>} */
+  const urlRequestHandlersModules = new Set();
 
   // $FlowFixMe[missing-local-annot]]
   const wrapInArrayIfNecessary = value =>
@@ -105,13 +109,13 @@ function generateCustomURLHandlers(
 
   fs.mkdirSync(outputDir, {recursive: true});
 
-  fs.writeFileSync(
+  writeFileSyncIfChanged(
     path.join(outputDir, 'RCTModulesConformingToProtocolsProvider.mm'),
     finalMMFile,
   );
 
   const templateH = fs.readFileSync(MODULES_PROTOCOLS_H_TEMPLATE_PATH, 'utf8');
-  fs.writeFileSync(
+  writeFileSyncIfChanged(
     path.join(outputDir, 'RCTModulesConformingToProtocolsProvider.h'),
     templateH,
   );

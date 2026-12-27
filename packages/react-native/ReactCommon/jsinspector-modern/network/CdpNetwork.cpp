@@ -40,7 +40,8 @@ folly::dynamic Request::toDynamic() const {
     const std::string& url,
     uint16_t status,
     const Headers& headers,
-    int encodedDataLength) {
+    int encodedDataLength,
+    bool fromDiskCache) {
   return {
       .url = url,
       .status = status,
@@ -48,6 +49,7 @@ folly::dynamic Request::toDynamic() const {
       .headers = headers,
       .mimeType = mimeTypeFromHeaders(headers),
       .encodedDataLength = encodedDataLength,
+      .fromDiskCache = fromDiskCache,
   };
 }
 
@@ -60,6 +62,7 @@ folly::dynamic Response::toDynamic() const {
   result["headers"] = headersToDynamic(headers);
   result["mimeType"] = mimeType;
   result["encodedDataLength"] = encodedDataLength;
+  result["fromDiskCache"] = fromDiskCache;
 
   return result;
 }
@@ -79,6 +82,14 @@ folly::dynamic RequestWillBeSentParams::toDynamic() const {
   if (redirectResponse.has_value()) {
     params["redirectResponse"] = redirectResponse->toDynamic();
   }
+
+  return params;
+}
+
+folly::dynamic RequestServedFromCacheParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
 
   return params;
 }
@@ -137,6 +148,87 @@ folly::dynamic LoadingFinishedParams::toDynamic() const {
   params["requestId"] = requestId;
   params["timestamp"] = timestamp;
   params["encodedDataLength"] = encodedDataLength;
+
+  return params;
+}
+
+/* static */ WebSocketResponse WebSocketResponse::fromInputParams(
+    uint16_t status,
+    const Headers& headers) {
+  return {
+      .status = status,
+      .statusText = httpReasonPhrase(status),
+      .headers = headers,
+  };
+}
+
+folly::dynamic WebSocketResponse::toDynamic() const {
+  folly::dynamic result = folly::dynamic::object;
+
+  result["status"] = status;
+  result["statusText"] = statusText;
+  result["headers"] = headersToDynamic(headers);
+
+  return result;
+}
+
+folly::dynamic WebSocketFrame::toDynamic() const {
+  folly::dynamic result = folly::dynamic::object;
+
+  result["opcode"] = opcode;
+  result["mask"] = mask;
+  result["payloadData"] = payloadData;
+
+  return result;
+}
+
+folly::dynamic WebSocketCreatedParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
+  params["url"] = url;
+  params["initiator"] = initiator;
+
+  return params;
+}
+
+folly::dynamic WebSocketWillSendHandshakeRequestParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
+  params["timestamp"] = timestamp;
+  params["wallTime"] = wallTime;
+  params["request"] =
+      folly::dynamic::object("headers", headersToDynamic(headers));
+
+  return params;
+}
+
+folly::dynamic WebSocketHandshakeResponseReceivedParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
+  params["timestamp"] = timestamp;
+  params["response"] = response.toDynamic();
+
+  return params;
+}
+
+folly::dynamic WebSocketFrameParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
+  params["timestamp"] = timestamp;
+  params["response"] = response.toDynamic();
+
+  return params;
+}
+
+folly::dynamic WebSocketClosedParams::toDynamic() const {
+  folly::dynamic params = folly::dynamic::object;
+
+  params["requestId"] = requestId;
+  params["timestamp"] = timestamp;
 
   return params;
 }

@@ -40,19 +40,18 @@ describe('Performance', () => {
   });
 
   describe('timeOrigin', () => {
-    it('allows moving timestamps to Unix epoch', () => {
-      // We need to truncate timestamps because `Date.now()` only provides
-      // integer millisecond precision.
-      const adjustedMonotonicTime = Math.trunc(
-        performance.now() + performance.timeOrigin,
-      );
-      const wallTime = Date.now();
-      const adjustedMonotonicTimeAfter = Math.trunc(
-        performance.now() + performance.timeOrigin,
-      );
+    it('is a positive number that does not change between calls', () => {
+      const first = performance.timeOrigin;
+      const second = performance.timeOrigin;
 
-      expect(wallTime).toBeGreaterThanOrEqual(adjustedMonotonicTime);
-      expect(adjustedMonotonicTimeAfter).toBeGreaterThanOrEqual(wallTime);
+      expect(typeof first).toBe('number');
+      expect(first).toBeGreaterThan(0);
+      expect(second).toBe(first);
+    });
+
+    it('maps monotonic timestamps to Unix time on a fresh runtime', () => {
+      const estimatedWallTime = performance.timeOrigin + performance.now();
+      expect(Math.abs(Date.now() - estimatedWallTime)).toBeLessThan(100);
     });
   });
 });

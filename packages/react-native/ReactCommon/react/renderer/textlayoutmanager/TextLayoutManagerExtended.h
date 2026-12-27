@@ -7,43 +7,45 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <glog/logging.h>
 #include <cstddef>
 
+#include <React/Graphics.h>
 #include <react/renderer/attributedstring/AttributedStringBox.h>
 #include <react/renderer/attributedstring/ParagraphAttributes.h>
-#include <react/renderer/graphics/Size.h>
 #include <react/renderer/textlayoutmanager/TextLayoutManager.h>
 #include <react/renderer/textlayoutmanager/TextMeasureCache.h>
 
 namespace facebook::react {
 
 template <typename TextLayoutManagerT>
-concept TextLayoutManagerWithPreparedLayout = requires(
+concept TextLayoutManagerWithPreparedTextLayout = requires(
     TextLayoutManagerT textLayoutManager,
     AttributedString attributedString,
     ParagraphAttributes paragraphAttributes,
     TextLayoutContext layoutContext,
     LayoutConstraints layoutConstraints,
-    typename TextLayoutManagerT::PreparedLayout preparedLayout) {
-  sizeof(typename TextLayoutManagerT::PreparedLayout);
+    typename TextLayoutManagerT::PreparedTextLayout preparedTextLayout) {
+  sizeof(typename TextLayoutManagerT::PreparedTextLayout);
   {
     textLayoutManager.prepareLayout(attributedString, paragraphAttributes, layoutContext, layoutConstraints)
-  } -> std::same_as<typename TextLayoutManagerT::PreparedLayout>;
+  } -> std::same_as<typename TextLayoutManagerT::PreparedTextLayout>;
   {
-    textLayoutManager.measurePreparedLayout(preparedLayout, layoutContext, layoutConstraints)
+    textLayoutManager.measurePreparedLayout(preparedTextLayout, layoutContext, layoutConstraints)
   } -> std::same_as<TextMeasurement>;
 };
 
 namespace detail {
 template <typename T>
-struct PreparedLayoutT {
+struct PreparedTextLayoutT {
   using type = std::nullptr_t;
 };
 
-template <TextLayoutManagerWithPreparedLayout T>
-struct PreparedLayoutT<T> {
-  using type = typename T::PreparedLayout;
+template <TextLayoutManagerWithPreparedTextLayout T>
+struct PreparedTextLayoutT<T> {
+  using type = typename T::PreparedTextLayout;
 };
 
 /**
@@ -64,12 +66,12 @@ class TextLayoutManagerExtended {
     };
   }
 
-  static constexpr bool supportsPreparedLayout()
+  static constexpr bool supportsPreparedTextLayout()
   {
-    return TextLayoutManagerWithPreparedLayout<TextLayoutManagerT>;
+    return TextLayoutManagerWithPreparedTextLayout<TextLayoutManagerT>;
   }
 
-  using PreparedLayout = typename PreparedLayoutT<TextLayoutManagerT>::type;
+  using PreparedTextLayout = typename PreparedTextLayoutT<TextLayoutManagerT>::type;
 
   TextLayoutManagerExtended(const TextLayoutManagerT &textLayoutManager) : textLayoutManager_(textLayoutManager) {}
 
@@ -84,24 +86,24 @@ class TextLayoutManagerExtended {
     LOG(FATAL) << "Platform TextLayoutManager does not support measureLines";
   }
 
-  PreparedLayout prepareLayout(
+  PreparedTextLayout prepareLayout(
       const AttributedString &attributedString,
       const ParagraphAttributes &paragraphAttributes,
       const TextLayoutContext &layoutContext,
       const LayoutConstraints &layoutConstraints) const
   {
-    if constexpr (supportsPreparedLayout()) {
+    if constexpr (supportsPreparedTextLayout()) {
       return textLayoutManager_.prepareLayout(attributedString, paragraphAttributes, layoutContext, layoutConstraints);
     }
     LOG(FATAL) << "Platform TextLayoutManager does not support prepareLayout";
   }
 
   TextMeasurement measurePreparedLayout(
-      const PreparedLayout &layout,
+      const PreparedTextLayout &layout,
       const TextLayoutContext &layoutContext,
       const LayoutConstraints &layoutConstraints) const
   {
-    if constexpr (supportsPreparedLayout()) {
+    if constexpr (supportsPreparedTextLayout()) {
       return textLayoutManager_.measurePreparedLayout(layout, layoutContext, layoutConstraints);
     }
     LOG(FATAL) << "Platform TextLayoutManager does not support measurePreparedLayout";
@@ -114,10 +116,11 @@ class TextLayoutManagerExtended {
 
 using TextLayoutManagerExtended = detail::TextLayoutManagerExtended<TextLayoutManager>;
 
-struct MeasuredPreparedLayout {
+struct MeasuredPreparedTextLayout {
   LayoutConstraints layoutConstraints;
+  Float pointScaleFactor{1.0};
   TextMeasurement measurement;
-  TextLayoutManagerExtended::PreparedLayout preparedLayout{};
+  TextLayoutManagerExtended::PreparedTextLayout preparedTextLayout{};
 };
 
 } // namespace facebook::react

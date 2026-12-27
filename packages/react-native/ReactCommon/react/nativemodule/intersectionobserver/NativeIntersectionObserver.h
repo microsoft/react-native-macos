@@ -7,7 +7,13 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
+#if __has_include("FBReactNativeSpecJSI.h") // CocoaPod headers on Apple
+#include "FBReactNativeSpecJSI.h"
+#else
 #include <FBReactNativeSpec/FBReactNativeSpecJSI.h>
+#endif
 #include <react/renderer/bridging/bridging.h>
 #include <react/renderer/observers/intersection/IntersectionObserverManager.h>
 #include <optional>
@@ -31,6 +37,8 @@ using NativeIntersectionObserverObserveOptions = NativeIntersectionObserverNativ
     // rootThresholds
     std::optional<std::vector<Float>>,
     // rootMargin
+    std::optional<std::string>,
+    // scrollMargin
     std::optional<std::string>>;
 
 template <>

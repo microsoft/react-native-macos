@@ -15,11 +15,12 @@ import type {
   RNTesterModuleExample,
 } from '../../types/RNTesterTypes';
 
+import RNTesterText from '../../components/RNTesterText';
 import ExampleTextInput from './ExampleTextInput';
 import TextInputSharedExamples from './TextInputSharedExamples';
-import React from 'react';
+import * as React from 'react';
 import {useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 
 const ToggleDefaultPaddingExample = (): React.Node => {
   const [hasPadding, setHasPadding] = useState(false);
@@ -27,7 +28,38 @@ const ToggleDefaultPaddingExample = (): React.Node => {
   return (
     <View>
       <ExampleTextInput style={hasPadding ? {padding: 0} : null} />
-      <Text onPress={() => setHasPadding(!hasPadding)}>Toggle padding</Text>
+      <RNTesterText onPress={() => setHasPadding(!hasPadding)}>
+        Toggle padding
+      </RNTesterText>
+    </View>
+  );
+};
+
+const BoxShadowUnderlineColorExample = (): React.Node => {
+  const [underlineColor, setUnderlineColor] = useState<'transparent' | 'red'>(
+    'transparent',
+  );
+
+  return (
+    <View
+      testID="textinput-box-shadow-underline"
+      style={styles.boxShadowContainer}>
+      <Pressable
+        testID="textinput-box-shadow-underline-toggle"
+        onPress={() =>
+          setUnderlineColor(color => (color === 'red' ? 'transparent' : 'red'))
+        }>
+        <RNTesterText testID="textinput-box-shadow-underline-label">
+          {`underlineColorAndroid="${underlineColor}" (tap to change)`}
+        </RNTesterText>
+      </Pressable>
+      <View style={styles.boxShadowBackdrop}>
+        <ExampleTextInput
+          placeholder="The shadow stays black"
+          style={styles.boxShadow}
+          underlineColorAndroid={underlineColor}
+        />
+      </View>
     </View>
   );
 };
@@ -45,6 +77,18 @@ const styles = StyleSheet.create({
   },
   wrappedText: {
     maxWidth: 300,
+  },
+  boxShadowContainer: {
+    gap: 10,
+  },
+  boxShadowBackdrop: {
+    backgroundColor: '#e5e5e5',
+    padding: 20,
+  },
+  boxShadow: {
+    backgroundColor: 'white',
+    borderRadius: 8,
+    boxShadow: '0px 6px 10px 0px rgba(0, 0, 0, 0.4)',
   },
 });
 
@@ -313,12 +357,12 @@ const examples: Array<RNTesterModuleExample> = [
     render: function (): React.Node {
       return (
         <View>
-          <Text>
+          <RNTesterText>
             By default, text will respect Text Size accessibility setting on
             Android. It means that all font sizes will be increased or decreased
             depending on the value of the Text Size setting in the OS's Settings
             app.
-          </Text>
+          </RNTesterText>
           <ExampleTextInput
             placeholder="allowFontScaling = false"
             allowFontScaling={false}
@@ -338,11 +382,11 @@ const examples: Array<RNTesterModuleExample> = [
     render(): React.Node {
       return (
         <View testID={'max-font-size-multiplier'}>
-          <Text>
+          <RNTesterText>
             When allowFontScaling is enabled, you can use the
             maxFontSizeMultiplier prop to set an upper limit on how much the
             font size will be scaled.
-          </Text>
+          </RNTesterText>
           <ExampleTextInput
             allowFontScaling={true}
             maxFontSizeMultiplier={1}
@@ -375,7 +419,49 @@ const examples: Array<RNTesterModuleExample> = [
             autoComplete="one-time-code"
             placeholder="one-time-code"
           />
+          <ExampleTextInput
+            autoComplete="2fa-app-otp"
+            placeholder="2fa-app-otp"
+          />
+          <ExampleTextInput autoComplete="email-otp" placeholder="email-otp" />
+          <ExampleTextInput
+            autoComplete="flight-number"
+            placeholder="flight-number"
+          />
+          <ExampleTextInput
+            autoComplete="flight-confirmation-code"
+            placeholder="flight-confirmation-code"
+          />
+          <ExampleTextInput
+            autoComplete="gift-card-number"
+            placeholder="gift-card-number"
+          />
+          <ExampleTextInput
+            autoComplete="gift-card-pin"
+            placeholder="gift-card-pin"
+          />
+          <ExampleTextInput
+            autoComplete="loyalty-account-number"
+            placeholder="loyalty-account-number"
+          />
+          <ExampleTextInput
+            autoComplete="postal-address-unit"
+            placeholder="postal-address-unit"
+          />
+          <ExampleTextInput
+            autoComplete="postal-address-dependent-locality"
+            placeholder="postal-address-dependent-locality"
+          />
+          <ExampleTextInput
+            autoComplete="promo-code"
+            placeholder="promo-code"
+          />
           <ExampleTextInput autoComplete="sms-otp" placeholder="sms-otp" />
+          <ExampleTextInput autoComplete="upi-vpa" placeholder="upi-vpa" />
+          <ExampleTextInput
+            autoComplete="wifi-password"
+            placeholder="wifi-password"
+          />
         </View>
       );
     },
@@ -446,6 +532,15 @@ const examples: Array<RNTesterModuleExample> = [
     },
   },
   {
+    title: 'boxShadow and underlineColorAndroid',
+    name: 'boxShadowUnderlineColor',
+    description:
+      'Changing underlineColorAndroid tints the underline, not the box shadow',
+    render: function (): React.Node {
+      return <BoxShadowUnderlineColorExample />;
+    },
+  },
+  {
     title: 'Toggle Default Padding',
     render: function (): React.Node {
       return <ToggleDefaultPaddingExample />;
@@ -456,9 +551,9 @@ const examples: Array<RNTesterModuleExample> = [
     render: function (): React.Node {
       return (
         <View>
-          <Text>accessibilityLabel prop</Text>
+          <RNTesterText>accessibilityLabel prop</RNTesterText>
           <ExampleTextInput accessibilityLabel="This is Accessibility Label" />
-          <Text>aria-label prop</Text>
+          <RNTesterText>aria-label prop</RNTesterText>
           <ExampleTextInput aria-label="This is Aria Label" />
         </View>
       );
@@ -466,11 +561,11 @@ const examples: Array<RNTesterModuleExample> = [
   },
 ];
 
-module.exports = ({
-  displayName: (undefined: ?string),
+module.exports = {
+  displayName: undefined as ?string,
   title: 'TextInput',
   documentationURL: 'https://reactnative.dev/docs/textinput',
   category: 'Basic',
   description: 'Single and multi-line text inputs.',
   examples,
-}: RNTesterModule);
+} as RNTesterModule;

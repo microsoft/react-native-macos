@@ -127,7 +127,7 @@ function extractArrayElementType(
       };
     case 'TSUnionType':
       return {
-        type: 'StringLiteralUnionTypeAnnotation',
+        type: 'UnionTypeAnnotation',
         types: typeAnnotation.types.map(option => ({
           type: 'StringLiteralTypeAnnotation',
           value: parser.getLiteralValue(option),
@@ -175,10 +175,10 @@ function findEventArgumentsAndType(
   parser: Parser,
   typeAnnotation: $FlowFixMe,
   types: TypeDeclarationMap,
-  bubblingType: void | 'direct' | 'bubble',
+  bubblingType: ?('direct' | 'bubble'),
   paperName: ?$FlowFixMe,
 ): {
-  argumentProps: ?$ReadOnlyArray<$FlowFixMe>,
+  argumentProps: ?ReadonlyArray<$FlowFixMe>,
   paperTopLevelNameDeprecated: ?$FlowFixMe,
   bubblingType: ?'direct' | 'bubble',
 } {
@@ -238,7 +238,7 @@ function findEventArgumentsAndType(
 }
 
 // $FlowFixMe[unclear-type] TODO(T108222691): Use flow-types for @babel/parser
-type EventTypeAST = Object;
+type EventTypeAST = any;
 
 function buildEventSchema(
   types: TypeDeclarationMap,
@@ -280,10 +280,10 @@ function buildEventSchema(
 }
 
 function getEvents(
-  eventTypeAST: $ReadOnlyArray<EventTypeAST>,
+  eventTypeAST: ReadonlyArray<EventTypeAST>,
   types: TypeDeclarationMap,
   parser: Parser,
-): $ReadOnlyArray<EventTypeShape> {
+): ReadonlyArray<EventTypeShape> {
   return eventTypeAST
     .map(property => buildEventSchema(types, property, parser))
     .filter(Boolean);

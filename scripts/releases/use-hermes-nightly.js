@@ -10,10 +10,21 @@
 
 'use strict';
 
-const {updateHermesVersionsToNightly} = require('./utils/hermes-utils');
+const {getReactNativePackage} = require('../shared/monorepoUtils');
+const {updateHermesVersionsToPrebuilt} = require('./utils/hermes-utils');
 
 async function main() {
-  await updateHermesVersionsToNightly();
+  const {packageJson} = await getReactNativePackage();
+  const hermesCompilerVersion = packageJson.dependencies?.['hermes-compiler'];
+
+  if (hermesCompilerVersion != null && hermesCompilerVersion !== '0.0.0') {
+    console.log(
+      `Skipping hermes prebuilt update: hermes-compiler is pinned to ${hermesCompilerVersion}`,
+    );
+    return;
+  }
+
+  await updateHermesVersionsToPrebuilt();
 }
 
 if (require.main === module) {

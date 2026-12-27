@@ -7,12 +7,10 @@
  * @noformat
  * @nolint
  * @flow
- * @generated SignedSource<<cf323fc5ca893bab5669c7d321660412>>
+ * @generated SignedSource<<3d49c84c554efd5bf83f91375858a876>>
  */
 
 'use strict';
-
-import {BatchedBridge} from 'react-native/Libraries/ReactPrivate/ReactNativePrivateInterface';
 
 import type {ReactFabricType} from './ReactNativeTypes';
 
@@ -27,7 +25,8 @@ if (__DEV__) {
 global.RN$stopSurface = ReactFabric.stopSurface;
 
 if (global.RN$Bridgeless !== true) {
-  BatchedBridge.registerCallableModule('ReactFabric', ReactFabric);
+  const {registerCallableModule} = require('react-native');
+  registerCallableModule('ReactFabric', ReactFabric);
 }
 
 export default ReactFabric;

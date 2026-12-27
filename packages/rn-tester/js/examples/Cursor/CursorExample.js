@@ -9,10 +9,11 @@
  */
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {CursorValue} from 'react-native/Libraries/StyleSheet/StyleSheetTypes';
+import type {CursorValue} from 'react-native';
 
+import RNTesterText from '../../components/RNTesterText';
 import * as React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 const styles = StyleSheet.create({
   invisibleBox: {
@@ -84,7 +85,7 @@ function CursorExampleViewFlattening(): React.Node {
   return (
     <View style={styles.row}>
       <View style={[styles.invisibleBox, styles.centerContent, styles.pointer]}>
-        <Text>pointer</Text>
+        <RNTesterText>pointer</RNTesterText>
       </View>
     </View>
   );
@@ -95,7 +96,7 @@ function CursorExampleViewFlattening(): React.Node {
 function BoxWithCursor({cursor}: {cursor: CursorValue}): React.Node {
   return (
     <View style={{cursor, padding: 10, borderWidth: 1}}>
-      <Text style={{fontSize: 11}}>{cursor}</Text>
+      <RNTesterText style={{fontSize: 11}}>{cursor}</RNTesterText>
     </View>
   );
 }
@@ -169,7 +170,7 @@ exports.examples = [
     render: CursorExamplePointer,
   },
   {
-    title: 'Pointer',
+    title: 'View flattening',
     description: 'Views with a cursor do not get flattened',
     render: CursorExampleViewFlattening,
   },

@@ -10,19 +10,18 @@
 
 import type {ExtendedError} from '../../../../Libraries/Core/ExtendedError';
 
-import ExceptionsManager, {
-  SyntheticError,
-} from '../../../../Libraries/Core/ExceptionsManager';
+import ExceptionsManager from '../../../../Libraries/Core/ExceptionsManager';
+import SyntheticError from '../../errorreporting/SyntheticError';
 import * as React from 'react';
 
 type ErrorInfo = {
-  +componentStack?: ?string,
+  readonly componentStack?: ?string,
   // $FlowFixMe[unclear-type] unknown props and state.
-  +errorBoundary?: ?React.Component<any, any>,
+  readonly errorBoundary?: ?React.Component<any, any>,
 };
 
 function getExtendedError(
-  errorValue: mixed,
+  errorValue: unknown,
   errorInfo: ErrorInfo,
 ): ExtendedError {
   let error;
@@ -30,23 +29,16 @@ function getExtendedError(
   // Typically, `errorValue` should be an error. However, other values such as
   // strings (or even null) are sometimes thrown.
   if (errorValue instanceof Error) {
-    /* $FlowFixMe[class-object-subtyping] added when improving typing for
-     * this parameters */
     // $FlowFixMe[incompatible-type]
-    error = (errorValue: ExtendedError);
+    error = errorValue as ExtendedError;
   } else if (typeof errorValue === 'string') {
-    /* $FlowFixMe[class-object-subtyping] added when improving typing for
-     * this parameters */
     // $FlowFixMe[incompatible-type]
-    error = (new SyntheticError(errorValue): ExtendedError);
+    error = new SyntheticError(errorValue) as ExtendedError;
   } else {
-    /* $FlowFixMe[class-object-subtyping] added when improving typing for
-     * this parameters */
     // $FlowFixMe[incompatible-type]
-    error = (new SyntheticError('Unspecified error'): ExtendedError);
+    error = new SyntheticError('Unspecified error') as ExtendedError;
   }
   try {
-    // $FlowFixMe[incompatible-use] this is in try/catch.
     error.componentStack = errorInfo.componentStack;
     error.isComponentError = true;
   } catch {
@@ -56,14 +48,17 @@ function getExtendedError(
   return error;
 }
 
-export function onUncaughtError(errorValue: mixed, errorInfo: ErrorInfo): void {
+export function onUncaughtError(
+  errorValue: unknown,
+  errorInfo: ErrorInfo,
+): void {
   const error = getExtendedError(errorValue, errorInfo);
 
   // Uncaught errors are fatal.
   ExceptionsManager.handleException(error, true);
 }
 
-export function onCaughtError(errorValue: mixed, errorInfo: ErrorInfo): void {
+export function onCaughtError(errorValue: unknown, errorInfo: ErrorInfo): void {
   const error = getExtendedError(errorValue, errorInfo);
 
   // Caught errors are not fatal.
@@ -71,7 +66,7 @@ export function onCaughtError(errorValue: mixed, errorInfo: ErrorInfo): void {
 }
 
 export function onRecoverableError(
-  errorValue: mixed,
+  errorValue: unknown,
   errorInfo: ErrorInfo,
 ): void {
   const error = getExtendedError(errorValue, errorInfo);

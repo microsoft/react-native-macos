@@ -13,16 +13,15 @@
  * See https://websockets.spec.whatwg.org/#the-closeevent-interface.
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type {EventInit} from '../../dom/events/Event';
 
 import Event from '../../dom/events/Event';
+import setWebInterfaceToStringTag from '../../webidl/setWebInterfaceToStringTag';
 
 export interface CloseEventInit extends EventInit {
-  +wasClean?: boolean;
-  +code?: number;
-  +reason?: string;
+  readonly wasClean?: boolean;
+  readonly code?: number;
+  readonly reason?: string;
 }
 
 export default class CloseEvent extends Event {
@@ -38,15 +37,20 @@ export default class CloseEvent extends Event {
     this._reason = options?.reason != null ? String(options.reason) : '';
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get wasClean(): boolean {
     return this._wasClean;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get code(): number {
     return this._code;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get reason(): string {
     return this._reason;
   }
 }
+
+setWebInterfaceToStringTag(CloseEvent.prototype, 'CloseEvent');

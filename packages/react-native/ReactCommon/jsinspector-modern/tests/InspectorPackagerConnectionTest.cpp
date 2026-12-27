@@ -6,21 +6,12 @@
  */
 
 #include <fmt/format.h>
-#include <folly/dynamic.h>
-#include <folly/executors/ManualExecutor.h>
-#include <folly/executors/QueuedImmediateExecutor.h>
 #include <folly/json.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <jsinspector-modern/InspectorInterfaces.h>
-#include <jsinspector-modern/InspectorPackagerConnection.h>
-
-#include <memory>
-
 #include "FollyDynamicMatchers.h"
-#include "InspectorMocks.h"
-#include "UniquePtrFactory.h"
+#include "InspectorPackagerConnectionTest.h"
 
 using namespace ::testing;
 using namespace std::literals::chrono_literals;
@@ -28,115 +19,6 @@ using namespace std::literals::string_literals;
 using folly::dynamic, folly::toJson;
 
 namespace facebook::react::jsinspector_modern {
-
-namespace {
-
-template <typename Executor>
-class InspectorPackagerConnectionTestBase : public testing::Test {
- protected:
-  InspectorPackagerConnectionTestBase()
-      : packagerConnection_(
-            InspectorPackagerConnection{
-                "ws://mock-host:12345",
-                "my-device",
-                "my-app",
-                packagerConnectionDelegates_.make_unique(asyncExecutor_)}) {
-    auto makeSocket = webSockets_.lazily_make_unique<
-        const std::string&,
-        std::weak_ptr<IWebSocketDelegate>>();
-    ON_CALL(*packagerConnectionDelegate(), connectWebSocket(_, _))
-        .WillByDefault([makeSocket](auto&&... args) {
-          auto socket = makeSocket(std::forward<decltype(args)>(args)...);
-          socket->getDelegate().didOpen();
-          return std::move(socket);
-        });
-    EXPECT_CALL(*packagerConnectionDelegate(), connectWebSocket(_, _))
-        .Times(AnyNumber());
-  }
-
-  void TearDown() override {
-    // Forcibly clean up all pages currently registered with the inspector in
-    // order to isolate state between tests. NOTE: Using TearDown instead of a
-    // destructor so that we can use FAIL() etc.
-    std::vector<int> pagesToRemove;
-    auto pages = getInspectorInstance().getPages();
-    int liveConnectionCount = 0;
-    for (size_t i = 0; i != localConnections_.objectsVended(); ++i) {
-      if (localConnections_[i] != nullptr) {
-        liveConnectionCount++;
-        // localConnections_[i] is a strict mock and will complain when we
-        // removePage if the call is unexpected.
-        EXPECT_CALL(*localConnections_[i], disconnect());
-      }
-    }
-    for (auto& page : pages) {
-      getInspectorInstance().removePage(page.id);
-    }
-    if (!pages.empty() && (liveConnectionCount != 0)) {
-      if (!::testing::Test::HasFailure()) {
-        FAIL()
-            << "Test case ended with " << liveConnectionCount
-            << " open connection(s) and " << pages.size()
-            << " registered page(s). You must manually call removePage for each page.";
-      }
-    }
-    ::testing::Test::TearDown();
-  }
-
-  MockInspectorPackagerConnectionDelegate* packagerConnectionDelegate() {
-    // We only create one PackagerConnectionDelegate per test.
-    EXPECT_EQ(packagerConnectionDelegates_.objectsVended(), 1);
-    return packagerConnectionDelegates_[0];
-  }
-
-  Executor asyncExecutor_;
-
-  UniquePtrFactory<MockInspectorPackagerConnectionDelegate>
-      packagerConnectionDelegates_;
-  /**
-   * webSockets_ will hold the WebSocket instance(s) owned by
-   * packagerConnection_ while also allowing us to access them during
-   * the test. We can send messages *to* packagerConnection_ by
-   * calling webSockets_[i]->getDelegate().didReceiveMessage(...). Messages
-   * *from* packagerConnection_ will be found as calls to
-   * webSockets_[i]->send, which is a mock method installed by gmock.
-   * These are strict mocks, so method calls will fail if they are not
-   * expected with a corresponding call to EXPECT_CALL(...) - for example
-   * if unexpected WebSocket messages are sent.
-   */
-  UniquePtrFactory<StrictMock<MockWebSocket>> webSockets_;
-  /**
-   * localConnections_ will hold the LocalConnection instances owned
-   * by packagerConnection_ while also allowing us to access them
-   * during the test.
-   * These are strict mocks, so method calls will fail if they are not
-   * expected with a corresponding call to EXPECT_CALL(...).
-   */
-  UniquePtrFactory<StrictMock<MockLocalConnection>> localConnections_;
-  std::optional<InspectorPackagerConnection> packagerConnection_;
-};
-
-using InspectorPackagerConnectionTest =
-    InspectorPackagerConnectionTestBase<folly::QueuedImmediateExecutor>;
-
-/**
- * Fixture class for tests that run on a ManualExecutor. Work scheduled
- * on the executor is *not* run automatically; it must be manually advanced
- * in the body of the test.
- */
-class InspectorPackagerConnectionTestAsync
-    : public InspectorPackagerConnectionTestBase<folly::ManualExecutor> {
- public:
-  virtual void TearDown() override {
-    // Assert there are no pending tasks on the ManualExecutor.
-    auto tasksCleared = asyncExecutor_.clear();
-    EXPECT_EQ(tasksCleared, 0)
-        << "There were still pending tasks on asyncExecutor_ at the end of the test. Use advance() or run() as needed.";
-    InspectorPackagerConnectionTestBase<folly::ManualExecutor>::TearDown();
-  }
-};
-
-} // namespace
 
 TEST_F(InspectorPackagerConnectionTest, TestConnectThenDestroy) {
   packagerConnection_->connect();
@@ -237,8 +119,10 @@ TEST_F(InspectorPackagerConnectionTest, TestGetPages) {
                        AtJsonPtr("/app", Eq("my-app")),
                        AtJsonPtr("/capabilities/nativePageReloads", Eq(true)),
                        AtJsonPtr(
-                           "/capabilities/nativeSourceCodeFetching",
-                           Eq(false))),
+                           "/capabilities/nativeSourceCodeFetching", Eq(false)),
+                       AtJsonPtr(
+                           "/capabilities/supportsMultipleDebuggers",
+                           Eq(true))),
                    AllOf(
                        AtJsonPtr("/id", Eq(std::to_string(pageId2))),
                        AtJsonPtr("/title", Eq("my-app (my-device)")),
@@ -248,8 +132,10 @@ TEST_F(InspectorPackagerConnectionTest, TestGetPages) {
                        AtJsonPtr("/app", Eq("my-app")),
                        AtJsonPtr("/capabilities/nativePageReloads", Eq(true)),
                        AtJsonPtr(
-                           "/capabilities/nativeSourceCodeFetching",
-                           Eq(false)))}))))))
+                           "/capabilities/nativeSourceCodeFetching", Eq(false)),
+                       AtJsonPtr(
+                           "/capabilities/supportsMultipleDebuggers",
+                           Eq(true)))}))))))
       .RetiresOnSaturation();
   webSockets_[0]->getDelegate().didReceiveMessage(R"({
       "event": "getPages"
@@ -352,6 +238,7 @@ TEST_F(InspectorPackagerConnectionTest, TestSendReceiveEvents) {
   localConnections_[0]->getRemoteConnection().onDisconnect();
 
   EXPECT_CALL(*localConnections_[0], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 }
 
@@ -437,6 +324,7 @@ TEST_F(InspectorPackagerConnectionTest, TestSendReceiveEventsToMultiplePages) {
 
   for (int i = 0; i < kNumPages; ++i) {
     EXPECT_CALL(*localConnections_[i], disconnect()).RetiresOnSaturation();
+    expectDisconnectSentToPackager(pageIds[i]);
     getInspectorInstance().removePage(pageIds[i]);
   }
 }
@@ -480,6 +368,7 @@ TEST_F(InspectorPackagerConnectionTest, TestSendEventToAllConnections) {
   })");
 
   EXPECT_CALL(*localConnections_[0], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 }
 
@@ -662,6 +551,7 @@ TEST_F(
         }})",
           toJson(std::to_string(pageId))));
   EXPECT_FALSE(localConnections_[0]);
+  EXPECT_EQ(localConnections_.objectsVended(), 1);
 }
 
 TEST_F(InspectorPackagerConnectionTest, TestMultipleDisconnect) {
@@ -1011,10 +901,51 @@ TEST_F(InspectorPackagerConnectionTest, TestDestroyConnectionOnPageRemoved) {
           toJson(std::to_string(pageId))));
   EXPECT_TRUE(localConnections_[0]);
 
-  // Remove the page.
+  // Remove the page. The packager is notified so it can close the frontend.
   EXPECT_CALL(*localConnections_[0], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
   EXPECT_FALSE(localConnections_[0]);
+}
+
+TEST_F(
+    InspectorPackagerConnectionTestAsync,
+    TestPageRemovedSendsSingleDisconnectWhenTargetCallsOnDisconnect) {
+  // Configure gmock to expect calls in a specific order.
+  InSequence mockCallsMustBeInSequence;
+
+  packagerConnection_->connect();
+  auto pageId = getInspectorInstance().addPage(
+      "mock-description",
+      "mock-vm",
+      localConnections_
+          .lazily_make_unique<std::unique_ptr<IRemoteConnection>>());
+
+  // Connect to the page.
+  webSockets_[0]->getDelegate().didReceiveMessage(
+      fmt::format(
+          R"({{
+          "event": "connect",
+          "payload": {{
+            "pageId": {0}
+          }}
+        }})",
+          toJson(std::to_string(pageId))));
+  ASSERT_TRUE(localConnections_[0]);
+
+  // Like HostTarget, call onDisconnect() on the remote connection once the
+  // local connection is disconnected.
+  auto remoteConnection =
+      localConnections_[0]->dangerouslyReleaseRemoteConnection();
+
+  EXPECT_CALL(*localConnections_[0], disconnect())
+      .WillOnce([&remoteConnection] { remoteConnection->onDisconnect(); })
+      .RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
+  getInspectorInstance().removePage(pageId);
+
+  // The disconnect scheduled by onDisconnect() is not sent a second time.
+  asyncExecutor_.run();
 }
 
 TEST_F(
@@ -1050,6 +981,7 @@ TEST_F(
                                                           })");
 
   EXPECT_CALL(*localConnections_[0], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 
   packagerConnection_.reset();
@@ -1140,6 +1072,7 @@ TEST_F(
 
   // Clean up.
   EXPECT_CALL(*localConnections_[1], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 }
 
@@ -1246,6 +1179,7 @@ TEST_F(
 
   // Clean up.
   EXPECT_CALL(*localConnections_[1], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 }
 
@@ -1391,6 +1325,7 @@ TEST_F(InspectorPackagerConnectionTest, TestRejectedPageConnection) {
               })")));
 
   EXPECT_CALL(*localConnections_[0], disconnect()).RetiresOnSaturation();
+  expectDisconnectSentToPackager(pageId);
   getInspectorInstance().removePage(pageId);
 }
 

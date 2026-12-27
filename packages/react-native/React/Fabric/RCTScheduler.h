@@ -8,16 +8,13 @@
 #import <React/RCTUIKit.h> // [macOS]
 #import <memory>
 
-#import <react/renderer/componentregistry/ComponentDescriptorFactory.h>
-#import <react/renderer/core/ComponentDescriptor.h>
-#import <react/renderer/core/EventListener.h>
-#import <react/renderer/core/LayoutConstraints.h>
-#import <react/renderer/core/LayoutContext.h>
+#import <React/ComponentRegistry.h>
+#import <React/RendererCore.h>
+#import <React/Utils.h>
 #import <react/renderer/mounting/MountingCoordinator.h>
 #import <react/renderer/scheduler/SchedulerToolbox.h>
 #import <react/renderer/scheduler/SurfaceHandler.h>
 #import <react/renderer/uimanager/UIManager.h>
-#import <react/utils/ContextContainer.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -30,6 +27,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)schedulerShouldRenderTransactions:
     (std::shared_ptr<const facebook::react::MountingCoordinator>)mountingCoordinator;
+
+- (void)schedulerShouldMergeReactRevision:(facebook::react::SurfaceId)surfaceId;
 
 - (void)schedulerDidDispatchCommand:(const facebook::react::ShadowView &)shadowView
                         commandName:(const std::string &)commandName
@@ -62,6 +61,9 @@ NS_ASSUME_NONNULL_BEGIN
     (facebook::react::ComponentHandle)handle;
 
 - (void)setupAnimationDriver:(const facebook::react::SurfaceHandler &)surfaceHandler;
+
+// Permanently removes the layout-animation observer. Call on the main queue.
+- (void)stopObservingLayoutAnimations;
 
 - (void)onAnimationStarted;
 

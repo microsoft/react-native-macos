@@ -13,21 +13,33 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
+import android.os.Bundle
 import android.text.Layout
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.ClickableSpan
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import android.view.ViewParent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.ColorInt
 import androidx.annotation.DoNotInline
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
 import com.facebook.proguard.annotations.DoNotStrip
+import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.ReactCompoundView
+import com.facebook.react.uimanager.RootView
 import com.facebook.react.uimanager.style.Overflow
+import com.facebook.react.views.text.internal.span.AnimatedEffectSpan
+import com.facebook.react.views.text.internal.span.CanvasEffectSpan
 import com.facebook.react.views.text.internal.span.ReactFragmentIndexSpan
+import com.facebook.react.views.text.internal.span.ReactLinkSpan
+import com.facebook.react.views.text.internal.span.TouchableSpan
 import kotlin.collections.ArrayList
 import kotlin.math.roundToInt
 
@@ -40,16 +52,23 @@ import kotlin.math.roundToInt
 @DoNotStrip
 internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), ReactCompoundView {
 
-  private var clickableSpans: List<ClickableSpan> = emptyList()
+  // Whether the text has a ClickableSpan. Only touch handling needs it, so it is found on first use
+  // rather than on every text update; null until then.
+  private var hasClickableSpansCache: Boolean? = null
   private var selection: TextSelection? = null
+  private var lastFrameTimeNanos: Long = 0L
 
   var preparedLayout: PreparedLayout? = null
     set(value) {
       if (field != value) {
+        val effectiveValue = value?.maybeProxyStatefulSpans()
         val lastSelection = selection
         if (lastSelection != null) {
-          if (value != null && field?.layout?.text.toString() == value.layout.text.toString()) {
-            value.layout.getSelectionPath(
+          if (
+              effectiveValue != null &&
+                  field?.layout?.text.toString() == effectiveValue.layout.text.toString()
+          ) {
+            effectiveValue.layout.getSelectionPath(
                 lastSelection.start,
                 lastSelection.end,
                 lastSelection.path,
@@ -59,16 +78,18 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
           }
         }
 
-        clickableSpans = value?.layout?.text?.let { filterClickableSpans(it) } ?: emptyList()
+        hasClickableSpansCache = null
+        if (!TextUtils.equals(field?.sourceText, effectiveValue?.sourceText)) {
+          (ViewCompat.getAccessibilityDelegate(this) as? ReactTextViewAccessibilityDelegate)
+              ?.resetTextTraversal()
+        }
 
-        field = value
+        field = effectiveValue
         invalidate()
       }
     }
 
-  // T221698007: This is closest to existing behavior, but does not align with web. We may want to
-  // change in the future if not too breaking.
-  var overflow: Overflow = Overflow.HIDDEN
+  var overflow: Overflow = Overflow.VISIBLE
     set(value) {
       if (field != value) {
         field = value
@@ -80,31 +101,56 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
 
   val text: CharSequence?
     // Avoid mangling the getter name, to allow black box E2E tests to read text content via
-    // reflection
-    @DoNotStrip get() = preparedLayout?.layout?.text
+    // reflection. Returns the full logical text, not `layout.text`, which can be an ellipsized
+    // `Ellipsizer` exposing only the on-screen (truncated) string to accessibility and the view
+    // hierarchy; internal rendering/hit-testing continues to use `layout.text` directly.
+    @DoNotStrip get() = preparedLayout?.sourceText
+
+  override fun addExtraDataToAccessibilityNodeInfo(
+      info: AccessibilityNodeInfo,
+      extraDataKey: String,
+      arguments: Bundle?,
+  ) {
+    when {
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> return
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+          extraDataKey == AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY &&
+          ReactNativeFeatureFlags.enablePreparedTextAccessibilityCharacterLocations() ->
+          PreparedTextAccessibilityGeometry.addCharacterLocations(
+              this,
+              preparedLayout,
+              info,
+              arguments,
+          )
+      else -> super.addExtraDataToAccessibilityNodeInfo(info, extraDataKey, arguments)
+    }
+  }
 
   init {
-    initView()
     // ViewGroup by default says only its children will draw
     setWillNotDraw(false)
   }
 
-  private fun initView() {
-    clickableSpans = emptyList()
-    selection = null
-    preparedLayout = null
-  }
-
-  fun recycleView(): Unit {
-    initView()
+  fun recycleView() {
     BackgroundStyleApplicator.reset(this)
-    overflow = Overflow.HIDDEN
+    overflow = Overflow.VISIBLE
+    selection = null
+    selectionColor = null
+    lastFrameTimeNanos = 0L
+    preparedLayout = null
+    hasClickableSpansCache = null
   }
 
-  override fun onDraw(canvas: Canvas) {
-    if (overflow != Overflow.VISIBLE) {
-      BackgroundStyleApplicator.clipToPaddingBox(this, canvas)
+  override fun onVisibilityChanged(changedView: View, visibility: Int) {
+    super.onVisibilityChanged(changedView, visibility)
+    if (visibility != VISIBLE) {
+      lastFrameTimeNanos = 0L
     }
+  }
+
+  @OptIn(UnstableReactNativeAPI::class)
+  override fun onDraw(canvas: Canvas) {
+    BackgroundStyleApplicator.updatePaddingBoxClip(this, canvas, overflow != Overflow.VISIBLE)
 
     super.onDraw(canvas)
     canvas.translate(
@@ -119,10 +165,68 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
             selectionColor ?: DefaultStyleValuesUtil.getDefaultTextColorHighlight(context)
       }
 
+      val spanned = layout.text as? Spanned
+      val canvasEffectSpans =
+          spanned?.getSpans(0, spanned.length, CanvasEffectSpan::class.java) ?: emptyArray()
+
+      if (spanned != null) {
+        for (span in canvasEffectSpans) {
+          span.onPreDraw(
+              spanned.getSpanStart(span),
+              spanned.getSpanEnd(span),
+              canvas,
+              layout,
+          )
+        }
+      }
+
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         Api34Utils.draw(layout, canvas, selection?.path, selectionPaint)
       } else {
         layout.draw(canvas, selection?.path, selectionPaint, 0)
+      }
+
+      if (spanned != null) {
+        for (span in canvasEffectSpans) {
+          span.onDraw(
+              spanned.getSpanStart(span),
+              spanned.getSpanEnd(span),
+              canvas,
+              layout,
+          )
+        }
+      }
+
+      if (spanned != null) {
+        val animatedEffectSpans =
+            spanned.getSpans(0, spanned.length, AnimatedEffectSpan::class.java)
+
+        if (animatedEffectSpans.isNotEmpty()) {
+          val now = System.nanoTime()
+          val deltaNanos = if (lastFrameTimeNanos == 0L) 0L else now - lastFrameTimeNanos
+          lastFrameTimeNanos = now
+
+          var needsNextFrame = false
+          for (span in animatedEffectSpans) {
+            if (
+                span.onDraw(
+                    spanned.getSpanStart(span),
+                    spanned.getSpanEnd(span),
+                    canvas,
+                    layout,
+                    deltaNanos,
+                )
+            ) {
+              needsNextFrame = true
+            }
+          }
+
+          if (needsNextFrame) {
+            postInvalidateOnAnimation()
+          } else {
+            lastFrameTimeNanos = 0L
+          }
+        }
       }
     }
   }
@@ -135,7 +239,7 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
     val layout = checkNotNull(preparedLayout).layout
     if (start < 0 || end > layout.text.length || start >= end) {
       throw IllegalArgumentException(
-          "setSelection start and end are not in valid range. start: $start, end: $end, text length: ${layout.text.length}"
+          "setSelection start and end are not in valid range. start: $start, end: $end, text length: ${layout.text.length}",
       )
     }
 
@@ -158,19 +262,51 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
     invalidate()
   }
 
+  @OptIn(UnstableReactNativeAPI::class)
   override fun onTouchEvent(event: MotionEvent): Boolean {
-    if (!isEnabled || clickableSpans.isEmpty()) {
+    if (!isEnabled) {
       return super.onTouchEvent(event)
     }
 
     val action = event.actionMasked
     if (action == MotionEvent.ACTION_CANCEL) {
+      // Forward ACTION_CANCEL to all TouchableSpans so they can reset pressed/animation state
+      val spanned = preparedLayout?.layout?.text as? Spanned
+      for (span in spanned?.getSpans(0, spanned.length, TouchableSpan::class.java).orEmpty()) {
+        span.onTouchEvent(action, 0f, 0f)
+      }
       clearSelection()
       return false
     }
 
     val x = event.x.toInt()
     val y = event.y.toInt()
+
+    // Handle TouchableSpan (e.g., spoiler text) — independent of ClickableSpan.
+    // Only consume the event if the span actually handled it (e.g., spoiler not yet
+    // dismissed). If it returns false, fall through to ClickableSpan handling so that
+    // links under dismissed spoiler text remain tappable.
+    val touchableSpan = getSpanInCoords(x, y, TouchableSpan::class.java)
+    if (touchableSpan != null) {
+      val layoutX = event.x - paddingLeft
+      val layoutY = event.y - paddingTop - (preparedLayout?.verticalOffset ?: 0f)
+      if (touchableSpan.onTouchEvent(action, layoutX, layoutY)) {
+        if (action == MotionEvent.ACTION_DOWN) {
+          // Returning true from onTouchEvent stops Android's onClickListener path on parents,
+          // but RN's gesture responder runs at the JS layer and would still let an ancestor
+          // <Pressable> fire onPress on this gesture. Tell the React root we're taking over so
+          // it cancels in-flight JS responder tracking — same hook ScrollView uses on intercept.
+          findRootView()?.onChildStartedNativeGesture(this, event)
+        }
+        invalidate()
+        return true
+      }
+    }
+
+    // Existing ClickableSpan handling
+    if (!hasClickableSpans()) {
+      return super.onTouchEvent(event)
+    }
 
     val clickableSpan = getSpanInCoords(x, y, ClickableSpan::class.java)
 
@@ -181,15 +317,28 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
 
     if (action == MotionEvent.ACTION_UP) {
       clearSelection()
-      clickableSpan.onClick(this)
-    } else if (action == MotionEvent.ACTION_DOWN) {
-      val layout = checkNotNull(preparedLayout).layout
-      val start = (layout.text as Spanned).getSpanStart(clickableSpan)
-      val end = (layout.text as Spanned).getSpanEnd(clickableSpan)
-      setSelection(start, end)
+
+      // This will already get triggered by reactTagForTouch() based hit testing if it is React
+      // managed clickable text. We still want to click any native ClickableSpan (e.g. for URIs).
+      if (clickableSpan !is ReactLinkSpan) {
+        clickableSpan.onClick(this)
+      }
     }
 
     return true
+  }
+
+  private fun hasClickableSpans(): Boolean =
+      hasClickableSpansCache
+          ?: hasClickableSpan(preparedLayout?.layout?.text).also { hasClickableSpansCache = it }
+
+  private fun findRootView(): RootView? {
+    var p: ViewParent? = parent
+    while (p != null) {
+      if (p is RootView) return p
+      p = p.parent
+    }
+    return null
   }
 
   private fun <T> getSpanInCoords(x: Int, y: Int, clazz: Class<T>): T? {
@@ -198,7 +347,7 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
       return null
     }
 
-    val spanned = text as? Spanned ?: return null
+    val spanned = preparedLayout?.layout?.text as? Spanned ?: return null
 
     val spans = spanned.getSpans(offset, offset, clazz)
     if (spans.isEmpty()) {
@@ -286,15 +435,16 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
     }
   }
 
-  public override fun dispatchHoverEvent(event: MotionEvent): Boolean =
-      super.dispatchHoverEvent(event)
+  override fun shouldDelayChildPressedState(): Boolean = false
 
-  public override fun onFocusChanged(
+  override fun dispatchHoverEvent(event: MotionEvent): Boolean = super.dispatchHoverEvent(event)
+
+  override fun onFocusChanged(
       gainFocus: Boolean,
       direction: Int,
       previouslyFocusedRect: Rect?,
   ) {
-    if (clickableSpans.isNotEmpty() && !gainFocus) {
+    if (!gainFocus && selection != null) {
       clearSelection()
     }
     super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
@@ -356,20 +506,27 @@ internal class PreparedLayoutTextView(context: Context) : ViewGroup(context), Re
   private companion object {
     private val selectionPaint = Paint()
 
-    private fun filterClickableSpans(text: CharSequence): List<ClickableSpan> {
-      if (text !is Spanned) {
-        return emptyList()
-      }
+    private fun hasClickableSpan(text: CharSequence?): Boolean =
+        text is Spanned &&
+            text.isNotEmpty() &&
+            text.getSpans(0, text.length, ClickableSpan::class.java).isNotEmpty()
 
-      val spans = ArrayList<ClickableSpan>()
-      var i = 0
-      while (i < text.length) {
-        val next = text.nextSpanTransition(i, text.length, ClickableSpan::class.java)
-        spans.addAll(text.getSpans(i, next, ClickableSpan::class.java))
-        i = next
-      }
-
-      return spans
+    /**
+     * If the layout contains [StatefulSpan]s, returns a new [PreparedLayout] whose spannable has
+     * independent clones of those spans. Otherwise returns the receiver unchanged.
+     */
+    private fun PreparedLayout.maybeProxyStatefulSpans(): PreparedLayout {
+      val proxyLayout = MutableSpannableLayout.createIfNeeded(layout) ?: return this
+      return PreparedLayout(
+          proxyLayout,
+          maximumNumberOfLines,
+          verticalOffset,
+          reactTags,
+          textBreakStrategy,
+          justificationMode,
+          baseTextAttributes,
+          sourceText,
+      )
     }
   }
 }

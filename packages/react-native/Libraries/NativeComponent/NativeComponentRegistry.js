@@ -17,6 +17,7 @@ import type {
 import getNativeComponentAttributes from '../ReactNative/getNativeComponentAttributes';
 import UIManager from '../ReactNative/UIManager';
 import * as ReactNativeViewConfigRegistry from '../Renderer/shims/ReactNativeViewConfigRegistry';
+import warnOnce from '../Utilities/warnOnce';
 import * as StaticViewConfigValidator from './StaticViewConfigValidator';
 import {createViewConfig} from './ViewConfig';
 import invariant from 'invariant';
@@ -48,7 +49,7 @@ export function setRuntimeConfigProvider(
  * The supplied `viewConfigProvider` may or may not be invoked and utilized,
  * depending on how `setRuntimeConfigProvider` is configured.
  */
-export function get<Config: {...}>(
+export function get<Config extends {...}>(
   name: string,
   viewConfigProvider: () => PartialViewConfig,
 ): HostComponent<Config> {
@@ -76,6 +77,20 @@ export function get<Config: {...}>(
     );
 
     if (verify) {
+      // Skip verification in bridgeless mode when the legacy view config interop binding is absent
+      if (
+        global.RN$Bridgeless === true &&
+        global.RN$LegacyInterop_UIManager_getConstants == null
+      ) {
+        if (__DEV__) {
+          warnOnce(
+            'static-view-config-verification-without-legacy-interop',
+            'Skipping static view config verification because the legacy view config interop binding is unavailable in bridgeless mode. Disable `verify` in `NativeComponentRegistry.setRuntimeConfigProvider` or enable `useNativeViewConfigsInBridgelessMode`.',
+          );
+        }
+        return viewConfig;
+      }
+
       const nativeViewConfig = native
         ? viewConfig
         : getNativeComponentAttributes(name);
@@ -121,7 +136,7 @@ export function get<Config: {...}>(
  * that the return value of this is not `HostComponent` because the returned
  * component instance is not guaranteed to have native methods.
  */
-export function getWithFallback_DEPRECATED<Config: {...}>(
+export function getWithFallback_DEPRECATED<Config extends {...}>(
   name: string,
   viewConfigProvider: () => PartialViewConfig,
 ): React.ComponentType<Config> {
@@ -149,7 +164,7 @@ export function getWithFallback_DEPRECATED<Config: {...}>(
 
 function hasNativeViewConfig(name: string): boolean {
   invariant(getRuntimeConfig == null, 'Unexpected invocation!');
-  return UIManager.getViewManagerConfig(name) != null;
+  return UIManager.hasViewManagerConfig(name);
 }
 
 /**

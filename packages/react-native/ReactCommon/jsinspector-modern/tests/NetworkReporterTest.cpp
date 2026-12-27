@@ -5,11 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#include "JsiIntegrationTest.h"
+#include "TracingTest.h"
 #include "engines/JsiIntegrationTestHermesEngineAdapter.h"
 
 #include <folly/executors/QueuedImmediateExecutor.h>
 #include <jsinspector-modern/InspectorFlags.h>
+#include <oscompat/OSCompat.h>
 #include <react/featureflags/ReactNativeFeatureFlags.h>
 #include <react/networking/NetworkReporter.h>
 
@@ -19,9 +20,7 @@ namespace facebook::react::jsinspector_modern {
 
 namespace {
 
-struct NetworkReporterTestParams {
-  bool enableNetworkEventReporting;
-};
+struct NetworkReporterTestParams {};
 
 } // namespace
 
@@ -31,18 +30,12 @@ struct NetworkReporterTestParams {
  */
 template <typename Params>
   requires std::convertible_to<Params, NetworkReporterTestParams>
-class NetworkReporterTestBase : public JsiIntegrationPortableTestBase<
+class NetworkReporterTestBase : public TracingTestBase<
                                     JsiIntegrationTestHermesEngineAdapter,
                                     folly::QueuedImmediateExecutor>,
                                 public WithParamInterface<Params> {
  protected:
-  NetworkReporterTestBase()
-      : JsiIntegrationPortableTestBase({
-            .networkInspectionEnabled = true,
-            .enableNetworkEventReporting =
-                WithParamInterface<Params>::GetParam()
-                    .enableNetworkEventReporting,
-        }) {}
+  NetworkReporterTestBase() : TracingTestBase(InspectorFlagOverrides{}) {}
 
   void SetUp() override {
     JsiIntegrationPortableTestBase::SetUp();
@@ -66,58 +59,6 @@ class NetworkReporterTestBase : public JsiIntegrationPortableTestBase<
     return ResultOf(
         [this](const auto& id) { return getScriptUrlById(id.getString()); },
         urlMatcher);
-  }
-
-  void startTracing() {
-    this->expectMessageFromPage(JsonEq(R"({
-                                          "id": 1,
-                                          "result": {}
-                                        })"));
-
-    this->toPage_->sendMessage(R"({
-                                  "id": 1,
-                                  "method": "Tracing.start"
-                                })");
-  }
-
-  /**
-   * Helper method to end tracing and collect all trace events from potentially
-   * multiple chunked Tracing.dataCollected messages.
-   * \returns A vector containing all collected trace events
-   */
-  std::vector<folly::dynamic> endTracingAndCollectEvents() {
-    InSequence s;
-
-    this->expectMessageFromPage(JsonEq(R"({
-                                          "id": 1,
-                                          "result": {}
-                                        })"));
-
-    std::vector<folly::dynamic> allTraceEvents;
-
-    EXPECT_CALL(
-        fromPage(),
-        onMessage(JsonParsed(AtJsonPtr("/method", "Tracing.dataCollected"))))
-        .Times(AtLeast(1))
-        .WillRepeatedly(Invoke([&allTraceEvents](const std::string& message) {
-          auto parsedMessage = folly::parseJson(message);
-          auto& events = parsedMessage.at("params").at("value");
-          allTraceEvents.insert(
-              allTraceEvents.end(),
-              std::make_move_iterator(events.begin()),
-              std::make_move_iterator(events.end()));
-        }));
-
-    this->expectMessageFromPage(JsonParsed(AllOf(
-        AtJsonPtr("/method", "Tracing.tracingComplete"),
-        AtJsonPtr("/params/dataLossOccurred", false))));
-
-    this->toPage_->sendMessage(R"({
-                                  "id": 1,
-                                  "method": "Tracing.end"
-                                })");
-
-    return allTraceEvents;
   }
 
  private:
@@ -234,6 +175,71 @@ TEST_P(NetworkReporterTest, testRequestWillBeSentWithRedirect) {
 
   NetworkReporter::getInstance().reportRequestStart(
       "test-request-1", requestInfo, 1024, redirectResponse);
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
+TEST_P(NetworkReporterTest, testRequestServedFromCache) {
+  InSequence s;
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "method": "Network.requestServedFromCache",
+                                          "params": {
+                                            "requestId": "test-request-1"
+                                          }
+                                        })"));
+
+  NetworkReporter::getInstance().reportServedFromCache("test-request-1");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
+TEST_P(NetworkReporterTest, testResponseReceivedFromDiskCache) {
+  InSequence s;
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.responseReceived"),
+      AtJsonPtr("/params/requestId", "test-request-1"),
+      AtJsonPtr("/params/response/status", 200),
+      AtJsonPtr("/params/response/fromDiskCache", true))));
+
+  ResponseInfo responseInfo;
+  responseInfo.url = "https://example.com/cached";
+  responseInfo.statusCode = 200;
+  responseInfo.fromDiskCache = true;
+
+  NetworkReporter::getInstance().reportResponseStart(
+      "test-request-1", responseInfo, 0);
 
   this->expectMessageFromPage(JsonEq(R"({
                                           "id": 2,
@@ -400,6 +406,7 @@ TEST_P(NetworkReporterTest, testCompleteNetworkFlow) {
       AtJsonPtr("/params/response/headers/Content-Length", "1024"),
       AtJsonPtr("/params/response/mimeType", "application/json"),
       AtJsonPtr("/params/response/encodedDataLength", 1024),
+      AtJsonPtr("/params/response/fromDiskCache", false),
       AtJsonPtr("/params/hasExtraInfo", false))));
 
   ResponseInfo responseInfo;
@@ -516,6 +523,243 @@ TEST_P(NetworkReporterTest, testGetResponseBodyWithBase64) {
                                 })");
 }
 
+TEST_P(NetworkReporterTest, testCompleteWebSocketFlow) {
+  InSequence s;
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+
+  const std::string requestId = "websocket-flow-request";
+
+  // Step 1: WebSocket created
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketCreated"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/url", "wss://echo.example.com/socket"),
+      AtJsonPtr("/params/initiator/type", "script"))));
+
+  NetworkReporter::getInstance().reportWebSocketCreated(
+      requestId, "wss://echo.example.com/socket");
+
+  // Step 2: Handshake request will be sent
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketWillSendHandshakeRequest"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)),
+      AtJsonPtr("/params/wallTime", Gt(0)),
+      AtJsonPtr("/params/request/headers/Origin", "https://example.com"),
+      AtJsonPtr(
+          "/params/request/headers/Sec-WebSocket-Protocol", "graphql-ws"))));
+
+  NetworkReporter::getInstance().reportWebSocketWillSendHandshakeRequest(
+      requestId,
+      Headers{
+          {"Origin", "https://example.com"},
+          {"Sec-WebSocket-Protocol", "graphql-ws"}});
+
+  // Step 3: Handshake response received
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketHandshakeResponseReceived"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)),
+      AtJsonPtr("/params/response/status", 101),
+      AtJsonPtr("/params/response/statusText", "Switching Protocols"),
+      AtJsonPtr("/params/response/headers/Upgrade", "websocket"),
+      AtJsonPtr("/params/response/headers/Connection", "Upgrade"))));
+
+  NetworkReporter::getInstance().reportWebSocketHandshakeResponseReceived(
+      requestId,
+      101,
+      Headers{{"Upgrade", "websocket"}, {"Connection", "Upgrade"}});
+
+  // Step 4: Text message sent
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketFrameSent"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)),
+      AtJsonPtr("/params/response/opcode", 1),
+      AtJsonPtr("/params/response/mask", true),
+      AtJsonPtr("/params/response/payloadData", R"({"type": "ping"})"))));
+
+  NetworkReporter::getInstance().reportWebSocketMessageSent(
+      requestId, R"({"type": "ping"})", false);
+
+  // Step 5: Binary message sent (payload is base64-encoded)
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketFrameSent"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)),
+      AtJsonPtr("/params/response/opcode", 2),
+      AtJsonPtr("/params/response/mask", true),
+      AtJsonPtr("/params/response/payloadData", "aGVsbG8="))));
+
+  NetworkReporter::getInstance().reportWebSocketMessageSent(
+      requestId, "aGVsbG8=", true);
+
+  // Step 6: Text message received
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketFrameReceived"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)),
+      AtJsonPtr("/params/response/opcode", 1),
+      AtJsonPtr("/params/response/mask", false),
+      AtJsonPtr("/params/response/payloadData", R"({"type": "pong"})"))));
+
+  NetworkReporter::getInstance().reportWebSocketMessageReceived(
+      requestId, R"({"type": "pong"})", false);
+
+  // Step 7: WebSocket closed
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketClosed"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/timestamp", Gt(0)))));
+
+  NetworkReporter::getInstance().reportWebSocketClosed(requestId);
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
+TEST_P(NetworkReporterTest, testWebSocketCreatedWithInitiator) {
+  InSequence s;
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 0,
+                                          "result": {}
+                                      })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 0,
+                                  "method": "Debugger.enable"
+                              })");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+
+  auto& runtime = engineAdapter_->getRuntime();
+
+  auto requestId = this->eval(R"( // line 0
+    function openSocket() { // line 1
+      return globalThis.__NETWORK_REPORTER__.createDevToolsRequestId(); // line 2
+    } // line 3
+    openSocket(); // line 4
+
+    //# sourceURL=webSocketInitiatorTest.js
+  )")
+                       .asString(runtime)
+                       .utf8(runtime);
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketCreated"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/url", "wss://example.com/initiator"),
+      AtJsonPtr("/params/initiator/type", "script"),
+      AtJsonPtr(
+          "/params/initiator/stack/callFrames",
+          AllOf(
+              Each(AtJsonPtr("/url", "webSocketInitiatorTest.js")),
+              Contains(AllOf(
+                  AtJsonPtr("/functionName", "openSocket"),
+                  AtJsonPtr("/lineNumber", 2))))))));
+
+  NetworkReporter::getInstance().reportWebSocketCreated(
+      requestId, "wss://example.com/initiator");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
+TEST_P(NetworkReporterTest, testWebSocketCreatedWithInitiatorFramesToSkip) {
+  InSequence s;
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 0,
+                                          "result": {}
+                                      })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 0,
+                                  "method": "Debugger.enable"
+                              })");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+
+  auto& runtime = engineAdapter_->getRuntime();
+
+  // `apiShim` stands in for an API implementation (such as the `WebSocket`
+  // constructor) that asks for its own frame to be omitted.
+  auto requestId = this->eval(R"( // line 0
+    function apiShim() { // line 1
+      return globalThis.__NETWORK_REPORTER__.createDevToolsRequestId(1); // line 2
+    } // line 3
+    function openSocket() { // line 4
+      return apiShim(); // line 5
+    } // line 6
+    openSocket(); // line 7
+
+    //# sourceURL=webSocketInitiatorFramesToSkipTest.js
+  )")
+                       .asString(runtime)
+                       .utf8(runtime);
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.webSocketCreated"),
+      AtJsonPtr("/params/requestId", requestId),
+      AtJsonPtr("/params/url", "wss://example.com/frames-to-skip"),
+      AtJsonPtr("/params/initiator/type", "script"),
+      AtJsonPtr(
+          "/params/initiator/stack/callFrames",
+          AllOf(
+              Each(AtJsonPtr("/url", "webSocketInitiatorFramesToSkipTest.js")),
+              ElementsAre(
+                  AllOf(
+                      AtJsonPtr("/functionName", "openSocket"),
+                      AtJsonPtr("/lineNumber", 5)),
+                  AllOf(
+                      AtJsonPtr("/functionName", "global"),
+                      AtJsonPtr("/lineNumber", 7))))))));
+
+  NetworkReporter::getInstance().reportWebSocketCreated(
+      requestId, "wss://example.com/frames-to-skip");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
 TEST_P(NetworkReporterTest, testNetworkEventsWhenDisabled) {
   EXPECT_FALSE(NetworkReporter::getInstance().isDebuggingEnabled());
 
@@ -533,6 +777,7 @@ TEST_P(NetworkReporterTest, testNetworkEventsWhenDisabled) {
   responseInfo.url = "https://example.com/disabled";
   responseInfo.statusCode = 200;
 
+  NetworkReporter::getInstance().reportServedFromCache("disabled-request");
   NetworkReporter::getInstance().reportConnectionTiming("disabled-request", {});
   NetworkReporter::getInstance().reportResponseStart(
       "disabled-request", responseInfo, 1024);
@@ -540,6 +785,18 @@ TEST_P(NetworkReporterTest, testNetworkEventsWhenDisabled) {
       "disabled-request", 512, 512);
   NetworkReporter::getInstance().reportResponseEnd("disabled-request", 1024);
   NetworkReporter::getInstance().reportRequestFailed("disabled-request", false);
+
+  NetworkReporter::getInstance().reportWebSocketCreated(
+      "disabled-websocket", "wss://example.com/disabled");
+  NetworkReporter::getInstance().reportWebSocketWillSendHandshakeRequest(
+      "disabled-websocket", {});
+  NetworkReporter::getInstance().reportWebSocketHandshakeResponseReceived(
+      "disabled-websocket", 101, {});
+  NetworkReporter::getInstance().reportWebSocketMessageSent(
+      "disabled-websocket", "hello", false);
+  NetworkReporter::getInstance().reportWebSocketMessageReceived(
+      "disabled-websocket", "world", false);
+  NetworkReporter::getInstance().reportWebSocketClosed("disabled-websocket");
 }
 
 TEST_P(NetworkReporterTest, testRequestWillBeSentWithInitiator) {
@@ -617,6 +874,180 @@ TEST_P(NetworkReporterTest, testRequestWillBeSentWithInitiator) {
                                 })");
 }
 
+TEST_P(NetworkReporterTest, testRequestWillBeSentWithInitiatorForUrl) {
+  InSequence s;
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 0,
+                                          "result": {}
+                                      })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 0,
+                                  "method": "Debugger.enable"
+                              })");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Network.enable"
+                                })");
+  RequestInfo requestInfo;
+  requestInfo.url = "https://example.com/image.png";
+  requestInfo.httpMethod = "GET";
+
+  this->eval(R"( // line 0
+    function prefetch(url) { // line 1
+      globalThis.__NETWORK_REPORTER__.recordRequestInitiator(url, 1); // line 2
+    } // line 3
+    function caller() { // line 4
+      prefetch('https://example.com/image.png'); // line 5
+    } // line 6
+    function earlierCaller() { // line 7
+      prefetch('https://example.com/image.png'); // line 8
+    } // line 9
+    earlierCaller(); // line 10
+    caller(); // line 11
+    globalThis.__NETWORK_REPORTER__.recordRequestInitiator( // line 12
+      'https://example.com/image.png', Infinity); // line 13
+
+    //# sourceURL=initiatorForUrlTest.js
+  )");
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/requestId", "native-request-1"),
+      AtJsonPtr("/params/initiator/type", "script"),
+      AtJsonPtr(
+          "/params/initiator/stack/callFrames",
+          ElementsAre(
+              AllOf(
+                  AtJsonPtr("/functionName", "caller"),
+                  AtJsonPtr("/lineNumber", 5)),
+              AllOf(
+                  AtJsonPtr("/functionName", "global"),
+                  AtJsonPtr("/lineNumber", 11)))))));
+
+  NetworkReporter::getInstance().reportRequestStart(
+      "native-request-1", requestInfo, 0, std::nullopt);
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/requestId", "native-request-2"),
+      AtJsonPtr(
+          "/params/initiator/stack/callFrames/0/functionName",
+          "earlierCaller"))));
+
+  NetworkReporter::getInstance().reportRequestStart(
+      "native-request-2", requestInfo, 0, std::nullopt);
+
+  // Each initiator applies to one request.
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/requestId", "native-request-3"),
+      AtJsonPtr(
+          "/params/initiator", folly::parseJson(R"({"type": "script"})")))));
+
+  NetworkReporter::getInstance().reportRequestStart(
+      "native-request-3", requestInfo, 0, std::nullopt);
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.disable"
+                                })");
+}
+
+TEST_P(NetworkReporterTest, testInitiatorHasConsoleTaskAsAsyncParent) {
+  InSequence s;
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 0,
+                                          "result": {}
+                                      })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 0,
+                                  "method": "Debugger.enable"
+                              })");
+
+  this->expectMessageFromPage(JsonParsed(
+      AllOf(AtJsonPtr("/method", "Runtime.executionContextCreated"))));
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 1,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 1,
+                                  "method": "Runtime.enable"
+                                })");
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 2,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 2,
+                                  "method": "Network.enable"
+                                })");
+  RequestInfo requestInfo;
+  requestInfo.url = "https://example.com/image.png";
+  requestInfo.httpMethod = "GET";
+
+  this->eval(R"( // line 0
+    function createElement() { // line 1
+      return console.createTask('<Image>'); // line 2
+    } // line 3
+    function render() { // line 4
+      globalThis.__NETWORK_REPORTER__.recordRequestInitiator( // line 5
+        'https://example.com/image.png'); // line 6
+    } // line 7
+    function renderWithoutOwnFrames() { // line 8
+      globalThis.__NETWORK_REPORTER__.recordRequestInitiator( // line 9
+        'https://example.com/image.png', Infinity); // line 10
+    } // line 11
+    createElement().run(renderWithoutOwnFrames); // line 12
+    createElement().run(render); // line 13
+
+    //# sourceURL=initiatorTaskTest.js
+  )");
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/initiator/stack/callFrames/0/functionName", "render"),
+      AtJsonPtr("/params/initiator/stack/parent/description", "<Image>"),
+      AtJsonPtr(
+          "/params/initiator/stack/parent/callFrames/0/functionName",
+          "createElement"),
+      AtJsonPtr("/params/initiator/stack/parent/callFrames/0/lineNumber", 2))));
+
+  NetworkReporter::getInstance().reportRequestStart(
+      "native-request-1", requestInfo, 0, std::nullopt);
+
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/initiator/stack/description", "<Image>"),
+      AtJsonPtr(
+          "/params/initiator/stack/callFrames/0/functionName",
+          "createElement"))));
+
+  NetworkReporter::getInstance().reportRequestStart(
+      "native-request-2", requestInfo, 0, std::nullopt);
+
+  this->expectMessageFromPage(JsonEq(R"({
+                                          "id": 3,
+                                          "result": {}
+                                        })"));
+  this->toPage_->sendMessage(R"({
+                                  "id": 3,
+                                  "method": "Network.disable"
+                                })");
+}
+
 TEST_P(NetworkReporterTest, testCreateRequestIdWithoutNetworkDomain) {
   InSequence s;
 
@@ -640,14 +1071,155 @@ TEST_P(NetworkReporterTest, testCreateRequestIdWithoutNetworkDomain) {
   EXPECT_NE(id1, id2);
 }
 
+TEST_P(NetworkReporterTest, testTwoSessionsReceiveNetworkEvents) {
+  auto secondary = this->connectSecondary();
+
+  this->expectMessageFromPage(JsonEq(R"({"id": 1, "result": {}})"));
+  this->toPage_->sendMessage(R"({"id": 1, "method": "Network.enable"})");
+
+  EXPECT_CALL(
+      secondary.fromPage(), onMessage(JsonEq(R"({"id": 2, "result": {}})")));
+  secondary.toPage().sendMessage(R"({"id": 2, "method": "Network.enable"})");
+
+  // Both sessions should receive the network event
+  this->expectMessageFromPage(JsonParsed(AllOf(
+      AtJsonPtr("/method", "Network.requestWillBeSent"),
+      AtJsonPtr("/params/requestId", "multi-session-request"))));
+  EXPECT_CALL(
+      secondary.fromPage(),
+      onMessage(JsonParsed(AllOf(
+          AtJsonPtr("/method", "Network.requestWillBeSent"),
+          AtJsonPtr("/params/requestId", "multi-session-request")))));
+
+  RequestInfo requestInfo;
+  requestInfo.url = "https://example.com/test";
+  requestInfo.httpMethod = "GET";
+  NetworkReporter::getInstance().reportRequestStart(
+      "multi-session-request", requestInfo, 0, std::nullopt);
+
+  this->expectMessageFromPage(JsonEq(R"({"id": 3, "result": {}})"));
+  this->toPage_->sendMessage(R"({"id": 3, "method": "Network.disable"})");
+
+  EXPECT_CALL(
+      secondary.fromPage(), onMessage(JsonEq(R"({"id": 4, "result": {}})")));
+  secondary.toPage().sendMessage(R"({"id": 4, "method": "Network.disable"})");
+}
+
+TEST_P(NetworkReporterTest, testReportsDecodedBodyLengthForImages) {
+  this->startTracing();
+
+  auto reportImageResponse = [](const std::string& requestId,
+                                int contentLength) {
+    NetworkReporter::getInstance().reportRequestStart(
+        requestId,
+        {
+            .url = "https://trace.example.com/image.png",
+            .httpMethod = "GET",
+        },
+        0,
+        std::nullopt);
+    NetworkReporter::getInstance().reportConnectionTiming(
+        requestId, std::nullopt);
+    NetworkReporter::getInstance().reportResponseStart(
+        requestId,
+        {
+            .url = "https://trace.example.com/image.png",
+            .statusCode = 200,
+            .headers = Headers{{"Content-Type", "image/png"}},
+        },
+        contentLength);
+    NetworkReporter::getInstance().reportResponseEnd(requestId, 4096);
+  };
+
+  reportImageResponse("known-length", 2048);
+  reportImageResponse("unknown-length", -1);
+
+  auto allTraceEvents = endTracingAndCollectEvents();
+
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
+          AtJsonPtr("/name", "ResourceFinish"),
+          AtJsonPtr("/args/data/requestId", "known-length"),
+          AtJsonPtr("/args/data/decodedBodyLength", 2048))));
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
+          AtJsonPtr("/name", "ResourceFinish"),
+          AtJsonPtr("/args/data/requestId", "unknown-length"),
+          AtJsonPtr("/args/data/decodedBodyLength", 0))));
+}
+
+TEST_P(NetworkReporterTest, testReportsCachedRequestsToTracingDomain) {
+  this->startTracing();
+
+  auto reportCachedResponse = [](const std::string& requestId,
+                                 bool fromDiskCache) {
+    NetworkReporter::getInstance().reportRequestStart(
+        requestId,
+        {
+            .url = "https://trace.example.com/cached",
+            .httpMethod = "GET",
+        },
+        0,
+        std::nullopt);
+    if (!fromDiskCache) {
+      NetworkReporter::getInstance().reportServedFromCache(requestId);
+    }
+    NetworkReporter::getInstance().reportConnectionTiming(
+        requestId, std::nullopt);
+    NetworkReporter::getInstance().reportResponseStart(
+        requestId,
+        {
+            .url = "https://trace.example.com/cached",
+            .statusCode = 200,
+            .headers = Headers{{"Content-Type", "application/json"}},
+            .fromDiskCache = fromDiskCache,
+        },
+        1024);
+    NetworkReporter::getInstance().reportResponseEnd(requestId, 0);
+  };
+
+  reportCachedResponse("memory-cached", false);
+  reportCachedResponse("disk-cached", true);
+
+  auto allTraceEvents = endTracingAndCollectEvents();
+
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
+          AtJsonPtr("/name", "ResourceMarkAsCached"),
+          AtJsonPtr("/cat", "devtools.timeline"),
+          AtJsonPtr("/ph", "I"),
+          AtJsonPtr("/s", "t"),
+          AtJsonPtr("/tid", oscompat::getCurrentThreadId()),
+          AtJsonPtr("/pid", oscompat::getCurrentProcessId()),
+          AtJsonPtr("/args/data/requestId", "memory-cached"))));
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
+          AtJsonPtr("/name", "ResourceReceiveResponse"),
+          AtJsonPtr("/args/data/requestId", "memory-cached"),
+          AtJsonPtr("/args/data/fromCache", false))));
+
+  EXPECT_THAT(
+      allTraceEvents,
+      Not(Contains(AllOf(
+          AtJsonPtr("/name", "ResourceMarkAsCached"),
+          AtJsonPtr("/args/data/requestId", "disk-cached")))));
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
+          AtJsonPtr("/name", "ResourceReceiveResponse"),
+          AtJsonPtr("/args/data/requestId", "disk-cached"),
+          AtJsonPtr("/args/data/fromCache", true))));
+}
+
 struct NetworkReporterTracingTestParams {
-  bool enableNetworkEventReporting;
   bool enableNetworkDomain;
 
   operator NetworkReporterTestParams() const {
-    return NetworkReporterTestParams{
-        .enableNetworkEventReporting = enableNetworkEventReporting,
-    };
+    return NetworkReporterTestParams{};
   }
 };
 
@@ -706,6 +1278,13 @@ TEST_P(
         AtJsonPtr("/params/hasExtraInfo", false))));
 
     this->expectMessageFromPage(JsonParsed(AllOf(
+        AtJsonPtr("/method", "Network.dataReceived"),
+        AtJsonPtr("/params/requestId", "trace-events-request"),
+        AtJsonPtr("/params/timestamp", Gt(0)),
+        AtJsonPtr("/params/dataLength", 512),
+        AtJsonPtr("/params/encodedDataLength", 512))));
+
+    this->expectMessageFromPage(JsonParsed(AllOf(
         AtJsonPtr("/method", "Network.loadingFinished"),
         AtJsonPtr("/params/requestId", "trace-events-request"),
         AtJsonPtr("/params/timestamp", Gt(0)),
@@ -733,6 +1312,9 @@ TEST_P(
           .headers = Headers{{"Content-Type", "application/json"}},
       },
       1024);
+
+  NetworkReporter::getInstance().reportDataReceived(
+      "trace-events-request", 512, 512);
 
   NetworkReporter::getInstance().reportResponseEnd(
       "trace-events-request", 1024);
@@ -786,6 +1368,18 @@ TEST_P(
   EXPECT_THAT(
       allTraceEvents,
       Contains(AllOf(
+          AtJsonPtr("/name", "ResourceReceivedData"),
+          AtJsonPtr("/cat", "devtools.timeline"),
+          AtJsonPtr("/ph", "I"),
+          AtJsonPtr("/s", "t"),
+          AtJsonPtr("/tid", oscompat::getCurrentThreadId()),
+          AtJsonPtr("/pid", oscompat::getCurrentProcessId()),
+          AtJsonPtr("/args/data/requestId", "trace-events-request"),
+          AtJsonPtr("/args/data/encodedDataLength", 512))));
+
+  EXPECT_THAT(
+      allTraceEvents,
+      Contains(AllOf(
           AtJsonPtr("/name", "ResourceFinish"),
           AtJsonPtr("/cat", "devtools.timeline"),
           AtJsonPtr("/ph", "I"),
@@ -798,19 +1392,12 @@ TEST_P(
           AtJsonPtr("/args/data/didFail", false))));
 }
 
-static const auto networkReporterTestParamValues = testing::Values(
-    NetworkReporterTestParams{.enableNetworkEventReporting = true},
-    NetworkReporterTestParams{
-        .enableNetworkEventReporting = false,
-    });
+static const auto networkReporterTestParamValues =
+    testing::Values(NetworkReporterTestParams{});
 
 static const auto networkReporterTracingTestParamValues = testing::Values(
-    NetworkReporterTracingTestParams{
-        .enableNetworkEventReporting = true,
-        .enableNetworkDomain = true},
-    NetworkReporterTracingTestParams{
-        .enableNetworkEventReporting = true,
-        .enableNetworkDomain = false});
+    NetworkReporterTracingTestParams{.enableNetworkDomain = true},
+    NetworkReporterTracingTestParams{.enableNetworkDomain = false});
 
 INSTANTIATE_TEST_SUITE_P(
     NetworkReporterTest,

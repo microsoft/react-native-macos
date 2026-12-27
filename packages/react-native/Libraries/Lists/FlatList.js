@@ -4,11 +4,11 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
-import typeof ScrollViewNativeComponent from '../Components/ScrollView/ScrollViewNativeComponent';
+import type {ScrollViewInstance} from '../Components/ScrollView/ScrollView';
 import type {ViewStyleProp} from '../StyleSheet/StyleSheet';
 // [macOS
 import type {
@@ -29,6 +29,7 @@ import type {
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
 import {type ScrollResponderType} from '../Components/ScrollView/ScrollView';
 import View from '../Components/View/View';
+import Platform from '../Utilities/Platform';
 import {
   ListSelectionRow,
   ListSelectionStore,
@@ -43,7 +44,6 @@ import * as React from 'react';
 
 const StyleSheet = require('../StyleSheet/StyleSheet').default;
 const deepDiffer = require('../Utilities/differ/deepDiffer').default;
-const Platform = require('../Utilities/Platform').default;
 const invariant = require('invariant');
 
 const VirtualizedList = VirtualizedLists.VirtualizedList;
@@ -54,7 +54,7 @@ type RequiredFlatListProps<ItemT> = {
    * An array (or array-like list) of items to render. Other data types can be
    * used by targeting VirtualizedList directly.
    */
-  data: ?$ReadOnly<$ArrayLike<ItemT>>,
+  data: ?Readonly<$ArrayLike<ItemT>>,
 };
 // [macOS
 export type FlatListRenderItemInfo<ItemT> = {
@@ -64,7 +64,7 @@ export type FlatListRenderItemInfo<ItemT> = {
    *
    * @platform macos
    */
-  +isSelected?: boolean,
+  readonly isSelected?: boolean,
   ...
 };
 
@@ -133,7 +133,7 @@ type OptionalFlatListProps<ItemT> = {
   onSelectionChanged?: ?(info: {
     previousSelection: number,
     newSelection: number,
-    item: ?(ItemT | $ReadOnlyArray<ItemT>),
+    item: ?(ItemT | ReadonlyArray<ItemT>),
     ...
   }) => void,
   /**
@@ -141,14 +141,14 @@ type OptionalFlatListProps<ItemT> = {
    *
    * @platform macos
    */
-  onSelectionEntered?: ?(item: ?(ItemT | $ReadOnlyArray<ItemT>)) => void,
+  onSelectionEntered?: ?(item: ?(ItemT | ReadonlyArray<ItemT>)) => void,
   // macOS]
   /**
    * A marker property for telling the list to re-render (since it implements `PureComponent`). If
    * any of your `renderItem`, Header, Footer, etc. functions depend on anything outside of the
    * `data` prop, stick it here and treat it immutably.
    */
-  extraData?: any,
+  extraData?: unknown,
   /**
    * `getItemLayout` is an optional optimizations that let us skip measurement of dynamic content if
    * you know the height of items a priori. `getItemLayout` is the most efficient, and is easy to
@@ -163,7 +163,7 @@ type OptionalFlatListProps<ItemT> = {
    * specify `ItemSeparatorComponent`.
    */
   getItemLayout?: (
-    data: ?$ReadOnly<$ArrayLike<ItemT>>,
+    data: ?Readonly<$ArrayLike<ItemT>>,
     index: number,
   ) => {
     length: number,
@@ -248,9 +248,10 @@ function numColumnsOrDefault(numColumns: ?number) {
   return numColumns ?? 1;
 }
 
-function isArrayLike(data: mixed): boolean {
-  // $FlowExpectedError[incompatible-use]
-  return typeof Object(data).length === 'number';
+function isArrayLike<ItemT>(
+  data: ?Readonly<$ArrayLike<ItemT>>,
+): implies data is Readonly<$ArrayLike<ItemT>> {
+  return data != null && typeof data.length === 'number';
 }
 
 type FlatListBaseProps<ItemT> = {
@@ -258,7 +259,8 @@ type FlatListBaseProps<ItemT> = {
   ...OptionalFlatListProps<ItemT>,
 };
 
-export type FlatListProps<ItemT> = {
+/** @build-types emit-as-interface Nativewind compatibility */
+export type FlatListProps<ItemT> = Readonly<{
   ...Omit<
     VirtualizedListProps,
     | 'data'
@@ -270,7 +272,7 @@ export type FlatListProps<ItemT> = {
   >,
   ...FlatListBaseProps<ItemT>,
   ...
-};
+}>;
 
 /**
  * A performant interface for rendering simple, flat lists, supporting the most handy features:
@@ -380,6 +382,7 @@ export type FlatListProps<ItemT> = {
  *
  * Also inherits [ScrollView Props](docs/scrollview.html#props), unless it is nested in another FlatList of same orientation.
  */
+// $FlowFixMe[unclear-type]
 class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   /**
    * Scrolls to the end of the content. May be janky without `getItemLayout` prop.
@@ -491,23 +494,19 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   /**
    * Provides a reference to the underlying host component
    */
-  getNativeScrollRef():
-    | ?React.ElementRef<typeof View>
-    | ?React.ElementRef<ScrollViewNativeComponent> {
+  getNativeScrollRef(): ?ScrollViewInstance {
     if (this._listRef) {
-      /* $FlowFixMe[incompatible-return] Suppresses errors found when fixing
-       * TextInput typing */
       return this._listRef.getScrollRef();
     }
   }
 
-  getScrollableNode(): any {
+  getScrollableNode(): ?number {
     if (this._listRef) {
       return this._listRef.getScrollableNode();
     }
   }
 
-  setNativeProps(props: {[string]: mixed, ...}) {
+  setNativeProps(props: {[key: string]: unknown, ...}) {
     if (this._listRef) {
       this._listRef.setNativeProps(props);
     }
@@ -554,7 +553,6 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     }
   }
 
-  // $FlowFixMe[missing-local-annot]
   componentDidUpdate(prevProps: FlatListProps<ItemT>) {
     invariant(
       prevProps.numColumns === this.props.numColumns,
@@ -613,7 +611,8 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     this.props.onSelectionChanged?.({
       previousSelection,
       newSelection: index,
-      item: index >= 0 ? this._getItem((this.props.data: any), index) : null,
+      // $FlowFixMe[unclear-type]
+      item: index >= 0 ? this._getItem(this.props.data as any, index) : null,
     });
   }
 
@@ -654,7 +653,8 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
         break;
       case 'enter':
         this.props.onSelectionEntered?.(
-          this._getItem((this.props.data: any), action.index),
+          // $FlowFixMe[unclear-type]
+          this._getItem(this.props.data as any, action.index),
         );
         break;
       case 'scrollToStart':
@@ -686,14 +686,15 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   };
 
   _selectionKeyDownEvents: (
-    keyDownEvents: ?$ReadOnlyArray<HandledKeyEvent>,
-  ) => $ReadOnlyArray<HandledKeyEvent> = memoizeOne(keyDownEvents => [
-    ...SELECTION_KEY_DOWN_EVENTS,
-    ...(keyDownEvents ?? []),
-  ]);
+    keyDownEvents: ?ReadonlyArray<HandledKeyEvent>,
+  ) => ReadonlyArray<HandledKeyEvent> = memoizeOne(
+    (keyDownEvents: ?ReadonlyArray<HandledKeyEvent>) => [
+      ...SELECTION_KEY_DOWN_EVENTS,
+      ...(keyDownEvents ?? []),
+    ],
+  );
   // macOS]
 
-  // $FlowFixMe[missing-local-annot]
   _checkProps(props: FlatListProps<ItemT>) {
     const {
       // $FlowFixMe[prop-missing] this prop doesn't exist, is only used for an invariant
@@ -711,7 +712,10 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
       'FlatList does not support custom data formats.',
     );
     if (numColumns > 1) {
-      invariant(!horizontal, 'numColumns does not support horizontal.');
+      invariant(
+        Boolean(horizontal) === false,
+        'numColumns does not support horizontal.',
+      );
     } else {
       invariant(
         !columnWrapperStyle,
@@ -728,7 +732,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   _getItem = (
     data: $ArrayLike<ItemT>,
     index: number,
-  ): ?(ItemT | $ReadOnlyArray<ItemT>) => {
+  ): ?(ItemT | ReadonlyArray<ItemT>) => {
     const numColumns = numColumnsOrDefault(this.props.numColumns);
     if (numColumns > 1) {
       const ret = [];
@@ -773,7 +777,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
       );
       return items
         .map((item, kk) =>
-          keyExtractor(((item: $FlowFixMe): ItemT), index * numColumns + kk),
+          keyExtractor(item as $FlowFixMe as ItemT, index * numColumns + kk),
         )
         .join(':');
     }
@@ -823,11 +827,13 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
   }
 
   _renderer = (
-    ListItemComponent: ?(React.ComponentType<any> | React.MixedElement),
+    ListItemComponent: ?(
+      React.ComponentType<ListRenderItemInfo<ItemT>> | React.MixedElement
+    ),
     renderItem: ?FlatListRenderItem<ItemT>, // [macOS]
     columnWrapperStyle: ?ViewStyleProp,
     numColumns: ?number,
-    extraData: ?any,
+    extraData: ?unknown,
     selection: ?ListSelectionStore, // [macOS]
     // $FlowFixMe[missing-local-annot]
   ) => {
@@ -836,10 +842,9 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     const render = (props: ListRenderItemInfo<ItemT>): React.Node => {
       if (ListItemComponent) {
         // $FlowFixMe[not-a-component] Component isn't valid
-        // $FlowFixMe[incompatible-type] Component isn't valid
         return <ListItemComponent {...props} />;
       } else if (renderItem) {
-        // $FlowFixMe[incompatible-type]
+        // $FlowFixMe[incompatible-type] [macOS] `isSelected` is optional
         return renderItem(props);
       } else {
         return null;
@@ -929,7 +934,6 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     // macOS]
 
     return (
-      // $FlowFixMe[incompatible-exact] - `restProps` (`Props`) is inexact.
       <VirtualizedList
         {...restProps}
         {...selectionProps} // [macOS]
@@ -957,5 +961,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
 const styles = StyleSheet.create({
   row: {flexDirection: 'row'},
 });
+
+export type FlatListInstance = FlatList<>;
 
 export default FlatList;

@@ -53,7 +53,7 @@ const VIEWABILITY_CONFIG = {
   waitForInteraction: true,
 };
 
-type Props = $ReadOnly<{}>;
+type Props = Readonly<{}>;
 type State = {
   data: Array<Item>,
   first: number,
@@ -117,7 +117,7 @@ class FlatListExample extends React.PureComponent<Props, State> {
     this.setState({filterText});
   };
 
-  _onChangeScrollToIndex = (text: mixed) => {
+  _onChangeScrollToIndex = (text: unknown) => {
     this._listRef?.scrollToIndex({viewPosition: 0.5, index: Number(text)});
   };
 
@@ -138,11 +138,11 @@ class FlatListExample extends React.PureComponent<Props, State> {
     this._listRef?.recordInteraction(); // e.g. flipping logViewable switch
   }
 
-  _setBooleanValue: string => boolean => void = key => value =>
+  _setBooleanValue: (v: string) => (v: boolean) => void = key => value =>
     // $FlowFixMe[incompatible-type]
     this.setState({[key]: value});
 
-  _setIsRTL: boolean => void = value => {
+  _setIsRTL: (v: boolean) => void = value => {
     I18nManager.forceRTL(value);
     this.setState({isRTL: value});
     Alert.alert(
@@ -293,7 +293,6 @@ class FlatListExample extends React.PureComponent<Props, State> {
               this.state.nextLoading ? LoadingComponent : FooterComponent
             }
             ListEmptyComponent={ListEmptyComponent}
-            // $FlowFixMe[missing-empty-array-annot]
             data={this.state.empty ? [] : filteredData}
             debug={this.state.debug}
             disableVirtualization={!this.state.virtualized}
@@ -334,7 +333,7 @@ class FlatListExample extends React.PureComponent<Props, State> {
       </RNTesterPage>
     );
   }
-  _captureRef = (ref: FlatList<mixed> | null) => {
+  _captureRef = (ref: FlatList<unknown> | null) => {
     this._listRef = ref;
   };
   // $FlowFixMe[missing-local-annot]
@@ -467,7 +466,7 @@ class FlatListExample extends React.PureComponent<Props, State> {
     }));
   };
 
-  _listRef: FlatList<mixed> | null;
+  _listRef: FlatList<unknown> | null | undefined;
 }
 
 const styles = StyleSheet.create({
@@ -489,9 +488,9 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ({
+export default {
   title: 'Basic',
   name: 'basic',
   description: 'Simple list of items',
   render: () => <FlatListExample />,
-}: RNTesterModuleExample);
+} as RNTesterModuleExample;

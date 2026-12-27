@@ -7,19 +7,16 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/ComponentRegistry.h>
+#include <React/RendererCore.h>
+#include <React/RuntimeExecutor.h>
+#include <React/Utils.h>
+
 #include <folly/dynamic.h>
 #include <jsi/jsi.h>
 
-#include <ReactCommon/RuntimeExecutor.h>
-#include <shared_mutex>
-
-#include <react/renderer/componentregistry/ComponentDescriptorRegistry.h>
-#include <react/renderer/consistency/ShadowTreeRevisionConsistencyManager.h>
-#include <react/renderer/core/InstanceHandle.h>
-#include <react/renderer/core/RawValue.h>
-#include <react/renderer/core/ShadowNode.h>
-#include <react/renderer/core/StateData.h>
-#include <react/renderer/leakchecker/LeakChecker.h>
 #include <react/renderer/mounting/ShadowTree.h>
 #include <react/renderer/mounting/ShadowTreeDelegate.h>
 #include <react/renderer/mounting/ShadowTreeRegistry.h>
@@ -27,13 +24,21 @@
 #include <react/renderer/uimanager/UIManagerAnimationDelegate.h>
 #include <react/renderer/uimanager/UIManagerDelegate.h>
 #include <react/renderer/uimanager/UIManagerNativeAnimatedDelegate.h>
-#include <react/renderer/uimanager/consistency/LazyShadowTreeRevisionConsistencyManager.h>
-#include <react/renderer/uimanager/consistency/ShadowTreeRevisionProvider.h>
+#include <react/renderer/uimanager/UIManagerViewTransitionDelegate.h>
 #include <react/renderer/uimanager/primitives.h>
-#include <react/utils/ContextContainer.h>
+#include <functional>
+#include <memory>
+#include <shared_mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace facebook::react {
 
+class LazyShadowTreeRevisionConsistencyManager;
+class LeakChecker;
+class ShadowTreeRevisionConsistencyManager;
+class ShadowTreeRevisionProvider;
 class UIManagerBinding;
 class UIManagerCommitHook;
 class UIManagerMountHook;
@@ -64,24 +69,41 @@ class UIManager final : public ShadowTreeDelegate {
   /**
    * Sets and gets UIManager's AnimationBackend reference.
    */
-  void unstable_setAnimationBackend(std::weak_ptr<UIManagerAnimationBackend> animationBackend);
+  void unstable_setAnimationBackend(std::shared_ptr<UIManagerAnimationBackend> animationBackend);
   std::weak_ptr<UIManagerAnimationBackend> unstable_getAnimationBackend();
 
   /**
-   * Execute stopSurface on any UIMAnagerAnimationDelegate.
+   * Execute stopSurface on any UIManagerAnimationDelegate.
    */
   void stopSurfaceForAnimationDelegate(SurfaceId surfaceId) const;
 
   void setNativeAnimatedDelegate(std::weak_ptr<UIManagerNativeAnimatedDelegate> delegate);
 
+  /**
+   * Sets and gets UIManager's ViewTransition API delegate.
+   */
+  void setViewTransitionDelegate(UIManagerViewTransitionDelegate *delegate);
+  UIManagerViewTransitionDelegate *getViewTransitionDelegate() const;
+
   void animationTick() const;
 
   void synchronouslyUpdateViewOnUIThread(Tag tag, const folly::dynamic &props);
 
+  void synchronouslyUpdateAnimatedProps(const std::unordered_map<Tag, AnimatedProps> &updates);
+
   /*
-   * Provides access to a UIManagerBindging.
+   * Returns the provider that layout queries use to take into account the
+   * `transform` values that the Animation Backend applied to the mounted views
+   * without a commit, or `nullptr` (the `enableAnimatedTransformsInLayoutQueries`
+   * feature flag is disabled or there is no Animation Backend).
+   * `getRelativeLayoutMetrics` and `findNodeAtPoint` use it automatically.
+   */
+  const LayoutableShadowNode::TransformOverrideProvider *getTransformOverrideProvider() const;
+
+  /*
+   * Provides access to a UIManagerBinding.
    * The `callback` methods will not be called if the internal pointer to
-   * `UIManagerBindging` is `nullptr`.
+   * `UIManagerBinding` is `nullptr`.
    * The callback is called synchronously on the same thread.
    */
   void visitBinding(
@@ -109,17 +131,14 @@ class UIManager final : public ShadowTreeDelegate {
 
   void startSurface(
       ShadowTree::Unique &&shadowTree,
-      const std::string &moduleName,
-      const folly::dynamic &props,
+      std::string moduleName,
+      folly::dynamic props,
       DisplayMode displayMode) const noexcept;
 
   void startEmptySurface(ShadowTree::Unique &&shadowTree) const noexcept;
 
-  void setSurfaceProps(
-      SurfaceId surfaceId,
-      const std::string &moduleName,
-      const folly::dynamic &props,
-      DisplayMode displayMode) const noexcept;
+  void setSurfaceProps(SurfaceId surfaceId, std::string moduleName, folly::dynamic props, DisplayMode displayMode)
+      const noexcept;
 
   ShadowTree::Unique stopSurface(SurfaceId surfaceId) const;
 
@@ -135,6 +154,13 @@ class UIManager final : public ShadowTreeDelegate {
       const RootShadowNode::Unshared &newRootShadowNode,
       const ShadowTree::CommitOptions &commitOptions) const override;
 
+  void shadowTreeDidFinishReactCommit(const ShadowTree &shadowTree) const override;
+
+  void shadowTreeDidCommit(
+      const ShadowTree &shadowTree,
+      const RootShadowNode::Shared &rootShadowNode,
+      const std::vector<const LayoutableShadowNode *> &affectedLayoutableNodes) const noexcept override;
+
   std::shared_ptr<ShadowNode> createNode(
       Tag tag,
       const std::string &componentName,
@@ -142,8 +168,10 @@ class UIManager final : public ShadowTreeDelegate {
       RawProps props,
       InstanceHandle::Shared instanceHandle) const;
 
-  std::shared_ptr<ShadowNode>
-  cloneNode(const ShadowNode &shadowNode, const ShadowNode::SharedListOfShared &children, RawProps rawProps) const;
+  std::shared_ptr<ShadowNode> cloneNode(
+      const ShadowNode &shadowNode,
+      const std::shared_ptr<const std::vector<std::shared_ptr<const ShadowNode>>> &children,
+      RawProps rawProps) const;
 
   void appendChild(
       const std::shared_ptr<const ShadowNode> &parentShadowNode,
@@ -151,7 +179,7 @@ class UIManager final : public ShadowTreeDelegate {
 
   void completeSurface(
       SurfaceId surfaceId,
-      const ShadowNode::UnsharedListOfShared &rootChildren,
+      const std::shared_ptr<std::vector<std::shared_ptr<const ShadowNode>>> &rootChildren,
       ShadowTree::CommitOptions commitOptions);
 
   void setIsJSResponder(
@@ -201,14 +229,17 @@ class UIManager final : public ShadowTreeDelegate {
 
   void updateShadowTree(std::unordered_map<Tag, folly::dynamic> &&tagToProps);
 
+#pragma mark - ContextContainer
+  std::shared_ptr<const ContextContainer> getContextContainer() const;
+
 #pragma mark - Add & Remove event listener
 
   void addEventListener(std::shared_ptr<const EventListener> listener);
 
   void removeEventListener(const std::shared_ptr<const EventListener> &listener);
 
-#pragma mark - Set on surface start callback
-  void setOnSurfaceStartCallback(UIManagerDelegate::OnSurfaceStartCallback &&callback);
+#pragma mark - Add on surface start callback
+  void addOnSurfaceStartCallback(UIManagerDelegate::OnSurfaceStartCallback &&callback);
 
  private:
   friend class UIManagerBinding;
@@ -233,6 +264,7 @@ class UIManager final : public ShadowTreeDelegate {
   UIManagerDelegate *delegate_{};
   UIManagerAnimationDelegate *animationDelegate_{nullptr};
   std::weak_ptr<UIManagerNativeAnimatedDelegate> nativeAnimatedDelegate_;
+  UIManagerViewTransitionDelegate *viewTransitionDelegate_{nullptr};
 
   const RuntimeExecutor runtimeExecutor_{};
   ShadowTreeRegistry shadowTreeRegistry_{};
@@ -248,7 +280,7 @@ class UIManager final : public ShadowTreeDelegate {
 
   std::unique_ptr<LazyShadowTreeRevisionConsistencyManager> lazyShadowTreeRevisionConsistencyManager_;
 
-  std::weak_ptr<UIManagerAnimationBackend> animationBackend_;
+  std::shared_ptr<UIManagerAnimationBackend> animationBackend_;
 };
 
 } // namespace facebook::react

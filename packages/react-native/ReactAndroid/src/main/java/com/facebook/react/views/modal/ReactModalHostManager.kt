@@ -69,11 +69,18 @@ internal class ReactModalHostManager :
     // iOS only
   }
 
+  @ReactProp(name = "contentSized", defaultBoolean = false)
+  override fun setContentSized(view: ReactModalHostView, value: Boolean) {
+    view.contentSized = value
+  }
+
+  @ReactProp(name = "allowOutsidePressDismissal", defaultBoolean = false)
+  override fun setAllowOutsidePressDismissal(view: ReactModalHostView, value: Boolean) {
+    view.allowOutsidePressDismissal = value
+  }
+
   @ReactProp(name = "presentationStyle")
   override fun setPresentationStyle(view: ReactModalHostView, value: String?): Unit = Unit
-
-  @ReactProp(name = "animated")
-  override fun setAnimated(view: ReactModalHostView, value: Boolean): Unit = Unit
 
   @ReactProp(name = "supportedOrientations")
   override fun setSupportedOrientations(view: ReactModalHostView, value: ReadableArray?): Unit =
@@ -90,12 +97,17 @@ internal class ReactModalHostManager :
     view.setDialogRootViewGroupTestId(value)
   }
 
+  // Names the dialog window; the placeholder view in the parent hierarchy stays unlabelled.
+  override fun setAccessibilityLabel(view: ReactModalHostView, accessibilityLabel: String?) {
+    view.dialogTitle = accessibilityLabel
+  }
+
   override fun addEventEmitters(reactContext: ThemedReactContext, view: ReactModalHostView) {
-    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, view.id)
+    val dispatcher = UIManagerHelper.getEventDispatcher(reactContext)
     if (dispatcher != null) {
       view.onRequestCloseListener = OnRequestCloseListener {
         dispatcher.dispatchEvent(
-            RequestCloseEvent(UIManagerHelper.getSurfaceId(reactContext), view.id)
+            RequestCloseEvent(UIManagerHelper.getSurfaceId(reactContext), view.id),
         )
       }
       view.onShowListener = OnShowListener {

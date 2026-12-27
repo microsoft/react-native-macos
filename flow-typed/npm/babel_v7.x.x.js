@@ -10,7 +10,7 @@
 
 'use strict';
 
-type _BabelSourceMap = $ReadOnly<{
+type _BabelSourceMap = Readonly<{
   file?: string,
   mappings: string,
   names: Array<string>,
@@ -28,12 +28,35 @@ type _BabelSourceMapSegment = {
   ...
 };
 
-export type BabelSourceLocation = $ReadOnly<{
-  start: $ReadOnly<{line: number, column: number}>,
-  end: $ReadOnly<{line: number, column: number}>,
+// A "decoded" source map (as produced by `@jridgewell/gen-mapping`), grouped by
+// generated line. Segment fields are all 0-based: generated column, source
+// index, source line, source column, name index.
+type _BabelDecodedSourceMapSegment =
+  | [number]
+  | [number, number, number, number]
+  | [number, number, number, number, number];
+
+type _BabelDecodedSourceMap = Readonly<{
+  file?: string,
+  mappings: Array<Array<_BabelDecodedSourceMapSegment>>,
+  names: Array<string>,
+  sourceRoot?: string,
+  sources: Array<string>,
+  sourcesContent?: Array<?string>,
+  version: number,
+}>;
+
+export type BabelSourceLocation = Readonly<{
+  start: Readonly<{line: number, column: number}>,
+  end: Readonly<{line: number, column: number}>,
 }>;
 
 declare module '@babel/parser' {
+  import type {
+    Expression as BabelNodeExpression,
+    File as BabelNodeFile,
+  } from '@babel/types';
+
   // See https://github.com/babel/babel/blob/master/packages/babel-parser/typings/babel-parser.d.ts
   declare export type ParserPlugin =
     | 'asyncGenerators'
@@ -43,6 +66,7 @@ declare module '@babel/parser' {
     | 'classProperties'
     | 'decorators'
     | 'decorators-legacy'
+    | 'deferredImportEvaluation'
     | 'doExpressions'
     | 'dynamicImport'
     | 'estree'
@@ -65,6 +89,7 @@ declare module '@babel/parser' {
     | 'pipelineOperator'
     | 'placeholders'
     | 'privateIn'
+    | 'sourcePhaseImports'
     | 'throwExpressions'
     | 'topLevelAwait'
     | 'typescript'
@@ -131,6 +156,13 @@ declare module '@babel/parser' {
      * @default false
      */
     createParenthesizedExpressions?: boolean,
+
+    /**
+     * By default, `import(foo)` is parsed as a CallExpression with an Import callee.
+     * When this option is set to true, ImportExpression AST nodes are created instead.
+     * @default false
+     */
+    createImportExpressions?: boolean,
 
     /**
      * By default, Babel always throws an error when it finds some invalid code.
@@ -242,6 +274,14 @@ declare module '@babel/core' {
   import typeof Template from '@babel/template';
   import typeof Traverse from '@babel/traverse';
   import typeof * as Types from '@babel/types';
+  import type {
+    ArrayExpression as BabelNodeArrayExpression,
+    File as BabelNodeFile,
+    Identifier as BabelNodeIdentifier,
+    Node as BabelNode,
+    Program as BabelNodeProgram,
+    SourceLocation as BabelNodeSourceLocation,
+  } from '@babel/types';
 
   declare export var version: string;
   declare export var tokTypes: TokTypes;
@@ -304,9 +344,9 @@ declare module '@babel/core' {
 
   declare class Store {
     constructor(): Store;
-    setDynamic(key: string, fn: () => mixed): void;
-    set(key: string, val: mixed): void;
-    get(key: string): mixed;
+    setDynamic(key: string, fn: () => unknown): void;
+    set(key: string, val: unknown): void;
+    get(key: string): unknown;
   }
 
   declare export class File extends Store {
@@ -330,7 +370,7 @@ declare module '@babel/core' {
 
     constructor(
       options: BabelCoreOptions,
-      input: $ReadOnly<{ast: BabelNode, code: string, inputMap: any}>,
+      input: Readonly<{ast: BabelNode, code: string, inputMap: any}>,
     ): File;
 
     getMetadata(): void;
@@ -353,10 +393,10 @@ declare module '@babel/core' {
       raw: BabelNodeArrayExpression,
     ): BabelNodeIdentifier;
 
-    buildCodeFrameError<TError: Error>(
+    buildCodeFrameError<TError extends Error>(
       node: BabelNode,
       msg: string,
-      Class<TError>,
+      Error: Class<TError>,
     ): TError;
 
     mergeSourceMap(map: _BabelSourceMap): _BabelSourceMap;
@@ -367,7 +407,7 @@ declare module '@babel/core' {
 
     transform(): TransformResult<>;
 
-    wrap(code: string, callback: () => mixed): TransformResult<>;
+    wrap(code: string, callback: () => unknown): TransformResult<>;
 
     addCode(code: string): void;
 
@@ -377,7 +417,7 @@ declare module '@babel/core' {
 
     parseShebang(): void;
 
-    makeResult<T>(TransformResult<T>): TransformResult<T>;
+    makeResult<T>(result: TransformResult<T>): TransformResult<T>;
 
     generate(): TransformResult<>;
   }
@@ -394,7 +434,7 @@ declare module '@babel/core' {
 
   declare export type PluginObj<TVisitorState = void> = {
     name?: string,
-    inherits?: mixed,
+    inherits?: unknown,
     maniuplateOptions?: (
       opts: BabelCoreOptions,
       parserOpts: ParserOptions,
@@ -411,7 +451,7 @@ declare module '@babel/core' {
   // but have not yet been executed to call functions with options.
   declare export type UnloadedDescriptor = {
     name: string | void,
-    value: PluginObj<mixed> | (() => PluginObj<mixed>),
+    value: PluginObj<unknown> | (() => PluginObj<unknown>),
     options: EntryOptions,
     dirname: string,
     alias: string,
@@ -423,19 +463,19 @@ declare module '@babel/core' {
   };
 
   declare export class ConfigItem {
-    +value: PluginObj<mixed> | (() => PluginObj<mixed>);
-    +options: EntryOptions;
-    +dirname: string;
-    +name: string | void;
-    +file: {
-      +request: string,
-      +resolved: string,
+    readonly value: PluginObj<unknown> | (() => PluginObj<unknown>);
+    readonly options: EntryOptions;
+    readonly dirname: string;
+    readonly name: string | void;
+    readonly file: {
+      readonly request: string,
+      readonly resolved: string,
     } | void;
 
     constructor(descriptor: UnloadedDescriptor): ConfigItem;
   }
 
-  declare export type EntryTarget = string | {...} | Function;
+  declare export type EntryTarget = string | {...} | any;
   declare export type EntryOptions = {...} | false | void;
   declare export type PluginEntry =
     | EntryTarget
@@ -449,7 +489,7 @@ declare module '@babel/core' {
   declare export type Presets = Array<PresetEntry>;
 
   // See https://babeljs.io/docs/en/next/options#code-generator-options
-  declare export type BabelCoreOptions = {|
+  declare export type BabelCoreOptions = {
     // Primary options
 
     /**
@@ -912,20 +952,20 @@ declare module '@babel/core' {
      * A root path to include on generated module names.
      */
     moduleRoot?: string,
-  |};
+  };
 
-  declare export type TransformResult<T = BabelFileMetadata> = {|
+  declare export type TransformResult<T = BabelFileMetadata> = {
     metadata: T,
     options: BabelCoreOptions,
     code: string,
     map: _BabelSourceMap | null,
     ast: BabelNodeFile | null,
     ignored?: boolean,
-  |};
+  };
 
   declare type TransformCallback<TMetadata> =
-    | ((Error, null) => mixed)
-    | ((null, TransformResult<TMetadata> | null) => mixed);
+    | ((error: Error, result: null) => unknown)
+    | ((error: null, result: TransformResult<TMetadata> | null) => unknown);
 
   /**
    * Transforms the passed in code. Calling a callback with an object with the generated code, source map, and AST.
@@ -1011,7 +1051,8 @@ declare module '@babel/core' {
   declare export function parse(
     code: string,
     options?: BabelCoreOptions,
-    callback: ((error: Error) => void) | ((void, BabelNodeFile) => void),
+    callback:
+      ((error: Error) => void) | ((error: void, ast: BabelNodeFile) => void),
   ): void;
 
   declare export function parseSync(
@@ -1027,7 +1068,7 @@ declare module '@babel/core' {
   declare export var template: Template;
   declare export var traverse: Traverse;
   declare export var types: Types;
-  declare export var DEFAULT_EXTENSIONS: $ReadOnlyArray<string>;
+  declare export var DEFAULT_EXTENSIONS: ReadonlyArray<string>;
 
   declare export function buildExternalHelpers(
     whitelist?: Array<string>,
@@ -1059,30 +1100,32 @@ declare module '@babel/core' {
 
   declare export type ResolvedConfig = {
     options: BabelCoreOptions,
-    passes: Array<Array<PluginObj<mixed> | (() => PluginObj<mixed>)>>,
+    passes: Array<Array<PluginObj<unknown> | (() => PluginObj<unknown>)>>,
   };
 
   declare export function loadOptions(
-    options?: mixed,
+    options?: unknown,
     callback:
-      | ((error: Error, null) => mixed)
-      | ((null, config: ResolvedConfig | null) => mixed),
+      | ((error: Error, config: null) => unknown)
+      | ((error: null, config: ResolvedConfig | null) => unknown),
   ): void;
   declare export function loadOptionsSync(
-    options?: mixed,
+    options?: unknown,
   ): ResolvedConfig | null;
   declare export function loadOptionsAsync(
-    options?: mixed,
+    options?: unknown,
   ): Promise<ResolvedConfig | null>;
 
   // For now
   declare type ValidatedOptions = BabelCoreOptions;
 
   declare class PartialConfig {
-    +options: $ReadOnly<ValidatedOptions>;
-    +babelrc: string | void;
-    +babelignore: string | void;
-    +config: string | void;
+    readonly options: Readonly<ValidatedOptions>;
+    readonly babelrc: string | void;
+    readonly babelignore: string | void;
+    readonly config: string | void;
+    readonly files: ReadonlySet<string>;
+    readonly fileHandling: 'ignored' | 'transpile' | 'unsupported';
 
     constructor(options: ValidatedOptions): PartialConfig;
 
@@ -1090,25 +1133,28 @@ declare module '@babel/core' {
   }
 
   declare export function loadPartialConfig(
-    options?: mixed,
+    options?: unknown,
     callback:
-      | ((error: Error, null) => mixed)
-      | ((null, config: PartialConfig | null) => mixed),
+      | ((error: Error, config: null) => unknown)
+      | ((error: null, config: PartialConfig | null) => unknown),
   ): void;
   declare export function loadPartialConfigSync(
-    options?: mixed,
+    options?: unknown,
   ): PartialConfig | null;
   declare export function loadPartialConfigAsync(
-    options?: mixed,
+    options?: unknown,
   ): Promise<PartialConfig | null>;
 }
 
 declare module '@babel/generator' {
+  import type {Node as BabelNode} from '@babel/types';
+
   declare export type BabelSourceMapSegment = _BabelSourceMapSegment;
 
   declare export type GeneratorResult = {
     code: string,
     map: ?_BabelSourceMap,
+    decodedMap: ?_BabelDecodedSourceMap,
     rawMappings: ?Array<BabelSourceMapSegment>,
   };
 
@@ -1189,7 +1235,7 @@ declare module '@babel/generator' {
     jsecsOption?: {...},
 
     decoratorsBeforeExport?: boolean,
-    recordAndTupleSyntaxType?: mixed,
+    recordAndTupleSyntaxType?: unknown,
 
     /**
      * Enable generating source maps
@@ -1215,13 +1261,14 @@ declare module '@babel/generator' {
   declare export default (
     ast: BabelNode,
     options?: Options,
-    code?: string | {[string]: string, ...},
+    code?: string | {[filename: string]: string, ...},
   ) => GeneratorResult;
 
+  // $FlowFixMe[name-already-bound]
   declare export default (
     ast: BabelNode,
     options?: Options,
-    code?: string | {|[filename: string]: string|},
+    code?: string | {[filename: string]: string},
   ) => GeneratorResult;
 }
 
@@ -1272,24 +1319,26 @@ declare module '@babel/template' {
   };
 
   declare export type PublicReplacements =
-    | {[string]: ?BabelNode}
-    | Array<?BabelNode>;
+    {[index: string]: ?Node} | Array<?Node>;
 
   declare export type TemplateBuilder<T> = {
     // Build a new builder, merging the given options with the previous ones.
     (opts: PublicOpts): TemplateBuilder<T>,
 
     // Building from a string produces an AST builder function by default.
-    (tpl: string, opts: ?PublicOpts): (?PublicReplacements) => T,
+    (tpl: string, opts: ?PublicOpts): (replacements: ?PublicReplacements) => T,
 
     // Building from a template literal produces an AST builder function by default.
-    (tpl: Array<string>, ...args: Array<mixed>): (?PublicReplacements) => T,
+    (
+      tpl: Array<string>,
+      ...args: Array<unknown>
+    ): (replacements: ?PublicReplacements) => T,
 
     // Allow users to explicitly create templates that produce ASTs, skipping
     // the need for an intermediate function.
     ast: {
       (tpl: string, opts: ?PublicOpts): T,
-      (tpl: Array<string>, ...args: Array<mixed>): T,
+      (tpl: Array<string>, ...args: Array<unknown>): T,
     },
   };
 
@@ -1316,19 +1365,22 @@ declare module '@babel/template' {
     (
       tpl: string,
       opts: ?PublicOpts,
-    ): (?PublicReplacements) => Statement | Array<Statement>,
+    ): (replacements: ?PublicReplacements) => Statement | Array<Statement>,
 
     // Building from a template literal produces an AST builder function by default.
     (
       tpl: Array<string>,
-      ...args: Array<mixed>
-    ): (?PublicReplacements) => Statement | Array<Statement>,
+      ...args: Array<unknown>
+    ): (replacements: ?PublicReplacements) => Statement | Array<Statement>,
 
     // Allow users to explicitly create templates that produce ASTs, skipping
     // the need for an intermediate function.
     ast: {
       (tpl: string, opts: ?PublicOpts): Statement | Array<Statement>,
-      (tpl: Array<string>, ...args: Array<mixed>): Statement | Array<Statement>,
+      (
+        tpl: Array<string>,
+        ...args: Array<unknown>
+      ): Statement | Array<Statement>,
     },
   };
 

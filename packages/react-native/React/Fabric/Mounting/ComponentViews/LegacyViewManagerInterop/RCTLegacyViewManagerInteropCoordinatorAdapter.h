@@ -5,10 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
+
 #import <Foundation/Foundation.h>
-#import <react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h>
+#import <React/RCTUIKit.h> // [macOS]
+#include <folly/dynamic.h>
+#include <string>
 
 NS_ASSUME_NONNULL_BEGIN
+
+@class RCTLegacyViewManagerInteropCoordinator;
 
 @interface RCTLegacyViewManagerInteropCoordinatorAdapter : NSObject
 
@@ -25,3 +31,5 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
+
+#endif // RCT_REMOVE_LEGACY_COMPONENT_INTEROP

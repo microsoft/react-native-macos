@@ -4,41 +4,50 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
-
-/*:: import type {BuildFlavor} from './types'; */
 
 const {
   findMatchingHermesVersion,
   findVersionAtMergeBase,
   getLatestStableVersionFromNPM,
 } = require('./microsoft-hermes'); // [macOS]
-const {computeNightlyTarballURL, createLogger} = require('./utils');
-const {execSync} = require('child_process');
-const fs = require('fs');
-const path = require('path');
-const stream = require('stream');
-const {promisify} = require('util');
+const {
+  computeNightlyTarballURL,
+  createLogger,
+  getMavenRepositoryUrls,
+  isMavenArtifactVersionPublished,
+} = require('./utils');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const stream = require('node:stream');
+const {promisify} = require('node:util');
 
 const pipeline = promisify(stream.pipeline);
 
 const dependencyLog = createLogger('ReactNativeDependencies');
+/** @type {Map<string, boolean>} */
+const artifactExistenceCache = new Map();
 
 /**
  * Downloads ReactNativeDependencies artifacts from the specified version and build type. If you want to specify a specific
  * version of ReactNativeDependencies, use the RN_DEP_VERSION environment variable. The path to the artifacts will be inside
  * the packages/react-native/third-party folder.
+ *
+ * @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>}
  */
 async function prepareReactNativeDependenciesArtifactsAsync(
-  version /*:string*/,
-  buildType /*: BuildFlavor */,
-) /*: Promise<string> */ {
+  version,
+  buildType,
+) {
   dependencyLog(`Preparing ReactNativeDependencies...`);
 
   // Create artifacts folder
-  const artifactsPath /*: string*/ = path.resolve(process.cwd(), 'third-party');
+  /** @type {string} */
+  const artifactsPath = path.resolve(process.cwd(), 'third-party');
 
   // Ensure that the artifacts folder exists
   fs.mkdirSync(artifactsPath, {recursive: true});
@@ -108,7 +117,7 @@ async function prepareReactNativeDependenciesArtifactsAsync(
   // Extract the tar.gz
   const tmpPath = '/tmp/react-native-dependencies';
   fs.mkdirSync(tmpPath, {recursive: true});
-  execSync(`tar -xzf "${localPath}" -C "${tmpPath}"`, {
+  execFileSync('tar', ['-xzf', localPath, '-C', tmpPath], {
     stdio: 'inherit',
   });
 
@@ -120,9 +129,46 @@ async function prepareReactNativeDependenciesArtifactsAsync(
     'ReactNativeDependencies.xcframework',
   );
   // Copy the extracted files to the artifacts folder
-  execSync(`cp -R "${xcframeworkSource}" "${artifactsPath}"`, {
-    stdio: 'inherit',
-  });
+  fs.cpSync(
+    xcframeworkSource,
+    path.join(artifactsPath, path.basename(xcframeworkSource)),
+    {
+      recursive: true,
+      verbatimSymlinks: true, // [macOS] Absolute links would break the framework's signature
+    },
+  );
+
+  // The headers-only ReactNativeDependenciesHeaders.xcframework sidecar ships
+  // alongside the binary in the same tarball — it is what serves the deps
+  // namespaces to SwiftPM (the binary is framework-type; its root Headers/ is
+  // invisible to binaryTargets). Absent only in pre-sidecar tarballs (pinned
+  // RN_DEP_VERSION): CocoaPods still works (the pod flattens the binary's
+  // root Headers/), SwiftPM consumers regain it via ensureHeadersLayout.
+  //
+  // Slice coverage: this tarball sidecar carries ALL slices the deps prebuild
+  // produced. The ensureHeadersLayout fallback (headers-compose.js) rebuilds it
+  // from DEFAULT_STUB_SLICES (ios + ios-simulator only) — sufficient for a
+  // SwiftPM iOS build, which is the only supported SPM target today. The two
+  // paths therefore agree on the iOS slices; the fallback simply omits the
+  // extra slices (catalyst/tvos/...) that no SPM consumer needs yet. Headers
+  // are slice-uniform, so a consumer never sees divergent content per slice.
+  const headersSidecarSource = path.join(
+    path.dirname(xcframeworkSource),
+    'ReactNativeDependenciesHeaders.xcframework',
+  );
+  if (fs.existsSync(headersSidecarSource)) {
+    fs.cpSync(
+      headersSidecarSource,
+      path.join(artifactsPath, path.basename(headersSidecarSource)),
+      {recursive: true},
+    );
+  } else {
+    dependencyLog(
+      'ReactNativeDependenciesHeaders.xcframework not present in the tarball ' +
+        '(pre-sidecar artifact) — continuing with the binary xcframework only.',
+      'warning',
+    );
+  }
 
   // Delete the tarball after extraction
   if (!process.env.HERMES_ENGINE_TARBALL_PATH) {
@@ -132,8 +178,10 @@ async function prepareReactNativeDependenciesArtifactsAsync(
   return artifactsPath;
 }
 
-async function getNightlyVersionFromNPM() /*: Promise<string> */ {
-  const npmResponse /*: Response */ = await fetch(
+/** @type {() => Promise<string>} */
+async function getNightlyVersionFromNPM() {
+  /** @type {Response} */
+  const npmResponse = await fetch(
     'https://registry.npmjs.org/react-native/nightly',
   );
 
@@ -149,16 +197,11 @@ async function getNightlyVersionFromNPM() /*: Promise<string> */ {
   return latestNightly;
 }
 
-/*::
-type ReactNativeDependenciesEngineSourceType =
-  | 'download_prebuild_tarball'
-  | 'download_prebuilt_nightly_tarball'
-*/
-
-const ReactNativeDependenciesEngineSourceTypes /*: {
-  +DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
-  +DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball"
-} */ = {
+/** @type {{
+  readonly DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
+  readonly DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball"
+}} */
+const ReactNativeDependenciesEngineSourceTypes = {
   DOWNLOAD_PREBUILD_TARBALL: 'download_prebuild_tarball',
   DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: 'download_prebuilt_nightly_tarball',
 };
@@ -168,10 +211,10 @@ const ReactNativeDependenciesEngineSourceTypes /*: {
  * Returns true if the artifacts are up to date, false otherwise.
  */
 function checkExistingVersion(
-  versionFilePath /*: string */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
+  /** @type {string} */ versionFilePath,
+  /** @type {string} */ version,
+  /** @type {import('./types').BuildFlavor} */ buildType,
+  /** @type {string} */ artifactsPath,
 ) {
   const resolvedVersion = `${version}-${buildType}`;
   const rndepXCFramework = path.join(
@@ -193,6 +236,13 @@ function checkExistingVersion(
       dependencyLog(
         `React Native Dependencies found on disk at: ${artifactsPath}.\nNo version file has been found. We are going to use it anyway, but there might be some unexpected behaviors.`,
       );
+      // Honor the message above: an artifact without a version marker is a
+      // locally-staged one (e.g. a freshly composed deps build). Use it as-is.
+      // NOTE: this returns BEFORE the version.txt write below, so a
+      // locally-staged artifact never gains a marker — every later run re-hits
+      // this branch. That is intentional (don't clobber a hand-staged build),
+      // but downstream code must not assume version.txt exists here.
+      return true;
     }
   } else {
     dependencyLog('React Native Dependencies not found on disk');
@@ -210,28 +260,49 @@ function checkExistingVersion(
   return false;
 }
 
-function getTarballUrl(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: string */ {
-  // You can use the `ENTERPRISE_REPOSITORY` ariable to customise the base url from which artifacts will be downloaded.
-  // The mirror's structure must be the same of the Maven repo the react-native core team publishes on Maven Central.
-  const mavenRepoUrl =
-    process.env.ENTERPRISE_REPOSITORY ?? 'https://repo1.maven.org/maven2';
-  const namespace = 'com/facebook/react';
-  return `${mavenRepoUrl}/${namespace}/react-native-artifacts/${version}/react-native-artifacts-${version}-reactnative-dependencies-${buildType.toLowerCase()}.tar.gz`;
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>} */
+async function getTarballUrl(version, buildType) {
+  const existingUrl = await findExistingTarballUrl(version, buildType);
+  if (existingUrl != null) {
+    return existingUrl;
+  }
+
+  return getTarballUrls(version, buildType)[0];
 }
 
-async function getNightlyTarballUrl(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string | null | undefined>} */
+async function findExistingTarballUrl(version, buildType) {
+  if (!isMavenArtifactVersionPublished(version)) {
+    return null;
+  }
+
+  const candidates = getTarballUrls(version, buildType);
+  for (const url of candidates) {
+    if (await reactNativeDependenciesArtifactExists(url)) {
+      return url;
+    }
+  }
+  return null;
+}
+
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Array<string>} */
+function getTarballUrls(version, buildType) {
+  const namespace = 'com/facebook/react';
+  return getMavenRepositoryUrls().map(
+    mavenRepoUrl =>
+      `${mavenRepoUrl}/${namespace}/react-native-artifacts/${version}/react-native-artifacts-${version}-reactnative-dependencies-${buildType.toLowerCase()}.tar.gz`,
+  );
+}
+
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>} */
+async function getNightlyTarballUrl(version, buildType) {
   const coordinate = 'react-native-artifacts';
   const artifactName = `reactnative-dependencies-${buildType.toLowerCase()}.tar.gz`;
 
   return await computeNightlyTarballURL(
     version,
     buildType,
+    'react',
     coordinate,
     artifactName,
   );
@@ -239,30 +310,37 @@ async function getNightlyTarballUrl(
 
 /**
  * Checks if a ReactNativeDependencies artifact exists at the given URL using fetch instead of curl
+ *
+ * @type {(tarballUrl: string) => Promise<boolean>}
  */
-async function reactNativeDependenciesArtifactExists(
-  tarballUrl /*: string */,
-) /*: Promise<boolean> */ {
+async function reactNativeDependenciesArtifactExists(tarballUrl) {
+  const cached = artifactExistenceCache.get(tarballUrl);
+  if (cached != null) {
+    return cached;
+  }
+
   try {
-    const response /*: Response */ = await fetch(tarballUrl, {
+    /** @type {Response} */
+    const response = await fetch(tarballUrl, {
       method: 'HEAD',
     });
 
-    return response.status === 200;
+    const exists = response.status === 200;
+    artifactExistenceCache.set(tarballUrl, exists);
+    return exists;
   } catch (e) {
+    artifactExistenceCache.set(tarballUrl, false);
     return false;
   }
 }
 
 /**
  * Determines the source type for ReactNativeDependencies based on availability
+ *
+ * @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<'download_prebuild_tarball' | 'download_prebuilt_nightly_tarball'>}
  */
-async function reactNativeDependenciesSourceType(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<ReactNativeDependenciesEngineSourceType> */ {
-  const tarballUrl = getTarballUrl(version, buildType);
-  if (await reactNativeDependenciesArtifactExists(tarballUrl)) {
+async function reactNativeDependenciesSourceType(version, buildType) {
+  if ((await findExistingTarballUrl(version, buildType)) != null) {
     dependencyLog(`Using download prebuild ${buildType} tarball`);
     return ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL;
   }
@@ -280,12 +358,13 @@ async function reactNativeDependenciesSourceType(
   return ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILT_NIGHTLY_TARBALL;
 }
 
+/** @type {(sourceType: 'download_prebuild_tarball' | 'download_prebuilt_nightly_tarball', version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function resolveSourceFromSourceType(
-  sourceType /*: ReactNativeDependenciesEngineSourceType */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
+  sourceType,
+  version,
+  buildType,
+  artifactsPath,
+) {
   switch (sourceType) {
     case ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL:
       return downloadPrebuildTarball(version, buildType, artifactsPath);
@@ -299,12 +378,9 @@ async function resolveSourceFromSourceType(
   }
 }
 
-async function downloadPrebuildTarball(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
-  const url = getTarballUrl(version, buildType);
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
+async function downloadPrebuildTarball(version, buildType, artifactsPath) {
+  const url = await getTarballUrl(version, buildType);
   dependencyLog(`Using release tarball from URL: ${url}`);
   return downloadStableReactNativeDependencies(
     version,
@@ -313,11 +389,12 @@ async function downloadPrebuildTarball(
   );
 }
 
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function downloadPrebuiltNightlyTarball(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
+  version,
+  buildType,
+  artifactsPath,
+) {
   const url = await getNightlyTarballUrl(version, buildType);
   dependencyLog(`Using nightly tarball from URL: ${url}`);
   return downloadReactNativeDependenciesTarball(
@@ -328,12 +405,13 @@ async function downloadPrebuiltNightlyTarball(
   );
 }
 
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function downloadStableReactNativeDependencies(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
-) /*: Promise<string> */ {
-  const tarballUrl = getTarballUrl(version, buildType);
+  version,
+  buildType,
+  artifactsPath,
+) {
+  const tarballUrl = await getTarballUrl(version, buildType);
   return downloadReactNativeDependenciesTarball(
     tarballUrl,
     version,
@@ -344,13 +422,15 @@ async function downloadStableReactNativeDependencies(
 
 /**
  * Downloads a ReactNativeDependencies tarball using fetch instead of curl
+ *
+ * @type {(tarballUrl: string, version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>}
  */
 async function downloadReactNativeDependenciesTarball(
-  tarballUrl /*: string */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
-) /*: Promise<string> */ {
+  tarballUrl,
+  version,
+  buildType,
+  artifactsPath,
+) {
   const destPath = buildType
     ? `${artifactsPath}/reactnative-dependencies-${version}-${buildType}.tar.gz`
     : `${artifactsPath}/reactnative-dependencies-${version}.tar.gz`;
@@ -359,11 +439,17 @@ async function downloadReactNativeDependenciesTarball(
     const tmpFile = `${artifactsPath}/reactnative-dependencies.download`;
     try {
       fs.mkdirSync(artifactsPath, {recursive: true});
+      if (!isMavenArtifactVersionPublished(version)) {
+        throw new Error(
+          `Maven artifacts are not published for the development version ${version}`,
+        );
+      }
       dependencyLog(
         `Downloading ReactNativeDependencies tarball from ${tarballUrl}`,
       );
 
-      const response /*: Response */ = await fetch(tarballUrl);
+      /** @type {Response} */
+      const response = await fetch(tarballUrl);
 
       if (!response.ok) {
         throw new Error(
@@ -399,7 +485,7 @@ async function downloadReactNativeDependenciesTarball(
   return destPath;
 }
 
-function abort(message /*: string */) {
+function abort(/** @type {string} */ message) {
   dependencyLog(message, 'error');
   throw new Error(message);
 }

@@ -6,6 +6,7 @@
  */
 
 #import "RCTDefaultReactNativeFactoryDelegate.h"
+#import <React/RCTRootView.h>
 #import <ReactCommon/RCTHost.h>
 #import "RCTAppSetupUtils.h"
 #import "RCTDependencyProvider.h"
@@ -13,30 +14,57 @@
 #import <React/RCTHermesInstanceFactory.h>
 #endif
 
+#import <RCTAnimatedModuleProvider/RCTAnimatedModuleProvider.h>
+#import <React/RCTStatusBarAppearance.h>
+#import <react/featureflags/ReactNativeFeatureFlags.h>
 #import <react/nativemodule/defaults/DefaultTurboModules.h>
 
-@implementation RCTDefaultReactNativeFactoryDelegate
+#if !TARGET_OS_OSX // [macOS]
+@interface RCTRootViewController : UIViewController
+@end
+
+@implementation RCTRootViewController
+
+#if !TARGET_OS_TV
+- (UIStatusBarStyle)preferredStatusBarStyle
+{
+  return RCTStatusBarAppearance.style;
+}
+
+- (BOOL)prefersStatusBarHidden
+{
+  return RCTStatusBarAppearance.hidden;
+}
+
+- (UIStatusBarAnimation)preferredStatusBarUpdateAnimation
+{
+  return RCTStatusBarAppearance.updateAnimation;
+}
+#endif
+
+@end
+#endif // [macOS]
+
+@implementation RCTDefaultReactNativeFactoryDelegate {
+  // C++ Native Animated provider, created once on first use (getTurboModule: may be called
+  // concurrently for different module names).
+  RCTAnimatedModuleProvider *_animatedModuleProvider;
+  dispatch_once_t _animatedModuleProviderToken;
+}
 
 @synthesize dependencyProvider;
 
-- (NSURL *_Nullable)sourceURLForBridge:(nonnull RCTBridge *)bridge
+- (RCTPlatformViewController *)createRootViewController // [macOS]
 {
-  [NSException raise:@"RCTBridgeDelegate::sourceURLForBridge not implemented"
-              format:@"Subclasses must implement a valid sourceURLForBridge method"];
-  return nil;
+#if !TARGET_OS_OSX // [macOS]
+  return [RCTRootViewController new];
+#else // [macOS
+  return [RCTPlatformViewController new];
+#endif // macOS]
 }
 
-- (UIViewController *)createRootViewController
-{
-  return [UIViewController new];
-}
-
-- (RCTBridge *)createBridgeWithDelegate:(id<RCTBridgeDelegate>)delegate launchOptions:(NSDictionary *)launchOptions
-{
-  return [[RCTBridge alloc] initWithDelegate:delegate launchOptions:launchOptions];
-}
-
-- (void)setRootView:(RCTPlatformView *)rootView toRootViewController:(RCTPlatformViewController *)rootViewController
+- (void)setRootView:(RCTPlatformView *)rootView // [macOS
+    toRootViewController:(RCTPlatformViewController *)rootViewController // macOS]
 {
   rootViewController.view = rootView;
 }
@@ -45,28 +73,20 @@
 {
 #if USE_THIRD_PARTY_JSC != 1
   return jsrt_create_hermes_factory();
+#else
+  [NSException raise:@"JSRuntimeFactory"
+              format:@"createJSRuntimeFactory must be overridden when using third-party JSC"];
+  return nil;
 #endif
 }
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 - (void)customizeRootView:(RCTRootView *)rootView
 {
   // Override point for customization after application launch.
 }
-
-- (RCTPlatformView *)createRootViewWithBridge:(RCTBridge *)bridge
-                          moduleName:(NSString *)moduleName
-                           initProps:(NSDictionary *)initProps
-{
-  RCTUIView *rootView = RCTAppSetupDefaultRootView(bridge, moduleName, initProps, YES);
-
-#if !TARGET_OS_OSX // [macOS]
-  rootView.backgroundColor = [UIColor systemBackgroundColor];
-#else // [macOS
-  rootView.backgroundColor = [NSColor windowBackgroundColor];
-#endif // macOS]
-
-  return rootView;
-}
+#pragma clang diagnostic pop
 
 - (RCTColorSpace)defaultColorSpace
 {
@@ -75,7 +95,7 @@
 
 - (NSURL *_Nullable)bundleURL
 {
-  [NSException raise:@"RCTAppDelegate::bundleURL not implemented"
+  [NSException raise:@"RCTReactNativeFactoryDelegate::bundleURL not implemented"
               format:@"Subclasses must implement a valid getBundleURL method"];
   return nullptr;
 }
@@ -105,30 +125,20 @@
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const std::string &)name
                                                       jsInvoker:(std::shared_ptr<facebook::react::CallInvoker>)jsInvoker
 {
+  // The dedicated provider supplies the platform-driven C++ Animated module only when the shared
+  // animated backend is off; with it on, DefaultTurboModules serves AnimatedModule instead.
+  if (!facebook::react::ReactNativeFeatureFlags::useSharedAnimatedBackend()) {
+    dispatch_once(&_animatedModuleProviderToken, ^{
+      _animatedModuleProvider = [RCTAnimatedModuleProvider new];
+    });
+    if (auto animatedModule = [_animatedModuleProvider getTurboModule:name jsInvoker:jsInvoker]) {
+      return animatedModule;
+    }
+  }
   return facebook::react::DefaultTurboModules::getTurboModule(name, jsInvoker);
 }
 
 #pragma mark - RCTArchConfiguratorProtocol
-
-- (BOOL)newArchEnabled
-{
-  return YES;
-}
-
-- (BOOL)bridgelessEnabled
-{
-  return YES;
-}
-
-- (BOOL)fabricEnabled
-{
-  return YES;
-}
-
-- (BOOL)turboModuleEnabled
-{
-  return YES;
-}
 
 - (Class)getModuleClassFromName:(const char *)name
 {
@@ -138,13 +148,6 @@
 - (id<RCTTurboModule>)getModuleInstanceFromClass:(Class)moduleClass
 {
   return nullptr;
-}
-
-- (void)loadSourceForBridge:(RCTBridge *)bridge
-                 onProgress:(RCTSourceLoadProgressBlock)onProgress
-                 onComplete:(RCTSourceLoadBlock)loadCallback
-{
-  [RCTJavaScriptLoader loadBundleAtURL:[self sourceURLForBridge:bridge] onProgress:onProgress onComplete:loadCallback];
 }
 
 @end

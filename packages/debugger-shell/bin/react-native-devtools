@@ -1,71 +1,71 @@
 #!/usr/bin/env dotslash
 
-// @generated SignedSource<<8b06371489dc8b79c23cbf095568c91a>>
+// @generated SignedSource<<ffb35e89526729c297c0d3249f1ae94c>>
 
 
 {
     "name": "React Native DevTools",
     "platforms": {
         "linux-aarch64": {
-            "size": 116051181,
+            "size": 129766061,
             "hash": "sha256",
-            "digest": "a6060e1291f9ee7e9feecd511012c041ed2a65c6df6f8ab5aca4d96adbbc9921",
+            "digest": "cf2bae2124e01319b2d675783202a74c6691dbe0a57022601478e1057f0a94ee",
             "providers": [
                 {
                     "type": "http",
-                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQOD3-UmqD25MctpnB7Ogj0A8nHDs-SgFnMNFfStIxOajFAFSN93zuoWsLD3ylc3wVuX6-L-ndcMftTd7tlR1ZZWYy4a7g78w4N1UTzIT_z9vdOXpYGe7fZrHXiBHJu0QexD0b54OcdDSEFhh0-7puUTGPnIg3pHhThiU6bf_5AqvGIEYA5FGjih3zY"
+                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQPrhnlVoFC-o7BmjHkrQ1o2UJ8IW-d5Q2vcLmirVzDTesYWMB3gIl-W1qUBNfuf80_gZm3PFcCXIHxtgdy3x5Lj-_xcik9mXVP0K0aOKKt4iYZMSpNteifA0LIzVWJzfw1wfW7A-t_apEqWMmciedrPwWfRk7MN1uU46D9A-JQu3r88sSlOCXwLXx8"
                 }
             ],
             "format": "tar.gz",
-            "path": "React Native DevTools-linux-arm64/React Native DevTools"
+            "path": "react-native-devtools-linux-arm64/react-native-devtools"
         },
         "linux-x86_64": {
-            "size": 115927343,
+            "size": 128786642,
             "hash": "sha256",
-            "digest": "354f6550617d0c6b4bb4478ad085d4efe3671ba9a1b78d90d9bfc003a523cb6d",
+            "digest": "26e02370bc4a0618484c6a4e2cb98825524057546f4dbd6065bd07e7310f4b0b",
             "providers": [
                 {
                     "type": "http",
-                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQMVMfCfSykWSI8mB5koUEUtx819xGQGW3Tm1DBpEmjWA_g8C4PoPPDCIPpgJmB5nUKrv081_dtayoArCncyFJVs0ofbxGn0EkaEW2vW3OJ2J0XMH58v5cTLED3dT8TmWwAg6aYUTr0ch8DfVXRxsibYUIWaxJUwOJ-urR-iQm7YPQUboLElaJbM"
+                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQMYb9EeYSV33GRPiVyt_Oa7ozPw0_6mPqRNlv8aVtfy0f8XxuUX3n5oA-Blkkh3eZlJoT89lEBVo4slEi4m4tFJvIxplqwKQrwh1WWh6wfVKbvbKI4SGNT3fBlaIK7FrBTEU2ae5XP-P37dnTeEsZkbVqeIWuJ0gW4ReeVK5GadHimZtCpeuZS9"
                 }
             ],
             "format": "tar.gz",
-            "path": "React Native DevTools-linux-x64/React Native DevTools"
+            "path": "react-native-devtools-linux-x64/react-native-devtools"
         },
         "macos-aarch64": {
-            "size": 110891048,
+            "size": 123873266,
             "hash": "sha256",
-            "digest": "df41cfce9bc977ef4fdc66c3c892c0eedee5b07aa618550308157c51b8e75561",
+            "digest": "0a4c176857eb6e3029d384006c1092ea7e08ab2b225d43cd8744cb5a12991315",
             "providers": [
                 {
                     "type": "http",
-                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQOGfzOOV_mwg63orI4Hv0VQKQtE5Vk60eSl55gZDd0djjU-lmqddRZm_LxsWsek4xM7qIxqCbw6wGx7zqnrlmQGyfD98n0TBFh3uhVeYP_j3r2UkKci6tqjEqcLTHjFj3agjI6jDEe3fDpZtwKY4UMhXdVP4o1goYq13rG-IQAqIsAm04MnPFOYyp5X"
+                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQN_Hybvdec27KpxVfWePrfIs5Xx2LCv0L8-sP8MpLFwBCfZFjXxcuCoDT1iOK8ouQhdJmgz8IlR1ppNEBA3lduEjXwK3IdKVjbETicnytmT9xfhXV-J_mZP1UKDxXWSH6dg4ClUQD__xlhmmXhniyLnZbbxgAh7-OE2zpnUFKoN_SFUuwqJE0iQbIq8"
                 }
             ],
             "format": "tar.gz",
             "path": "React Native DevTools.app/Contents/MacOS/React Native DevTools"
         },
         "macos-x86_64": {
-            "size": 117777930,
+            "size": 130914100,
             "hash": "sha256",
-            "digest": "96805c51623a163b1d94b501e2e091f403b4c3575063bd7363f8e1550cda8dc5",
+            "digest": "2ea645d283c8da167d40be40884cb3da50cb67907eb2d9223f6559431765396a",
             "providers": [
                 {
                     "type": "http",
-                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQNbF-vba13QuctGdSckSWSApEqUne0w8vGceEm5u9VNYqHzwaZu6_T0n12Ml7aHuNgAgU0OOxJKUjcr2DVsNEsjcCYwMqCjZys8yF8NfM39OH1YePjHZCw5jinydbhGxhF1zbJ_zKmuOx1FhJtzCD3CUbLSea7fuhPh6ytLUIu3Ctx4aFQLFtbJZQ"
+                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQPd6UMFgGHRn8Toy4n2cT9oQg8zLm8aSScEzBpn9sOrrdHAG_taB1XUBC7R-chQvNKrErmtqoc8aGh6oRQ6D1XZkg6E66mqO6xFDswX0pewSPZMBfUAAx9_jU2ngz97bx7L1kg_nJgjrvb8qzWUnFMNojboc-dfSo9ygaFifWLfMXMCiXjvnnU2jQ"
                 }
             ],
             "format": "tar.gz",
             "path": "React Native DevTools.app/Contents/MacOS/React Native DevTools"
         },
         "windows-x86_64": {
-            "size": 125533589,
+            "size": 153007830,
             "hash": "sha256",
-            "digest": "7f560e6d68b4b917c53ba0518a778a20e267cce55474ad972d345b2738746a52",
+            "digest": "3b36ec5f3ec26a68584b79a196648d3a68fd219cf08cdd6c487a46d3663450c5",
             "providers": [
                 {
                     "type": "http",
-                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQPZzccNNBkp1OKt_SPZ-iDoK5LDWyvZhFMgz4oTf9Ja9PlKU7i_5ydAVd714waJteCM1cdAidPN6PumBRs1uK12E9moytEskWXlMPbQObFpaTnkxLn6xp3N5EAKbAXvPfecX41Tz_7HRqh19_hW3XpwXF-VNsAdtn59ApMtX1fpN0peB1l4o57P"
+                    "url": "https://scontent.xx.fbcdn.net/mci_ab/uap/?ab_b=m&ab_page=react_native_devtools_binaries&ab_entry=AQOCJnaSC3qOpKHdFpNarv5_xOCqr5TGsQWbVc3TzufqxGM1_1ckb8Yw8r-mcsVpPHe8w6_IEnJrRXQ39NhKVL876u47IE8AI1huwliVGGEzYETOAVbvhmlhr445HeqcPuCyCbyubKeq5iK0WdML6Wh9LoY8oj8_OOHAJAWgU_nSCXjvWhSLiUfR"
                 }
             ],
             "format": "tar.gz",

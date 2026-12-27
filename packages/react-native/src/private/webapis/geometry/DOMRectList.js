@@ -8,19 +8,18 @@
  * @format
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type {ArrayLike} from '../utils/ArrayLikeUtils';
 import type DOMRectReadOnly from './DOMRectReadOnly';
 
 import {createValueIterator} from '../utils/ArrayLikeUtils';
 import {setPlatformObject} from '../webidl/PlatformObjects';
+import setWebInterfaceToStringTag from '../webidl/setWebInterfaceToStringTag';
+import withIllegalConstructor from '../webidl/withIllegalConstructor';
 
 // IMPORTANT: The Flow type definition for this module is defined in `DOMRectList.js.flow`
 // because Flow only supports indexers in classes in declaration files.
 
-// $FlowFixMe[incompatible-type] Flow doesn't understand [Symbol.iterator]() {} and thinks this class doesn't implement the Iterable interface.
-export default class DOMRectList implements Iterable<DOMRectReadOnly> {
+class DOMRectList implements Iterable<DOMRectReadOnly> {
   #length: number;
 
   /**
@@ -29,7 +28,7 @@ export default class DOMRectList implements Iterable<DOMRectReadOnly> {
    * @private This is not defined in the declaration file, so users will not see
    *          the signature of the constructor.
    */
-  constructor(elements: $ReadOnlyArray<DOMRectReadOnly>) {
+  constructor(elements: ReadonlyArray<DOMRectReadOnly>) {
     for (let i = 0; i < elements.length; i++) {
       Object.defineProperty(this, i, {
         value: elements[i],
@@ -42,6 +41,7 @@ export default class DOMRectList implements Iterable<DOMRectReadOnly> {
     this.#length = elements.length;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get length(): number {
     return this.#length;
   }
@@ -58,8 +58,7 @@ export default class DOMRectList implements Iterable<DOMRectReadOnly> {
     return arrayLike[index];
   }
 
-  // $FlowFixMe[unsupported-syntax] Flow does not support computed properties in classes.
-  [Symbol.iterator](): Iterator<DOMRectReadOnly> {
+  [Symbol.iterator](): IteratorObject<DOMRectReadOnly> {
     return createValueIterator(this);
   }
 }
@@ -73,7 +72,11 @@ setPlatformObject(DOMRectList);
  * `DOMRectList.js.flow`, not here.
  */
 export function createDOMRectList(
-  elements: $ReadOnlyArray<DOMRectReadOnly>,
+  elements: ReadonlyArray<DOMRectReadOnly>,
 ): DOMRectList {
   return new DOMRectList(elements);
 }
+
+export default withIllegalConstructor(DOMRectList) as typeof DOMRectList;
+
+setWebInterfaceToStringTag(DOMRectList.prototype, 'DOMRectList');

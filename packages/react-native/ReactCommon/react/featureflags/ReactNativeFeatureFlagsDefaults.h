@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<a0a1898f3a4c14179bd03d5dbe97adfa>>
+ * @generated SignedSource<<9ea5a405cf622a0dfaea6159c2c8441b>>
  */
 
 /**
@@ -18,6 +18,8 @@
  */
 
 #pragma once
+
+#include <react/cxxstableapi/PrivateGuard.h>
 
 #include <react/featureflags/ReactNativeFeatureFlagsProvider.h>
 
@@ -35,11 +37,11 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool cxxNativeAnimatedEnabled() override {
+  bool deferPreparedLayoutReactTagsToMountAndroid() override {
     return false;
   }
 
-  bool cxxNativeAnimatedRemoveJsSync() override {
+  bool deferTextInputTruncationIOS() override {
     return false;
   }
 
@@ -47,19 +49,15 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool disableFabricCommitInCXXAnimated() override {
+  bool disableIdleEventDispatchFrameCallbackRearmAndroid() override {
+    return false;
+  }
+
+  bool disableIdleMountItemFrameCallbackRearmAndroid() override {
     return false;
   }
 
   bool disableMountItemReorderingAndroid() override {
-    return false;
-  }
-
-  bool disableOldAndroidAttachmentMetricsWorkarounds() override {
-    return true;
-  }
-
-  bool disableTextLayoutManagerCacheAndroid() override {
     return false;
   }
 
@@ -71,16 +69,20 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool enableAndroidLinearText() override {
+  bool enableAliasedTextRoleInheritance() override {
     return false;
   }
 
-  bool enableAndroidTextMeasurementOptimizations() override {
+  bool enableAnimatedTransformsInLayoutQueries() override {
     return false;
+  }
+
+  bool enableAsyncDiskCacheCheckInMultiSourceImageAndroid() override {
+    return true;
   }
 
   bool enableBridgelessArchitecture() override {
-    return false;
+    return true;
   }
 
   bool enableCppPropsIteratorSetter() override {
@@ -95,11 +97,11 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool enableDoubleMeasurementFixAndroid() override {
+  bool enableDirectSubtreeMutations() override {
     return false;
   }
 
-  bool enableEagerMainQueueModulesOnIOS() override {
+  bool enableDoubleMeasurementFixAndroid() override {
     return false;
   }
 
@@ -107,23 +109,59 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
+  bool enableExclusivePropsUpdateAndroid() override {
+    return false;
+  }
+
+  bool enableFabricCommitBranching() override {
+    return false;
+  }
+
+  bool enableFabricCommitBranchingMergeOnMainThread() override {
+    return false;
+  }
+
   bool enableFabricLogs() override {
     return false;
   }
 
-  bool enableFabricRenderer() override {
+  bool enableFlexItemPercentMinMaxAgainstContainerInStrictMode() override {
     return false;
   }
 
-  bool enableFontScaleChangesUpdatingLayout() override {
-    return true;
+  bool enableFlexboxAutoMinSizeInStrictMode() override {
+    return false;
+  }
+
+  bool enableFlushSync() override {
+    return false;
+  }
+
+  bool enableFollowUpMountItemDispatchAndroid() override {
+    return false;
+  }
+
+  bool enableIOSCompressedTextFrameAdjustment() override {
+    return false;
   }
 
   bool enableIOSTextBaselineOffsetPerLine() override {
     return false;
   }
 
+  bool enableIOSTextStorageWithoutNotifications() override {
+    return true;
+  }
+
   bool enableIOSViewClipToPaddingBox() override {
+    return false;
+  }
+
+  bool enableIOSViewNativeUniformBorder() override {
+    return false;
+  }
+
+  bool enableIdleTimerStopAndroid() override {
     return false;
   }
 
@@ -131,7 +169,11 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool enableImagePrefetchingOnUiThreadAndroid() override {
+  bool enableImagePrepareForDisplayIOS() override {
+    return true;
+  }
+
+  bool enableImageTransparentTintColor() override {
     return false;
   }
 
@@ -139,11 +181,31 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
+  bool enableImmediateUpdateModeForScrollContentView() override {
+    return false;
+  }
+
+  bool enableImperativeEvents() override {
+    return true;
+  }
+
   bool enableImperativeFocus() override {
     return false;
   }
 
+  bool enableInteractableResponderViews() override {
+    return false;
+  }
+
+  bool enableInteractiveInlineButtons() override {
+    return false;
+  }
+
   bool enableInteropViewManagerClassLookUpOptimizationIOS() override {
+    return false;
+  }
+
+  bool enableIntersectionObserverByDefault() override {
     return false;
   }
 
@@ -159,11 +221,15 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return true;
   }
 
-  bool enableMainQueueCoordinatorOnIOS() override {
+  bool enableModuleArgumentNSNullConversionIOS() override {
     return false;
   }
 
-  bool enableModuleArgumentNSNullConversionIOS() override {
+  bool enableMountingCoordinatorPullModelAndroid() override {
+    return false;
+  }
+
+  bool enableMutationObserverByDefault() override {
     return false;
   }
 
@@ -171,23 +237,35 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool enableNetworkEventReporting() override {
+  bool enablePercentHeightAgainstDefiniteOwnerInStrictMode() override {
+    return false;
+  }
+
+  bool enablePreallocatedPropsDiffOnInsertAndroid() override {
+    return false;
+  }
+
+  bool enablePreparedTextAccessibilityCharacterLocations() override {
     return false;
   }
 
   bool enablePreparedTextLayout() override {
-    return false;
+    return true;
   }
 
   bool enablePropsUpdateReconciliationAndroid() override {
     return false;
   }
 
-  bool enableResourceTimingAPI() override {
+  bool enableResizeObserverByDefault() override {
     return false;
   }
 
   bool enableSwiftUIBasedFilters() override {
+    return true;
+  }
+
+  bool enableTimerSleepAndroid() override {
     return false;
   }
 
@@ -215,48 +293,68 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return true;
   }
 
-  bool enableVirtualViewClippingWithoutScrollViewClipping() override {
-    return true;
-  }
-
   bool enableVirtualViewContainerStateExperimental() override {
     return false;
   }
 
-  bool enableVirtualViewDebugFeatures() override {
+  bool fixBorderlessRippleAndroid() override {
     return false;
-  }
-
-  bool enableVirtualViewRenderState() override {
-    return true;
-  }
-
-  bool enableVirtualViewWindowFocusDetection() override {
-    return false;
-  }
-
-  bool enableWebPerformanceAPIsByDefault() override {
-    return true;
   }
 
   bool fixMappingOfEventPrioritiesBetweenFabricAndReact() override {
     return false;
   }
 
+  bool fixMultilineContentJumpAndroid() override {
+    return false;
+  }
+
+  bool fixProgrammaticScrollMomentumEventsIOS() override {
+    return false;
+  }
+
+  bool fixTextInlineViewLineHeight() override {
+    return false;
+  }
+
+  bool fixTextLayoutOnPixelDensityChange() override {
+    return false;
+  }
+
+  bool fixYogaFlexBasisFitContentInMainAxis() override {
+    return false;
+  }
+
+  bool fuseboxAssertSingleHostState() override {
+    return true;
+  }
+
   bool fuseboxEnabledRelease() override {
     return false;
   }
 
-  bool fuseboxNetworkInspectionEnabled() override {
+  bool fuseboxFrameRecordingEnabled() override {
+    return true;
+  }
+
+  bool fuseboxScreenshotCaptureEnabled() override {
+    return true;
+  }
+
+  bool fuseboxWebSocketEventsEnabled() override {
+    return true;
+  }
+
+  bool keepTimersRunningWhileHostPausedAndroid() override {
     return false;
   }
 
-  bool hideOffscreenVirtualViewsOnIOS() override {
+  bool optimizedAnimatedPropUpdates() override {
     return false;
   }
 
   bool overrideBySynchronousMountPropsAtMountingAndroid() override {
-    return false;
+    return true;
   }
 
   bool perfIssuesEnabled() override {
@@ -268,10 +366,22 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
   }
 
   double preparedTextCacheSize() override {
-    return 200.0;
+    return 1000.0;
   }
 
   bool preventShadowTreeCommitExhaustion() override {
+    return false;
+  }
+
+  bool redBoxV2Android() override {
+    return false;
+  }
+
+  bool redBoxV2IOS() override {
+    return false;
+  }
+
+  bool serializeModalPresentationIOS() override {
     return false;
   }
 
@@ -287,8 +397,20 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool sweepActiveTouchOnChildNativeGesturesAndroid() override {
-    return true;
+  bool skipNativePropsForViewManagerWithDelegateAndroid() override {
+    return false;
+  }
+
+  bool skipUnchangedChildrenInDifferentiator() override {
+    return false;
+  }
+
+  bool skipUnhandledImageLoadEventsAndroid() override {
+    return false;
+  }
+
+  bool syncAndroidClipBoundsWithOverflow() override {
+    return false;
   }
 
   bool traceTurboModulePromiseRejectionsOnAndroid() override {
@@ -299,7 +421,7 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool useAlwaysAvailableJSErrorHandling() override {
+  bool updateRuntimeShadowNodeReferencesOnCommitThread() override {
     return false;
   }
 
@@ -307,27 +429,15 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return true;
   }
 
-  bool useNativeEqualsInNativeReadableArrayAndroid() override {
-    return true;
-  }
-
-  bool useNativeTransformHelperAndroid() override {
-    return true;
+  bool useJavaPreparedLayoutCacheAndroid() override {
+    return false;
   }
 
   bool useNativeViewConfigsInBridgelessMode() override {
     return false;
   }
 
-  bool useOptimizedEventBatchingOnAndroid() override {
-    return false;
-  }
-
-  bool useRawPropsJsiValue() override {
-    return true;
-  }
-
-  bool useShadowNodeStateOnClone() override {
+  bool useNestedScrollViewAndroid() override {
     return false;
   }
 
@@ -343,7 +453,7 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return false;
   }
 
-  bool useTurboModules() override {
+  bool useWindowDensityForDisplayMetricsAndroid() override {
     return false;
   }
 
@@ -351,8 +461,12 @@ class ReactNativeFeatureFlagsDefaults : public ReactNativeFeatureFlagsProvider {
     return 0.0;
   }
 
-  double virtualViewHysteresisRatio() override {
-    return 0.0;
+  bool viewTransitionEnabled() override {
+    return false;
+  }
+
+  bool viewTransitionUseHardwareBitmapAndroid() override {
+    return false;
   }
 
   double virtualViewPrerenderRatio() override {

@@ -1,5 +1,7 @@
 {
+  "parserOpts": {"flow": "all"},
   "plugins": [
+    "flow-parser/babel-plugin",
     "@babel/plugin-transform-flow-strip-types",
     "@babel/plugin-syntax-dynamic-import",
     "@babel/plugin-transform-class-properties",

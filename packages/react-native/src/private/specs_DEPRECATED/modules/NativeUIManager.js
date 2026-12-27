@@ -4,14 +4,31 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
 import type {RootTag} from '../../../../Libraries/TurboModule/RCTExport';
 import type {TurboModule} from '../../../../Libraries/TurboModule/RCTExport';
+import type {UnsafeObject} from '../../../../Libraries/Types/CodegenTypes';
 
 import * as TurboModuleRegistry from '../../../../Libraries/TurboModule/TurboModuleRegistry';
+
+/**
+ * The config object for a single native view manager. It is consumed
+ * dynamically (callers read arbitrary keys such as `Commands`, `Constants`,
+ * `NativeProps`, `bubblingEventTypes`, etc.), so it is intentionally left as an
+ * open object type. Keep this in sync with the shape produced by native.
+ */
+export type ViewManagerConfig = UnsafeObject;
+
+/**
+ * The constants object returned by `UIManager.getConstants()`. It is consumed
+ * dynamically (callers read arbitrary keys such as `ViewManagerNames`,
+ * `LazyViewManagersEnabled`, per-view-manager configs, etc.), so it is
+ * intentionally left as an open object type.
+ */
+export type UIManagerConstants = UnsafeObject;
 
 export type NativeMeasureOnSuccessCallback = (
   x: number,
@@ -37,15 +54,19 @@ export type NativeMeasureLayoutOnSuccessCallback = (
 ) => void;
 
 export interface Spec extends TurboModule {
-  +getConstants: () => Object;
-  +createView: (
+  readonly getConstants: () => UIManagerConstants;
+  readonly createView: (
     reactTag: number,
     viewName: string,
     rootTag: RootTag,
-    props: Object,
+    props: UnsafeObject,
   ) => void;
-  +updateView: (reactTag: number, viewName: string, props: Object) => void;
-  +findSubviewIn: (
+  readonly updateView: (
+    reactTag: number,
+    viewName: string,
+    props: UnsafeObject,
+  ) => void;
+  readonly findSubviewIn: (
     reactTag: number,
     point: Array<number>,
     callback: (
@@ -63,10 +84,10 @@ export interface Spec extends TurboModule {
    * commandID - Id of the native method that should be called.
    * commandArgs - Args of the native method that we can pass from JS to native.
    */
-  +dispatchViewManagerCommand: (
+  readonly dispatchViewManagerCommand: (
     reactTag: number,
     commandID: number, // number || string
-    commandArgs?: Array<any>,
+    commandArgs?: Array<unknown>,
   ) => void;
   /**
    * Determines the location on screen, width, and height of the given view and
@@ -87,7 +108,7 @@ export interface Spec extends TurboModule {
    *
    * @deprecated Use `ref.measure` instead.
    */
-  +measure: (
+  readonly measure: (
     reactTag: number,
     callback: NativeMeasureOnSuccessCallback,
   ) => void;
@@ -108,11 +129,11 @@ export interface Spec extends TurboModule {
    *
    * @deprecated Use `ref.measureInWindow` instead.
    */
-  +measureInWindow: (
+  readonly measureInWindow: (
     reactTag: number,
     callback: NativeMeasureInWindowOnSuccessCallback,
   ) => void;
-  +viewIsDescendantOf: (
+  readonly viewIsDescendantOf: (
     reactTag: number,
     ancestorReactTag: number,
     callback: (result: Array<boolean>) => void,
@@ -127,15 +148,15 @@ export interface Spec extends TurboModule {
    *
    * @deprecated Use `ref.measureLayout` instead.
    */
-  +measureLayout: (
+  readonly measureLayout: (
     reactTag: number,
     ancestorReactTag: number,
-    errorCallback: (error: Object) => void,
+    errorCallback: (error: UnsafeObject) => void,
     callback: NativeMeasureLayoutOnSuccessCallback,
   ) => void;
-  +measureLayoutRelativeToParent: (
+  readonly measureLayoutRelativeToParent: (
     reactTag: number,
-    errorCallback: (error: Object) => void,
+    errorCallback: (error: UnsafeObject) => void,
     callback: (
       left: number,
       top: number,
@@ -143,15 +164,21 @@ export interface Spec extends TurboModule {
       height: number,
     ) => void,
   ) => void;
-  +setJSResponder: (reactTag: number, blockNativeResponder: boolean) => void;
-  +clearJSResponder: () => void;
-  +configureNextLayoutAnimation: (
-    config: Object,
-    callback: () => void, // check what is returned here
-    errorCallback: (error: Object) => void,
+  readonly setJSResponder: (
+    reactTag: number,
+    blockNativeResponder: boolean,
   ) => void;
-  +setChildren: (containerTag: number, reactTags: Array<number>) => void;
-  +manageChildren: (
+  readonly clearJSResponder: () => void;
+  readonly configureNextLayoutAnimation: (
+    config: UnsafeObject,
+    callback: () => void, // check what is returned here
+    errorCallback: (error: UnsafeObject) => void,
+  ) => void;
+  readonly setChildren: (
+    containerTag: number,
+    reactTags: Array<number>,
+  ) => void;
+  readonly manageChildren: (
     containerTag: number,
     moveFromIndices: Array<number>,
     moveToIndices: Array<number>,
@@ -161,8 +188,10 @@ export interface Spec extends TurboModule {
   ) => void;
 
   // Android only
-  +getConstantsForViewManager?: (viewManagerName: string) => ?Object;
-  +getDefaultEventTypes?: () => Array<string>;
+  readonly getConstantsForViewManager?: (
+    viewManagerName: string,
+  ) => ?ViewManagerConfig;
+  readonly getDefaultEventTypes?: () => ViewManagerConfig;
   /**
    * Automatically animates views to their new positions when the
    * next layout happens.
@@ -175,13 +204,16 @@ export interface Spec extends TurboModule {
    * UIManager.setLayoutAnimationEnabledExperimental && UIManager.setLayoutAnimationEnabledExperimental(true);
    * ```
    */
-  +setLayoutAnimationEnabledExperimental?: (enabled: boolean) => void;
-  +sendAccessibilityEvent?: (reactTag: number, eventType: number) => void;
+  readonly setLayoutAnimationEnabledExperimental?: (enabled: boolean) => void;
+  readonly sendAccessibilityEvent?: (
+    reactTag: number,
+    eventType: number,
+  ) => void;
 
   // ios only
-  +lazilyLoadView?: (name: string) => Object; // revisit return
-  +focus?: (reactTag: number) => void;
-  +blur?: (reactTag: number) => void;
+  readonly lazilyLoadView?: (name: string) => ViewManagerConfig; // revisit return
+  readonly focus?: (reactTag: number) => void;
+  readonly blur?: (reactTag: number) => void;
 }
 
-export default (TurboModuleRegistry.getEnforcing<Spec>('UIManager'): Spec);
+export default TurboModuleRegistry.getEnforcing<Spec>('UIManager') as Spec;

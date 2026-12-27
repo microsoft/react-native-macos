@@ -7,7 +7,8 @@
 
 #pragma once
 
-#include "ExecutionContextManager.h"
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include "RuntimeTarget.h"
 #include "ScopedExecutor.h"
 #include "SessionState.h"
@@ -21,6 +22,7 @@
 
 namespace facebook::react::jsinspector_modern {
 
+class ExecutionContextManager;
 class InstanceAgent;
 class InstanceTracingAgent;
 class HostTargetTraceRecording;
@@ -34,9 +36,9 @@ class InstanceTargetDelegate {
  public:
   InstanceTargetDelegate() = default;
   InstanceTargetDelegate(const InstanceTargetDelegate &) = delete;
-  InstanceTargetDelegate(InstanceTargetDelegate &&) = default;
+  InstanceTargetDelegate(InstanceTargetDelegate &&) = delete;
   InstanceTargetDelegate &operator=(const InstanceTargetDelegate &) = delete;
-  InstanceTargetDelegate &operator=(InstanceTargetDelegate &&) = default;
+  InstanceTargetDelegate &operator=(InstanceTargetDelegate &&) = delete;
 
   virtual ~InstanceTargetDelegate();
 };

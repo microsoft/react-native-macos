@@ -16,7 +16,7 @@ import type {
   JSONSerializable,
   MessageFromDevice,
   MessageToDevice,
-  WrappedEvent,
+  WrappedEventToDevice,
 } from '../inspector-proxy/types';
 
 import nullthrows from 'nullthrows';
@@ -25,6 +25,7 @@ import WebSocket from 'ws';
 export class DeviceAgent {
   #ws: ?WebSocket;
   #readyPromise: Promise<void>;
+  #lastSessionIdByPageId: Map<string, string> = new Map();
 
   constructor(url: string, signal?: AbortSignal, host?: ?string) {
     const ws = new WebSocket(url, {
@@ -40,7 +41,14 @@ export class DeviceAgent {
     });
     this.#ws = ws;
     ws.on('message', data => {
-      this.__handle(JSON.parse(data.toString()));
+      const message: MessageToDevice = JSON.parse(data.toString());
+      if (message.event === 'connect') {
+        this.#lastSessionIdByPageId.set(
+          message.payload.pageId,
+          message.payload.sessionId,
+        );
+      }
+      this.__handle(message);
     });
     if (signal != null) {
       signal.addEventListener('abort', () => {
@@ -80,12 +88,20 @@ export class DeviceAgent {
     this.#ws = null;
   }
 
-  sendWrappedEvent(pageId: string, event: JSONSerializable) {
+  sendWrappedEvent(
+    pageId: string,
+    event: JSONSerializable,
+    sessionId: string = nullthrows(
+      this.#lastSessionIdByPageId.get(pageId),
+      `No session connected to page ${pageId}`,
+    ),
+  ) {
     this.send({
       event: 'wrappedEvent',
       payload: {
         pageId,
         wrappedEvent: JSON.stringify(event),
+        sessionId,
       },
     });
   }
@@ -98,17 +114,24 @@ export class DeviceAgent {
 
 export class DeviceMock extends DeviceAgent {
   // Empty handlers
-  +connect: JestMockFn<[message: ConnectRequest], void> = jest.fn();
-  +disconnect: JestMockFn<[message: DisconnectRequest], void> = jest.fn();
-  +getPages: JestMockFn<
+  readonly connect: JestMockFn<[message: ConnectRequest], void> = jest.fn();
+  readonly disconnect: JestMockFn<[message: DisconnectRequest], void> =
+    jest.fn();
+  readonly getPages: JestMockFn<
     [message: GetPagesRequest],
     | GetPagesResponse['payload']
     | Promise<GetPagesResponse['payload'] | void>
     | void,
   > = jest.fn();
-  +wrappedEvent: JestMockFn<[message: WrappedEvent], void> = jest.fn();
-  +wrappedEventParsed: JestMockFn<
-    [payload: {...WrappedEvent['payload'], wrappedEvent: JSONSerializable}],
+  readonly wrappedEvent: JestMockFn<[message: WrappedEventToDevice], void> =
+    jest.fn();
+  readonly wrappedEventParsed: JestMockFn<
+    [
+      payload: {
+        ...WrappedEventToDevice['payload'],
+        wrappedEvent: JSONSerializable,
+      },
+    ],
     void,
   > = jest.fn();
 
@@ -132,12 +155,12 @@ export class DeviceMock extends DeviceAgent {
         });
         break;
       default:
-        (message: empty);
+        message as empty;
         throw new Error(`Unhandled event ${message.event}`);
     }
   }
 
-  #sendPayloadIfNonNull<Event: MessageFromDevice['event']>(
+  #sendPayloadIfNonNull<Event extends MessageFromDevice['event']>(
     event: Event,
     maybePayload:
       | MessageFromDevice['payload']

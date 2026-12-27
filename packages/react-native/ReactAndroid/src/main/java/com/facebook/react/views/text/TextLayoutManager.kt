@@ -7,9 +7,11 @@
 
 package com.facebook.react.views.text
 
-import android.content.Context
+import android.content.res.AssetManager
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.text.LineBreakConfig
 import android.os.Build
 import android.text.BoringLayout
 import android.text.Layout
@@ -24,20 +26,32 @@ import android.text.TextUtils
 import android.util.LayoutDirection
 import android.view.Gravity
 import android.view.View
+import androidx.annotation.VisibleForTesting
 import com.facebook.common.logging.FLog
 import com.facebook.infer.annotation.Assertions
+import com.facebook.react.bridge.JavaOnlyArray
+import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.bridge.ReactNoCrashSoftException
+import com.facebook.react.bridge.ReactSoftExceptionLogger
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.common.ReactConstants
+import com.facebook.react.common.annotations.UnstableReactNativeAPI
 import com.facebook.react.common.mapbuffer.MapBuffer
 import com.facebook.react.common.mapbuffer.ReadableMapBuffer
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
+import com.facebook.react.uimanager.DisplayMetricsHolder
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.PixelUtil.dpToPx
 import com.facebook.react.uimanager.PixelUtil.pxToDp
 import com.facebook.react.uimanager.ReactAccessibilityDelegate
+import com.facebook.react.uimanager.ThemedReactContext
+import com.facebook.react.util.AndroidVersion.VERSION_CODE_VANILLA_ICE_CREAM
 import com.facebook.react.views.text.internal.span.CustomLetterSpacingSpan
 import com.facebook.react.views.text.internal.span.CustomLineHeightSpan
 import com.facebook.react.views.text.internal.span.CustomStyleSpan
+import com.facebook.react.views.text.internal.span.InlineViewHeights
 import com.facebook.react.views.text.internal.span.ReactAbsoluteSizeSpan
 import com.facebook.react.views.text.internal.span.ReactBackgroundColorSpan
 import com.facebook.react.views.text.internal.span.ReactClickableSpan
@@ -59,6 +73,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Class responsible of creating [Spanned] object for the JS representation of Text */
 internal object TextLayoutManager {
@@ -86,8 +102,11 @@ internal object TextLayoutManager {
   const val PA_KEY_INCLUDE_FONT_PADDING: Int = 4
   const val PA_KEY_HYPHENATION_FREQUENCY: Int = 5
   const val PA_KEY_MINIMUM_FONT_SIZE: Int = 6
-  const val PA_KEY_MAXIMUM_FONT_SIZE: Int = 7
   const val PA_KEY_TEXT_ALIGN_VERTICAL: Int = 8
+  const val PA_KEY_TEXT_WIDTH_MODE: Int = 9
+  const val PA_KEY_MINIMUM_FONT_SCALE: Int = 10
+  const val PA_KEY_LINE_BREAK: Int = 11
+  const val PA_KEY_WORD_BREAK: Int = 12
 
   private val TAG: String = TextLayoutManager::class.java.simpleName
 
@@ -102,58 +121,145 @@ internal object TextLayoutManager {
 
   private const val DEFAULT_ADJUST_FONT_SIZE_TO_FIT = false
 
-  private val tagToSpannableCache = ConcurrentHashMap<Int, Spannable>()
+  private const val TEXT_WIDTH_MODE_LONGEST_LINE = "longest-line"
 
-  fun setCachedSpannableForTag(reactTag: Int, sp: Spannable): Unit {
-    tagToSpannableCache[reactTag] = sp
+  // Sizes arrive in pixels converted from Yoga's floating point DIPs, so a whole number of pixels
+  // can arrive a fraction of a pixel short of it (e.g. 371.99997 instead of 372).
+  internal const val PIXEL_SIZE_TOLERANCE: Float = 0.001f
+
+  // TextInput spannables keyed by react tag, one map per React instance. Tags restart from the same
+  // value in every instance, so entries must not be shared across instances. FabricUIManager
+  // creates and destroys the map for its ReactApplicationContext.
+  private val tagToSpannableCaches =
+      ConcurrentHashMap<ReactContext, ConcurrentHashMap<Int, Spannable>>()
+
+  // These wrappers mirror Android 15 APIs but use reflection because some internal targets still
+  // compile against Android 14. Resolved once in <clinit> (JVM-guaranteed thread-safe, avoiding
+  // SynchronizedLazyImpl on the hot layout path).
+  private val setUseBoundsForWidthMethod: java.lang.reflect.Method? =
+      if (Build.VERSION.SDK_INT >= VERSION_CODE_VANILLA_ICE_CREAM) {
+        try {
+          StaticLayout.Builder::class
+              .java
+              .getMethod("setUseBoundsForWidth", Boolean::class.javaPrimitiveType)
+        } catch (_: ReflectiveOperationException) {
+          null
+        }
+      } else {
+        null
+      }
+
+  private fun setUseBoundsForWidth(
+      builder: StaticLayout.Builder,
+      useBoundsForWidth: Boolean,
+  ): StaticLayout.Builder? =
+      try {
+        setUseBoundsForWidthMethod?.invoke(builder, useBoundsForWidth) as? StaticLayout.Builder
+      } catch (_: ReflectiveOperationException) {
+        null
+      }
+
+  private val setShiftDrawingOffsetForStartOverhangMethod: java.lang.reflect.Method? =
+      if (Build.VERSION.SDK_INT >= VERSION_CODE_VANILLA_ICE_CREAM) {
+        try {
+          StaticLayout.Builder::class
+              .java
+              .getMethod(
+                  "setShiftDrawingOffsetForStartOverhang",
+                  Boolean::class.javaPrimitiveType,
+              )
+        } catch (_: ReflectiveOperationException) {
+          null
+        }
+      } else {
+        null
+      }
+
+  private fun setShiftDrawingOffsetForStartOverhang(
+      builder: StaticLayout.Builder,
+      shiftDrawingOffsetForStartOverhang: Boolean,
+  ): StaticLayout.Builder? =
+      try {
+        setShiftDrawingOffsetForStartOverhangMethod?.invoke(
+            builder,
+            shiftDrawingOffsetForStartOverhang,
+        ) as? StaticLayout.Builder
+      } catch (_: ReflectiveOperationException) {
+        null
+      }
+
+  private val computeDrawingBoundingBoxMethod: java.lang.reflect.Method? =
+      if (Build.VERSION.SDK_INT >= VERSION_CODE_VANILLA_ICE_CREAM) {
+        try {
+          Layout::class.java.getMethod("computeDrawingBoundingBox")
+        } catch (_: ReflectiveOperationException) {
+          null
+        }
+      } else {
+        null
+      }
+
+  private fun computeDrawingBoundingBox(layout: Layout): RectF? =
+      try {
+        computeDrawingBoundingBoxMethod?.invoke(layout) as? RectF
+      } catch (_: ReflectiveOperationException) {
+        null
+      }
+
+  // Views hold a ThemedReactContext while FabricUIManager holds the ReactApplicationContext it
+  // wraps. Every cache access goes through this so both resolve to the same key.
+  private fun spannableCacheKey(reactContext: ReactContext): ReactContext =
+      if (reactContext is ThemedReactContext) reactContext.reactApplicationContext else reactContext
+
+  @JvmStatic
+  fun createSpannableCache(reactContext: ReactContext) {
+    tagToSpannableCaches[spannableCacheKey(reactContext)] = ConcurrentHashMap()
   }
 
-  fun deleteCachedSpannableForTag(reactTag: Int): Unit {
-    tagToSpannableCache.remove(reactTag)
+  @JvmStatic
+  fun destroySpannableCache(reactContext: ReactContext) {
+    tagToSpannableCaches.remove(spannableCacheKey(reactContext))
+  }
+
+  internal fun getSpannableCache(reactContext: ReactContext): ConcurrentHashMap<Int, Spannable>? =
+      tagToSpannableCaches[spannableCacheKey(reactContext)]
+
+  fun setCachedSpannableForTag(reactContext: ReactContext, reactTag: Int, sp: Spannable) {
+    getSpannableCache(reactContext)?.put(reactTag, sp)
+  }
+
+  fun deleteCachedSpannableForTag(reactContext: ReactContext, reactTag: Int) {
+    getSpannableCache(reactContext)?.remove(reactTag)
+  }
+
+  private fun firstFragmentTextAttributes(attributedString: MapBuffer): MapBuffer? {
+    if (!attributedString.contains(AS_KEY_FRAGMENTS)) {
+      return null
+    }
+    val fragments = attributedString.getMapBuffer(AS_KEY_FRAGMENTS)
+    if (fragments.count == 0) {
+      return null
+    }
+    return fragments.getMapBuffer(0).getMapBuffer(FR_KEY_TEXT_ATTRIBUTES)
   }
 
   fun isRTL(attributedString: MapBuffer): Boolean {
-    // TODO: Don't read AS_KEY_FRAGMENTS, which may be expensive, and is not present when using
-    // cached Spannable
-    if (!attributedString.contains(AS_KEY_FRAGMENTS)) {
+    val textAttributes = firstFragmentTextAttributes(attributedString) ?: return false
+    if (!textAttributes.contains(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION)) {
       return false
     }
-
-    val fragments = attributedString.getMapBuffer(AS_KEY_FRAGMENTS)
-    if (fragments.count == 0) {
-      return false
-    }
-
-    val fragment = fragments.getMapBuffer(0)
-    val textAttributes = fragment.getMapBuffer(FR_KEY_TEXT_ATTRIBUTES)
-
-    if (!textAttributes.contains(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION.toInt())) {
-      return false
-    }
-
     return TextAttributeProps.getLayoutDirection(
-        textAttributes.getString(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION.toInt())
+        textAttributes.getString(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION),
     ) == LayoutDirection.RTL
   }
 
   private fun getTextAlignmentAttr(attributedString: MapBuffer): String? {
-    // TODO: Don't read AS_KEY_FRAGMENTS, which may be expensive, and is not present when using
-    // cached Spannable
-    if (!attributedString.contains(AS_KEY_FRAGMENTS)) {
-      return null
+    val textAttributes = firstFragmentTextAttributes(attributedString) ?: return null
+    return if (textAttributes.contains(TextAttributeProps.TA_KEY_ALIGNMENT)) {
+      textAttributes.getString(TextAttributeProps.TA_KEY_ALIGNMENT)
+    } else {
+      null
     }
-
-    val fragments = attributedString.getMapBuffer(AS_KEY_FRAGMENTS)
-    if (fragments.count != 0) {
-      val fragment = fragments.getMapBuffer(0)
-      val textAttributes = fragment.getMapBuffer(FR_KEY_TEXT_ATTRIBUTES)
-
-      if (textAttributes.contains(TextAttributeProps.TA_KEY_ALIGNMENT.toInt())) {
-        return textAttributes.getString(TextAttributeProps.TA_KEY_ALIGNMENT.toInt())
-      }
-    }
-
-    return null
   }
 
   private fun getTextJustificationMode(alignmentAttr: String?): Int {
@@ -172,12 +278,12 @@ internal object TextLayoutManager {
       attributedString: MapBuffer,
       spanned: Spannable,
       alignmentAttr: String?,
+      isParagraphRTL: Boolean = isRTL(attributedString),
   ): Layout.Alignment {
     // Android will align text based on the script, so normal and opposite alignment needs to be
     // swapped when the directions of paragraph and script don't match.
     // I.e. paragraph is LTR but script is RTL, text needs to be aligned to the left, which means
     // ALIGN_OPPOSITE needs to be used to align RTL script to the left
-    val isParagraphRTL = isRTL(attributedString)
     val isScriptRTL = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(spanned, 0, spanned.length)
     val swapNormalAndOpposite = isParagraphRTL != isScriptRTL
 
@@ -191,7 +297,7 @@ internal object TextLayoutManager {
 
     if (alignmentAttr == "center") {
       alignment = Layout.Alignment.ALIGN_CENTER
-    } else if (alignmentAttr == "right") {
+    } else if (alignmentAttr == "right" || alignmentAttr == "end") {
       alignment =
           if (swapNormalAndOpposite) Layout.Alignment.ALIGN_NORMAL
           else Layout.Alignment.ALIGN_OPPOSITE
@@ -216,13 +322,47 @@ internal object TextLayoutManager {
     }
   }
 
+  private fun isInlineInteractiveRole(
+      role: ReactAccessibilityDelegate.Role?,
+      accessibilityRole: ReactAccessibilityDelegate.AccessibilityRole?,
+  ): Boolean {
+    val effectiveRole =
+        if (role != null) ReactAccessibilityDelegate.AccessibilityRole.fromRole(role)
+        else accessibilityRole
+    return when (effectiveRole) {
+      ReactAccessibilityDelegate.AccessibilityRole.LINK -> true
+      ReactAccessibilityDelegate.AccessibilityRole.BUTTON ->
+          ReactNativeFeatureFlags.enableInteractiveInlineButtons()
+      else -> false
+    }
+  }
+
+  @OptIn(UnstableReactNativeAPI::class)
   private fun buildSpannableFromFragments(
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
       fragments: MapBuffer,
       sb: SpannableStringBuilder,
       ops: MutableList<SetSpanOperation>,
       outputReactTags: IntArray?,
+      textEffectRegistry: TextEffectRegistry?,
   ) {
+    // Track pending text effects to coalesce consecutive fragments with the same effects into
+    // single spans, avoiding duplicate draws (e.g. multiple accent marks in HighlighterTextSpan).
+    var pendingEffects: List<TextAttributeProps.TextEffectEntry> = emptyList()
+    var pendingEffectStart = 0
+    val inlineViews by
+        lazy(LazyThreadSafetyMode.NONE) {
+          val hasInlineViews =
+              ReactNativeFeatureFlags.fixTextInlineViewLineHeight() &&
+                  (0 until fragments.count).any { i ->
+                    val fragment = fragments.getMapBuffer(i)
+                    fragment.contains(FR_KEY_IS_ATTACHMENT) &&
+                        fragment.getBoolean(FR_KEY_IS_ATTACHMENT)
+                  }
+          if (hasInlineViews) InlineViewHeights() else null
+        }
+
     for (i in 0 until fragments.count) {
       val fragment = fragments.getMapBuffer(i)
       val start = sb.length
@@ -231,30 +371,26 @@ internal object TextLayoutManager {
           TextAttributeProps.fromMapBuffer(fragment.getMapBuffer(FR_KEY_TEXT_ATTRIBUTES))
 
       sb.append(
-          TextTransform.apply(fragment.getString(FR_KEY_STRING), textAttributes.textTransform)
+          TextTransform.apply(fragment.getString(FR_KEY_STRING), textAttributes.textTransform),
       )
 
       val end = sb.length
       val reactTag =
           if (fragment.contains(FR_KEY_REACT_TAG)) fragment.getInt(FR_KEY_REACT_TAG) else View.NO_ID
       if (fragment.contains(FR_KEY_IS_ATTACHMENT) && fragment.getBoolean(FR_KEY_IS_ATTACHMENT)) {
-        val width = PixelUtil.toPixelFromSP(fragment.getDouble(FR_KEY_WIDTH))
-        val height = PixelUtil.toPixelFromSP(fragment.getDouble(FR_KEY_HEIGHT))
         ops.add(
             SetSpanOperation(
                 sb.length - 1,
                 sb.length,
-                TextInlineViewPlaceholderSpan(reactTag, width.toInt(), height.toInt()),
-            )
+                TextInlineViewPlaceholderSpan(
+                    reactTag,
+                    inlineViewSizeToPixels(fragment.getDouble(FR_KEY_WIDTH)),
+                    inlineViewSizeToPixels(fragment.getDouble(FR_KEY_HEIGHT)),
+                ),
+            ),
         )
       } else if (end >= start) {
-        val roleIsLink =
-            if (textAttributes.role != null)
-                (textAttributes.role == ReactAccessibilityDelegate.Role.LINK)
-            else
-                (textAttributes.accessibilityRole ==
-                    ReactAccessibilityDelegate.AccessibilityRole.LINK)
-        if (roleIsLink) {
+        if (isInlineInteractiveRole(textAttributes.role, textAttributes.accessibilityRole)) {
           if (ReactNativeFeatureFlags.enablePreparedTextLayout()) {
             ops.add(SetSpanOperation(start, end, ReactLinkSpan(i)))
           } else {
@@ -278,13 +414,15 @@ internal object TextLayoutManager {
         }
         if (!textAttributes.letterSpacing.isNaN()) {
           ops.add(
-              SetSpanOperation(start, end, CustomLetterSpacingSpan(textAttributes.letterSpacing))
+              SetSpanOperation(start, end, CustomLetterSpacingSpan(textAttributes.letterSpacing)),
           )
         }
         ops.add(SetSpanOperation(start, end, ReactAbsoluteSizeSpan(textAttributes.fontSize)))
         if (
             textAttributes.fontStyle != ReactConstants.UNSET ||
                 textAttributes.fontWeight != ReactConstants.UNSET ||
+                textAttributes.fontFeatureSettings != null ||
+                textAttributes.fontVariationSettings != null ||
                 textAttributes.fontFamily != null
         ) {
           ops.add(
@@ -295,17 +433,37 @@ internal object TextLayoutManager {
                       textAttributes.fontStyle,
                       textAttributes.fontWeight,
                       textAttributes.fontFeatureSettings,
+                      textAttributes.fontVariationSettings,
                       textAttributes.fontFamily,
-                      context.assets,
+                      assets,
+                      fontWeightAdjustment,
                   ),
-              )
+              ),
           )
         }
         if (textAttributes.isUnderlineTextDecorationSet) {
-          ops.add(SetSpanOperation(start, end, ReactUnderlineSpan()))
+          ops.add(
+              SetSpanOperation(
+                  start,
+                  end,
+                  ReactUnderlineSpan(
+                      textAttributes.textDecorationColor,
+                      textAttributes.textDecorationStyle,
+                  ),
+              ),
+          )
         }
         if (textAttributes.isLineThroughTextDecorationSet) {
-          ops.add(SetSpanOperation(start, end, ReactStrikethroughSpan()))
+          ops.add(
+              SetSpanOperation(
+                  start,
+                  end,
+                  ReactStrikethroughSpan(
+                      textAttributes.textDecorationColor,
+                      textAttributes.textDecorationStyle,
+                  ),
+              ),
+          )
         }
         if (
             (textAttributes.textShadowOffsetDx != 0f ||
@@ -323,11 +481,17 @@ internal object TextLayoutManager {
                       textAttributes.textShadowRadius,
                       textAttributes.textShadowColor,
                   ),
-              )
+              ),
           )
         }
         if (!textAttributes.lineHeight.isNaN()) {
-          ops.add(SetSpanOperation(start, end, CustomLineHeightSpan(textAttributes.lineHeight)))
+          ops.add(
+              SetSpanOperation(
+                  start,
+                  end,
+                  CustomLineHeightSpan(textAttributes.lineHeight, inlineViews),
+              ),
+          )
         }
 
         if (ReactNativeFeatureFlags.enablePreparedTextLayout()) {
@@ -337,6 +501,34 @@ internal object TextLayoutManager {
           }
         } else {
           ops.add(SetSpanOperation(start, end, ReactTagSpan(reactTag)))
+        }
+      }
+
+      // Coalesce consecutive fragments with the same text effects into single spans.
+      val effects = textAttributes.textEffects
+      if (effects != pendingEffects) {
+        // Flush the previous pending effects
+        if (pendingEffects.isNotEmpty() && textEffectRegistry != null) {
+          for (effect in pendingEffects) {
+            val effectProps = jsonStringToReadableMap(effect.props)
+            val span = textEffectRegistry.createSpan(effect.name, effectProps)
+            if (span != null) {
+              ops.add(SetSpanOperation(pendingEffectStart, start, span))
+            }
+          }
+        }
+        pendingEffects = effects
+        pendingEffectStart = start
+      }
+    }
+
+    // Flush any remaining pending effects after the last fragment
+    if (pendingEffects.isNotEmpty() && textEffectRegistry != null) {
+      for (effect in pendingEffects) {
+        val effectProps = jsonStringToReadableMap(effect.props)
+        val span = textEffectRegistry.createSpan(effect.name, effectProps)
+        if (span != null) {
+          ops.add(SetSpanOperation(pendingEffectStart, sb.length, span))
         }
       }
     }
@@ -351,10 +543,13 @@ internal object TextLayoutManager {
       val height: Double,
   )
 
+  @OptIn(UnstableReactNativeAPI::class)
   private fun buildSpannableFromFragmentsOptimized(
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
       fragments: MapBuffer,
       outputReactTags: IntArray?,
+      textEffectRegistry: TextEffectRegistry?,
   ): Spannable {
     val text = StringBuilder()
     val parsedFragments = ArrayList<FragmentAttributes>(fragments.count)
@@ -389,11 +584,25 @@ internal object TextLayoutManager {
                   } else {
                     Double.NaN
                   },
-          )
+          ),
       )
     }
 
     val spannable = SpannableString(text)
+    val inlineViews =
+        if (
+            ReactNativeFeatureFlags.fixTextInlineViewLineHeight() &&
+                parsedFragments.any { it.isAttachment }
+        ) {
+          InlineViewHeights()
+        } else {
+          null
+        }
+
+    // Track pending text effects to coalesce consecutive fragments with the same effects into
+    // single spans, avoiding duplicate draws (e.g. multiple accent marks in HighlighterTextSpan).
+    var pendingEffects: List<TextAttributeProps.TextEffectEntry> = emptyList()
+    var pendingEffectStart = 0
 
     var start = 0
     for ((i, fragment) in parsedFragments.withIndex()) {
@@ -405,22 +614,15 @@ internal object TextLayoutManager {
         spannable.setSpan(
             TextInlineViewPlaceholderSpan(
                 fragment.reactTag,
-                PixelUtil.toPixelFromSP(fragment.width).toInt(),
-                PixelUtil.toPixelFromSP(fragment.height).toInt(),
+                inlineViewSizeToPixels(fragment.width),
+                inlineViewSizeToPixels(fragment.height),
             ),
             start,
             end,
             spanFlags,
         )
       } else {
-        val roleIsLink =
-            if (fragment.props.role != null)
-                (fragment.props.role == ReactAccessibilityDelegate.Role.LINK)
-            else
-                (fragment.props.accessibilityRole ==
-                    ReactAccessibilityDelegate.AccessibilityRole.LINK)
-
-        if (roleIsLink) {
+        if (isInlineInteractiveRole(fragment.props.role, fragment.props.accessibilityRole)) {
           if (ReactNativeFeatureFlags.enablePreparedTextLayout()) {
             spannable.setSpan(ReactLinkSpan(i), start, end, spanFlags)
           } else {
@@ -464,6 +666,8 @@ internal object TextLayoutManager {
         if (
             fragment.props.fontStyle != ReactConstants.UNSET ||
                 fragment.props.fontWeight != ReactConstants.UNSET ||
+                fragment.props.fontFeatureSettings != null ||
+                fragment.props.fontVariationSettings != null ||
                 fragment.props.fontFamily != null
         ) {
           spannable.setSpan(
@@ -471,8 +675,10 @@ internal object TextLayoutManager {
                   fragment.props.fontStyle,
                   fragment.props.fontWeight,
                   fragment.props.fontFeatureSettings,
+                  fragment.props.fontVariationSettings,
                   fragment.props.fontFamily,
-                  context.assets,
+                  assets,
+                  fontWeightAdjustment,
               ),
               start,
               end,
@@ -481,11 +687,27 @@ internal object TextLayoutManager {
         }
 
         if (fragment.props.isUnderlineTextDecorationSet) {
-          spannable.setSpan(ReactUnderlineSpan(), start, end, spanFlags)
+          spannable.setSpan(
+              ReactUnderlineSpan(
+                  fragment.props.textDecorationColor,
+                  fragment.props.textDecorationStyle,
+              ),
+              start,
+              end,
+              spanFlags,
+          )
         }
 
         if (fragment.props.isLineThroughTextDecorationSet) {
-          spannable.setSpan(ReactStrikethroughSpan(), start, end, spanFlags)
+          spannable.setSpan(
+              ReactStrikethroughSpan(
+                  fragment.props.textDecorationColor,
+                  fragment.props.textDecorationStyle,
+              ),
+              start,
+              end,
+              spanFlags,
+          )
         }
 
         if (
@@ -508,7 +730,12 @@ internal object TextLayoutManager {
         }
 
         if (!fragment.props.lineHeight.isNaN()) {
-          spannable.setSpan(CustomLineHeightSpan(fragment.props.lineHeight), start, end, spanFlags)
+          spannable.setSpan(
+              CustomLineHeightSpan(fragment.props.lineHeight, inlineViews),
+              start,
+              end,
+              spanFlags,
+          )
         }
 
         if (ReactNativeFeatureFlags.enablePreparedTextLayout()) {
@@ -521,42 +748,116 @@ internal object TextLayoutManager {
         }
       }
 
+      // Coalesce consecutive fragments with the same text effects into single spans.
+      val effects = fragment.props.textEffects
+      if (effects != pendingEffects) {
+        if (pendingEffects.isNotEmpty() && textEffectRegistry != null) {
+          for (effect in pendingEffects) {
+            val effectProps = jsonStringToReadableMap(effect.props)
+            val span = textEffectRegistry.createSpan(effect.name, effectProps)
+            if (span != null) {
+              spannable.setSpan(span, pendingEffectStart, start, Spannable.SPAN_EXCLUSIVE_INCLUSIVE)
+            }
+          }
+        }
+        pendingEffects = effects
+        pendingEffectStart = start
+      }
+
       start = end
+    }
+
+    // Flush any remaining pending effects after the last fragment
+    if (pendingEffects.isNotEmpty() && textEffectRegistry != null) {
+      for (effect in pendingEffects) {
+        val effectProps = jsonStringToReadableMap(effect.props)
+        val span = textEffectRegistry.createSpan(effect.name, effectProps)
+        if (span != null) {
+          spannable.setSpan(span, pendingEffectStart, start, Spannable.SPAN_EXCLUSIVE_INCLUSIVE)
+        }
+      }
     }
 
     return spannable
   }
 
+  @VisibleForTesting
+  internal fun inlineViewSizeToPixels(size: Double): Int =
+      ceil(PixelUtil.toPixelFromDIP(size).toDouble()).toInt()
+
+  @OptIn(UnstableReactNativeAPI::class)
   fun getOrCreateSpannableForText(
-      context: Context,
+      assets: AssetManager,
       attributedString: MapBuffer,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
-  ): Spannable {
-    var text: Spannable?
-    if (attributedString.contains(AS_KEY_CACHE_ID)) {
-      val cacheId = attributedString.getInt(AS_KEY_CACHE_ID)
-      text = checkNotNull(tagToSpannableCache[cacheId])
-    } else {
-      text =
-          createSpannableFromAttributedString(
-              context,
-              attributedString.getMapBuffer(AS_KEY_FRAGMENTS),
-              reactTextViewManagerCallback,
-              null,
-          )
-    }
+  ): Spannable =
+      getOrCreateSpannableForText(assets, attributedString, reactTextViewManagerCallback, null)
 
-    return text
-  }
+  @OptIn(UnstableReactNativeAPI::class)
+  fun getOrCreateSpannableForText(
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
+      attributedString: MapBuffer,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+  ): Spannable =
+      getOrCreateSpannableForText(
+          assets,
+          fontWeightAdjustment,
+          attributedString,
+          reactTextViewManagerCallback,
+          null,
+      )
 
+  @OptIn(UnstableReactNativeAPI::class)
+  internal fun getOrCreateSpannableForText(
+      assets: AssetManager,
+      attributedString: MapBuffer,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry?,
+  ): Spannable =
+      getOrCreateSpannableForText(
+          assets,
+          0,
+          attributedString,
+          reactTextViewManagerCallback,
+          textEffectRegistry,
+      )
+
+  @OptIn(UnstableReactNativeAPI::class)
+  internal fun getOrCreateSpannableForText(
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
+      attributedString: MapBuffer,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry?,
+  ): Spannable =
+      createSpannableFromAttributedString(
+          assets,
+          fontWeightAdjustment,
+          attributedString.getMapBuffer(AS_KEY_FRAGMENTS),
+          reactTextViewManagerCallback,
+          null,
+          textEffectRegistry,
+      )
+
+  @OptIn(UnstableReactNativeAPI::class)
   private fun createSpannableFromAttributedString(
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
       fragments: MapBuffer,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
       outputReactTags: IntArray?,
+      textEffectRegistry: TextEffectRegistry? = null,
   ): Spannable {
-    if (ReactNativeFeatureFlags.enableAndroidTextMeasurementOptimizations()) {
-      val spannable = buildSpannableFromFragmentsOptimized(context, fragments, outputReactTags)
+    if (ReactNativeFeatureFlags.enablePreparedTextLayout()) {
+      val spannable =
+          buildSpannableFromFragmentsOptimized(
+              assets,
+              fontWeightAdjustment,
+              fragments,
+              outputReactTags,
+              textEffectRegistry,
+          )
 
       reactTextViewManagerCallback?.onPostProcessSpannable(spannable)
       return spannable
@@ -568,7 +869,15 @@ internal object TextLayoutManager {
       // a new spannable will be wiped out
       val ops: MutableList<SetSpanOperation> = ArrayList()
 
-      buildSpannableFromFragments(context, fragments, sb, ops, outputReactTags)
+      buildSpannableFromFragments(
+          assets,
+          fontWeightAdjustment,
+          fragments,
+          sb,
+          ops,
+          outputReactTags,
+          textEffectRegistry,
+      )
 
       // TODO T31905686: add support for inline Images
       // While setting the Spans on the final text, we also check whether any of them are images.
@@ -585,7 +894,8 @@ internal object TextLayoutManager {
     }
   }
 
-  private fun createLayout(
+  @VisibleForTesting
+  internal fun createLayout(
       text: Spannable,
       boring: BoringLayout.Metrics?,
       width: Float,
@@ -593,6 +903,8 @@ internal object TextLayoutManager {
       includeFontPadding: Boolean,
       textBreakStrategy: Int,
       hyphenationFrequency: Int,
+      lineBreakStyle: Int,
+      lineBreakWordStyle: Int,
       alignment: Layout.Alignment,
       justificationMode: Int,
       ellipsizeMode: TextUtils.TruncateAt?,
@@ -603,11 +915,15 @@ internal object TextLayoutManager {
     // layout as a BoringLayout
     if (
         boring != null &&
-            (widthYogaMeasureMode == YogaMeasureMode.UNDEFINED || boring.width <= floor(width))
+            (widthYogaMeasureMode == YogaMeasureMode.UNDEFINED ||
+                boring.width <= floorPixelWidth(width))
     ) {
+      // Guard uses floor() but layout width below uses ceil() for EXACTLY mode intentionally:
+      // text that barely fails the floor-based guard falls through to StaticLayout, which also
+      // ceils for EXACTLY — no wrapping results, just a slightly less optimal layout class in a
+      // rare subpixel edge case.
       val layoutWidth =
-          if (widthYogaMeasureMode == YogaMeasureMode.EXACTLY) floor(width).toInt()
-          else boring.width
+          if (widthYogaMeasureMode == YogaMeasureMode.EXACTLY) ceil(width).toInt() else boring.width
       return BoringLayout.make(
           text,
           paint,
@@ -620,15 +936,156 @@ internal object TextLayoutManager {
       )
     }
 
-    val desiredWidth = ceil(Layout.getDesiredWidth(text, paint)).toInt()
-
+    // Layout.getDesiredWidth is a full measuring pass over the text, so only run it when its
+    // result can affect the layout width. It cannot when the width is EXACTLY, nor when the text
+    // was boring but did not fit: boring.width is the unwrapped width of the same text and we only
+    // get here if it exceeds the floored width, so the minimum of both is the floored width.
     val layoutWidth =
-        when (widthYogaMeasureMode) {
-          YogaMeasureMode.EXACTLY -> floor(width).toInt()
-          YogaMeasureMode.AT_MOST -> min(desiredWidth, floor(width).toInt())
-          else -> desiredWidth
+        when {
+          widthYogaMeasureMode == YogaMeasureMode.EXACTLY -> ceil(width).toInt()
+          widthYogaMeasureMode == YogaMeasureMode.AT_MOST && boring != null ->
+              floorPixelWidth(width)
+          else -> {
+            val desiredWidth = ceil(Layout.getDesiredWidth(text, paint)).toInt()
+            if (widthYogaMeasureMode == YogaMeasureMode.AT_MOST) {
+              min(desiredWidth, floorPixelWidth(width))
+            } else {
+              desiredWidth
+            }
+          }
         }
+    // Bounds-based width is limited to text with RTL characters. An EXACTLY width usually comes
+    // from an earlier advance-based AT_MOST measurement, and LTR glyph bounds that are wider than
+    // their advances (some OEM fonts) would make a single line overflow that width and ellipsize.
+    val enableStartOverhang =
+        widthYogaMeasureMode == YogaMeasureMode.EXACTLY &&
+            TextDirectionHeuristics.ANYRTL_LTR.isRtl(text, 0, text.length)
+    val layout =
+        buildLayout(
+            text,
+            layoutWidth,
+            includeFontPadding,
+            textBreakStrategy,
+            hyphenationFrequency,
+            lineBreakStyle,
+            lineBreakWordStyle,
+            alignment,
+            justificationMode,
+            ellipsizeMode,
+            maxNumberOfLines,
+            paint,
+            enableStartOverhang,
+        )
 
+    // Android 15/16 leak RTL line bounds into later LTR lines, shifting the whole drawing right.
+    if (enableStartOverhang && hasMixedParagraphDirections(layout)) {
+      return buildLayout(
+          text,
+          layoutWidth,
+          includeFontPadding,
+          textBreakStrategy,
+          hyphenationFrequency,
+          lineBreakStyle,
+          lineBreakWordStyle,
+          alignment,
+          justificationMode,
+          ellipsizeMode,
+          maxNumberOfLines,
+          paint,
+          enableStartOverhang,
+          shiftDrawingOffsetForStartOverhang = false,
+      )
+    }
+
+    // Layout.draw shifts negative (left-side) overhang, but RTL line starts can overflow to the
+    // right. Reserve that ink inside an EXACT layout without changing the width reported to Yoga.
+    return if (enableStartOverhang) {
+      adjustLayoutForRtlRightOverhang(layout, layoutWidth) { adjustedWidth ->
+        buildLayout(
+            text,
+            adjustedWidth,
+            includeFontPadding,
+            textBreakStrategy,
+            hyphenationFrequency,
+            lineBreakStyle,
+            lineBreakWordStyle,
+            alignment,
+            justificationMode,
+            ellipsizeMode,
+            maxNumberOfLines,
+            paint,
+            enableStartOverhang,
+        )
+      }
+    } else {
+      layout
+    }
+  }
+
+  /**
+   * Rounds a maximum width down to whole pixels, without losing the last pixel of a width that
+   * falls a floating point error short of it. Text measured at a whole number of pixels gets that
+   * width back as its constraint once Yoga has converted it to DIPs and back, and flooring that to
+   * one pixel less wraps the text.
+   */
+  private fun floorPixelWidth(width: Float): Int = floor(width + PIXEL_SIZE_TOLERANCE).toInt()
+
+  @VisibleForTesting
+  internal fun adjustLayoutForRtlRightOverhang(
+      layout: Layout,
+      layoutWidth: Int,
+      rebuild: (Int) -> Layout,
+  ): Layout {
+    val rightOverhang = getRtlRightOverhang(layout)
+    return if (rightOverhang in 1 until layoutWidth) {
+      rebuild(layoutWidth - rightOverhang)
+    } else {
+      layout
+    }
+  }
+
+  @VisibleForTesting
+  internal fun hasMixedParagraphDirections(layout: Layout): Boolean {
+    if (Build.VERSION.SDK_INT < VERSION_CODE_VANILLA_ICE_CREAM || layout.lineCount == 0) {
+      return false
+    }
+    val firstDirection = layout.getParagraphDirection(0)
+    return (1 until layout.lineCount).any { layout.getParagraphDirection(it) != firstDirection }
+  }
+
+  @VisibleForTesting
+  internal fun getRtlRightOverhang(layout: Layout): Int {
+    if (
+        Build.VERSION.SDK_INT < VERSION_CODE_VANILLA_ICE_CREAM ||
+            layout.lineCount == 0 ||
+            (0 until layout.lineCount).any {
+              layout.getParagraphDirection(it) != Layout.DIR_RIGHT_TO_LEFT
+            }
+    ) {
+      return 0
+    }
+
+    val drawingBounds = computeDrawingBoundingBox(layout) ?: return 0
+
+    return ceil(drawingBounds.right - layout.width).toInt().coerceAtLeast(0)
+  }
+
+  private fun buildLayout(
+      text: Spannable,
+      layoutWidth: Int,
+      includeFontPadding: Boolean,
+      textBreakStrategy: Int,
+      hyphenationFrequency: Int,
+      lineBreakStyle: Int,
+      lineBreakWordStyle: Int,
+      alignment: Layout.Alignment,
+      justificationMode: Int,
+      ellipsizeMode: TextUtils.TruncateAt?,
+      maxNumberOfLines: Int,
+      paint: TextPaint,
+      enableStartOverhang: Boolean,
+      shiftDrawingOffsetForStartOverhang: Boolean = enableStartOverhang,
+  ): Layout {
     val builder =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, layoutWidth)
             .setAlignment(alignment)
@@ -649,6 +1106,29 @@ internal object TextLayoutManager {
       builder.setUseLineSpacingFromFallbacks(true)
     }
 
+    // Leave the platform default in place unless a style was requested, so text without these props
+    // lays out exactly as before.
+    if (
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (lineBreakStyle != LineBreakConfig.LINE_BREAK_STYLE_NONE ||
+                lineBreakWordStyle != LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE)
+    ) {
+      builder.setLineBreakConfig(
+          LineBreakConfig.Builder()
+              .setLineBreakStyle(lineBreakStyle)
+              .setLineBreakWordStyle(lineBreakWordStyle)
+              .build()
+      )
+    }
+
+    // Android shifts negative (left-side) start overhang itself. RTL start overhang is on the
+    // right, so createLayout reserves that space in a second pass while preserving the EXACT Yoga
+    // measurement returned to the caller.
+    if (Build.VERSION.SDK_INT >= VERSION_CODE_VANILLA_ICE_CREAM) {
+      setUseBoundsForWidth(builder, enableStartOverhang)
+      setShiftDrawingOffsetForStartOverhang(builder, shiftDrawingOffsetForStartOverhang)
+    }
+
     return builder.build()
   }
 
@@ -656,18 +1136,26 @@ internal object TextLayoutManager {
    * Sets attributes on the TextPaint, used for content outside the Spannable text, like for empty
    * strings, or newlines after the last trailing character
    */
-  private fun updateTextPaint(
+  @JvmStatic
+  fun updateTextPaint(
       paint: TextPaint,
       baseTextAttributes: TextAttributeProps,
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
   ) {
     if (baseTextAttributes.fontSize != ReactConstants.UNSET) {
       paint.textSize = baseTextAttributes.fontSize.toFloat()
     }
 
+    if (baseTextAttributes.isLetterSpacingSet) {
+      paint.letterSpacing = baseTextAttributes.letterSpacing
+    }
+
     if (
         baseTextAttributes.fontStyle != ReactConstants.UNSET ||
             baseTextAttributes.fontWeight != ReactConstants.UNSET ||
+            baseTextAttributes.fontFeatureSettings != null ||
+            baseTextAttributes.fontVariationSettings != null ||
             baseTextAttributes.fontFamily != null
     ) {
       val typeface =
@@ -676,9 +1164,11 @@ internal object TextLayoutManager {
               baseTextAttributes.fontStyle,
               baseTextAttributes.fontWeight,
               baseTextAttributes.fontFamily,
-              context.assets,
+              assets,
           )
-      paint.setTypeface(typeface)
+      paint.setTypeface(
+          ReactTypefaceUtils.applyFontWeightAdjustment(typeface, fontWeightAdjustment),
+      )
 
       if (
           baseTextAttributes.fontStyle != ReactConstants.UNSET &&
@@ -689,7 +1179,18 @@ internal object TextLayoutManager {
         paint.isFakeBoldText = missingStyle and Typeface.BOLD != 0
         paint.textSkewX = if ((missingStyle and Typeface.ITALIC) != 0) -0.25f else 0f
       }
+
+      paint.isSubpixelText = true
+      paint.isLinearText = true
+    } else {
+      val typeface = ReactTypefaceUtils.applyFontWeightAdjustment(null, fontWeightAdjustment)
+      if (typeface != null) {
+        paint.setTypeface(typeface)
+      }
     }
+
+    paint.fontFeatureSettings = baseTextAttributes.fontFeatureSettings
+    ReactTypefaceUtils.applyFontVariationSettings(paint, baseTextAttributes.fontVariationSettings)
   }
 
   /**
@@ -698,28 +1199,44 @@ internal object TextLayoutManager {
    */
   private fun scratchPaintWithAttributes(
       baseTextAttributes: TextAttributeProps,
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
   ): TextPaint {
     val paint = checkNotNull(textPaintInstance.get())
+    resetTextPaint(paint, 12f)
+    updateTextPaint(paint, baseTextAttributes, assets, fontWeightAdjustment)
+    return paint
+  }
+
+  /** Clears every attribute [updateTextPaint] may set, so a reused paint starts from defaults. */
+  @JvmStatic
+  fun resetTextPaint(paint: TextPaint, textSize: Float) {
     paint.setTypeface(null)
-    paint.textSize = 12f
+    paint.textSize = textSize
+    paint.letterSpacing = 0f
+    paint.fontFeatureSettings = null
     paint.isFakeBoldText = false
     paint.textSkewX = 0f
-    updateTextPaint(paint, baseTextAttributes, context)
-    return paint
+    paint.isSubpixelText = false
+    paint.isLinearText = false
+    ReactTypefaceUtils.applyFontVariationSettings(paint, null)
   }
 
   private fun newPaintWithAttributes(
       baseTextAttributes: TextAttributeProps,
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
   ): TextPaint {
     val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG)
-    updateTextPaint(paint, baseTextAttributes, context)
+    paint.density = DisplayMetricsHolder.getScreenDisplayMetrics().density
+    updateTextPaint(paint, baseTextAttributes, assets, fontWeightAdjustment)
     return paint
   }
 
+  @OptIn(UnstableReactNativeAPI::class)
   private fun createLayoutForMeasurement(
-      context: Context,
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
       attributedString: MapBuffer,
       paragraphAttributes: MapBuffer,
       width: Float,
@@ -727,31 +1244,57 @@ internal object TextLayoutManager {
       height: Float,
       heightYogaMeasureMode: YogaMeasureMode,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
-  ): Layout {
-    val text = getOrCreateSpannableForText(context, attributedString, reactTextViewManagerCallback)
-
+      textEffectRegistry: TextEffectRegistry? = null,
+      spannableCacheOwner: ReactContext? = null,
+  ): Layout? {
+    val text: Spannable
     val paint: TextPaint
     if (attributedString.contains(AS_KEY_CACHE_ID)) {
+      val cacheId = attributedString.getInt(AS_KEY_CACHE_ID)
+      // The instance's map is gone once FabricUIManager.invalidate() ran; a layout of that
+      // instance still in flight measures nothing.
+      val cache = spannableCacheOwner?.let { getSpannableCache(it) } ?: return null
+      text =
+          cache[cacheId]
+              ?: run {
+                // Only ReactEditText.finalize() evicts within a live instance, so this means a
+                // collected view's shadow node is still being measured.
+                ReactSoftExceptionLogger.logSoftException(
+                    TAG,
+                    ReactNoCrashSoftException("No cached spannable for TextInput $cacheId"),
+                )
+                return null
+              }
       paint = text.getSpans(0, 0, ReactTextPaintHolderSpan::class.java)[0].textPaint
     } else {
+      text =
+          getOrCreateSpannableForText(
+              assets,
+              fontWeightAdjustment,
+              attributedString,
+              reactTextViewManagerCallback,
+              textEffectRegistry,
+          )
       val baseTextAttributes =
           TextAttributeProps.fromMapBuffer(attributedString.getMapBuffer(AS_KEY_BASE_ATTRIBUTES))
-      paint = scratchPaintWithAttributes(baseTextAttributes, context)
+      paint = scratchPaintWithAttributes(baseTextAttributes, assets, fontWeightAdjustment)
     }
 
     return createLayout(
-        text,
-        paint,
-        attributedString,
-        paragraphAttributes,
-        width,
-        widthYogaMeasureMode,
-        height,
-        heightYogaMeasureMode,
-    )
+            text,
+            paint,
+            attributedString,
+            paragraphAttributes,
+            width,
+            widthYogaMeasureMode,
+            height,
+            heightYogaMeasureMode,
+        )
+        .layout
   }
 
-  private fun createLayout(
+  @VisibleForTesting
+  internal fun createLayout(
       text: Spannable,
       paint: TextPaint,
       attributedString: MapBuffer,
@@ -760,12 +1303,12 @@ internal object TextLayoutManager {
       widthYogaMeasureMode: YogaMeasureMode,
       height: Float,
       heightYogaMeasureMode: YogaMeasureMode,
-  ): Layout {
-    val boring = isBoring(text, paint)
+  ): CreateLayoutResult {
+    var boring = isBoring(text, paint)
 
     val textBreakStrategy =
         TextAttributeProps.getTextBreakStrategy(
-            paragraphAttributes.getString(PA_KEY_TEXT_BREAK_STRATEGY)
+            paragraphAttributes.getString(PA_KEY_TEXT_BREAK_STRATEGY),
         )
     val includeFontPadding =
         if (paragraphAttributes.contains(PA_KEY_INCLUDE_FONT_PADDING))
@@ -773,7 +1316,19 @@ internal object TextLayoutManager {
         else DEFAULT_INCLUDE_FONT_PADDING
     val hyphenationFrequency =
         TextAttributeProps.getHyphenationFrequency(
-            paragraphAttributes.getString(PA_KEY_HYPHENATION_FREQUENCY)
+            paragraphAttributes.getString(PA_KEY_HYPHENATION_FREQUENCY),
+        )
+    val lineBreakStyle =
+        TextAttributeProps.getLineBreakStyle(
+            if (paragraphAttributes.contains(PA_KEY_LINE_BREAK))
+                paragraphAttributes.getString(PA_KEY_LINE_BREAK)
+            else null,
+        )
+    val lineBreakWordStyle =
+        TextAttributeProps.getLineBreakWordStyle(
+            if (paragraphAttributes.contains(PA_KEY_WORD_BREAK))
+                paragraphAttributes.getString(PA_KEY_WORD_BREAK)
+            else null,
         )
     val adjustFontSizeToFit =
         if (paragraphAttributes.contains(PA_KEY_ADJUST_FONT_SIZE_TO_FIT))
@@ -786,19 +1341,38 @@ internal object TextLayoutManager {
     val ellipsizeMode =
         if (paragraphAttributes.contains(PA_KEY_ELLIPSIZE_MODE))
             TextAttributeProps.getEllipsizeMode(
-                paragraphAttributes.getString(PA_KEY_ELLIPSIZE_MODE)
+                paragraphAttributes.getString(PA_KEY_ELLIPSIZE_MODE),
             )
         else null
 
     // T226571629: textAlign should be moved to ParagraphAttributes
-    val alignmentAttr = getTextAlignmentAttr(attributedString)
-    val alignment = getTextAlignment(attributedString, text, alignmentAttr)
+    val firstFragmentAttrs = firstFragmentTextAttributes(attributedString)
+    val alignmentAttr =
+        if (
+            firstFragmentAttrs != null &&
+                firstFragmentAttrs.contains(TextAttributeProps.TA_KEY_ALIGNMENT)
+        ) {
+          firstFragmentAttrs.getString(TextAttributeProps.TA_KEY_ALIGNMENT)
+        } else {
+          null
+        }
+    val isParagraphRTL =
+        firstFragmentAttrs != null &&
+            firstFragmentAttrs.contains(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION) &&
+            TextAttributeProps.getLayoutDirection(
+                firstFragmentAttrs.getString(TextAttributeProps.TA_KEY_LAYOUT_DIRECTION),
+            ) == LayoutDirection.RTL
+    val alignment = getTextAlignment(attributedString, text, alignmentAttr, isParagraphRTL)
     val justificationMode = getTextJustificationMode(alignmentAttr)
 
     if (adjustFontSizeToFit) {
       val minimumFontSize =
           if (paragraphAttributes.contains(PA_KEY_MINIMUM_FONT_SIZE))
               paragraphAttributes.getDouble(PA_KEY_MINIMUM_FONT_SIZE).toFloat()
+          else Float.NaN
+      val minimumFontScale =
+          if (paragraphAttributes.contains(PA_KEY_MINIMUM_FONT_SCALE))
+              paragraphAttributes.getDouble(PA_KEY_MINIMUM_FONT_SCALE).toFloat()
           else Float.NaN
 
       adjustSpannableFontToFit(
@@ -808,35 +1382,84 @@ internal object TextLayoutManager {
           height,
           heightYogaMeasureMode,
           minimumFontSize,
+          minimumFontScale,
           maximumNumberOfLines,
           includeFontPadding,
           textBreakStrategy,
           hyphenationFrequency,
+          lineBreakStyle,
+          lineBreakWordStyle,
           alignment,
           justificationMode,
           paint,
       )
+      // The spans and paint now hold the fitted font size. Re-measure so the final layout does not
+      // keep the line metrics of the original, larger font.
+      if (boring != null) {
+        boring = isBoring(text, paint)
+      }
     }
 
-    return createLayout(
-        text,
-        boring,
-        width,
-        widthYogaMeasureMode,
-        includeFontPadding,
+    var layout =
+        createLayout(
+            text,
+            boring,
+            width,
+            widthYogaMeasureMode,
+            includeFontPadding,
+            textBreakStrategy,
+            hyphenationFrequency,
+            lineBreakStyle,
+            lineBreakWordStyle,
+            alignment,
+            justificationMode,
+            ellipsizeMode,
+            maximumNumberOfLines,
+            paint,
+        )
+
+    if (
+        widthYogaMeasureMode == YogaMeasureMode.AT_MOST &&
+            paragraphAttributes.contains(PA_KEY_TEXT_WIDTH_MODE) &&
+            paragraphAttributes.getString(PA_KEY_TEXT_WIDTH_MODE) == TEXT_WIDTH_MODE_LONGEST_LINE
+    ) {
+      val lineCount = calculateLineCount(layout, maximumNumberOfLines)
+      val longestLineWidth = longestLineWidth(layout, lineCount)
+      val tightenedWidth = max(1, ceil(longestLineWidth).toInt())
+      if (tightenedWidth < layout.width) {
+        val tightenedLayout =
+            buildLayout(
+                text,
+                tightenedWidth,
+                includeFontPadding,
+                textBreakStrategy,
+                hyphenationFrequency,
+                lineBreakStyle,
+                lineBreakWordStyle,
+                alignment,
+                justificationMode,
+                ellipsizeMode,
+                maximumNumberOfLines,
+                paint,
+                /* enableStartOverhang = */ false,
+            )
+        if (calculateLineCount(tightenedLayout, maximumNumberOfLines) == lineCount) {
+          layout = tightenedLayout
+        }
+      }
+    }
+
+    return CreateLayoutResult(
+        layout,
         textBreakStrategy,
-        hyphenationFrequency,
-        alignment,
         justificationMode,
-        ellipsizeMode,
-        maximumNumberOfLines,
-        paint,
     )
   }
 
   @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
   fun createPreparedLayout(
-      context: Context,
+      assets: AssetManager,
       attributedString: ReadableMapBuffer,
       paragraphAttributes: ReadableMapBuffer,
       width: Float,
@@ -844,22 +1467,52 @@ internal object TextLayoutManager {
       height: Float,
       heightYogaMeasureMode: YogaMeasureMode,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry? = null,
+  ): PreparedLayout =
+      createPreparedLayout(
+          assets,
+          0,
+          attributedString,
+          paragraphAttributes,
+          width,
+          widthYogaMeasureMode,
+          height,
+          heightYogaMeasureMode,
+          reactTextViewManagerCallback,
+          textEffectRegistry,
+      )
+
+  @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
+  fun createPreparedLayout(
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
+      attributedString: ReadableMapBuffer,
+      paragraphAttributes: ReadableMapBuffer,
+      width: Float,
+      widthYogaMeasureMode: YogaMeasureMode,
+      height: Float,
+      heightYogaMeasureMode: YogaMeasureMode,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry? = null,
   ): PreparedLayout {
     val fragments = attributedString.getMapBuffer(AS_KEY_FRAGMENTS)
     val reactTags = IntArray(fragments.count)
     val text =
         createSpannableFromAttributedString(
-            context,
+            assets,
+            fontWeightAdjustment,
             fragments,
             reactTextViewManagerCallback,
             reactTags,
+            textEffectRegistry,
         )
     val baseTextAttributes =
         TextAttributeProps.fromMapBuffer(attributedString.getMapBuffer(AS_KEY_BASE_ATTRIBUTES))
-    val layout =
+    val result =
         createLayout(
             text,
-            newPaintWithAttributes(baseTextAttributes, context),
+            newPaintWithAttributes(baseTextAttributes, assets, fontWeightAdjustment),
             attributedString,
             paragraphAttributes,
             width,
@@ -875,14 +1528,45 @@ internal object TextLayoutManager {
 
     val verticalOffset =
         getVerticalOffset(
-            layout,
+            result.layout,
             paragraphAttributes,
             height,
             heightYogaMeasureMode,
             maximumNumberOfLines,
         )
 
-    return PreparedLayout(layout, maximumNumberOfLines, verticalOffset, reactTags)
+    return PreparedLayout(
+        result.layout,
+        maximumNumberOfLines,
+        verticalOffset,
+        reactTags,
+        result.textBreakStrategy,
+        result.justificationMode,
+        baseTextAttributes,
+        // `result.layout.text` may be ellipsized; keep the full text for a11y.
+        sourceText = text,
+    )
+  }
+
+  /**
+   * How much taller rounding line heights up to whole pixels made a layout than the line heights
+   * its text asks for. StaticLayout applies every line height span in a paragraph to each of its
+   * lines, and the last one sets the line's height.
+   */
+  private fun lineHeightRounding(layout: Layout): Float {
+    val text = layout.text as? Spanned ?: return 0f
+    var rounding = 0f
+    for (line in 0 until layout.lineCount) {
+      val lineStart = layout.getLineStart(line)
+      val paragraphStart = TextUtils.lastIndexOf(text, '\n', lineStart - 1) + 1
+      val paragraphEnd =
+          TextUtils.indexOf(text, '\n', lineStart).let { if (it < 0) text.length else it }
+      val span =
+          text.getSpans(paragraphStart, paragraphEnd, CustomLineHeightSpan::class.java).lastOrNull()
+              ?: continue
+      rounding += span.lineHeight - span.height
+    }
+    return rounding
   }
 
   @JvmStatic
@@ -893,56 +1577,53 @@ internal object TextLayoutManager {
       height: Float,
       heightYogaMeasureMode: YogaMeasureMode,
       minimumFontSizeAttr: Float,
+      minimumFontScale: Float,
       maximumNumberOfLines: Int,
       includeFontPadding: Boolean,
       textBreakStrategy: Int,
       hyphenationFrequency: Int,
+      lineBreakStyle: Int,
+      lineBreakWordStyle: Int,
       alignment: Layout.Alignment,
       justificationMode: Int,
       paint: TextPaint,
-  ): Unit {
+  ) {
     var boring = isBoring(text, paint)
-    var layout =
-        createLayout(
-            text,
-            boring,
-            width,
-            widthYogaMeasureMode,
-            includeFontPadding,
-            textBreakStrategy,
-            hyphenationFrequency,
-            alignment,
-            justificationMode,
-            null,
-            ReactConstants.UNSET,
-            paint,
-        )
-
-    // Minimum font size is 4pts to match the iOS implementation.
-    val minimumFontSize =
-        (if (minimumFontSizeAttr.isNaN()) 4.dpToPx() else minimumFontSizeAttr).toInt()
+    var layout: Layout
 
     // Find the largest font size used in the spannable to use as a starting point.
-    var currentFontSize = minimumFontSize
+    var currentFontSize = 0
     val spans = text.getSpans(0, text.length, ReactAbsoluteSizeSpan::class.java)
     for (span in spans) {
-      currentFontSize = max(currentFontSize, span.size).toInt()
+      currentFontSize = max(currentFontSize, span.size)
     }
 
-    val initialFontSize = currentFontSize
-    while (
-        currentFontSize > minimumFontSize &&
-            ((maximumNumberOfLines != ReactConstants.UNSET &&
-                maximumNumberOfLines != 0 &&
-                layout.lineCount > maximumNumberOfLines) ||
-                (heightYogaMeasureMode != YogaMeasureMode.UNDEFINED && layout.height > height) ||
-                (text.length == 1 && layout.getLineWidth(0) > width))
-    ) {
-      // TODO: We could probably use a smarter algorithm here. This will require 0(n)
-      // measurements based on the number of points the font size needs to be reduced by.
-      currentFontSize -= max(1, 1.dpToPx().toInt())
+    // An explicit minimum font size wins over minimumFontScale, which is applied to the largest
+    // font size in the spannable. The 4dp floor matches the iOS implementation.
+    val absoluteMinimumFontSize = 4.dpToPx().toInt()
+    val minimumFontSize =
+        when {
+          !minimumFontSizeAttr.isNaN() -> minimumFontSizeAttr.toInt()
+          !minimumFontScale.isNaN() && minimumFontScale > 0f ->
+              max((minimumFontScale * currentFontSize).toInt(), absoluteMinimumFontSize)
+          else -> absoluteMinimumFontSize
+        }
+    currentFontSize = max(currentFontSize, minimumFontSize)
 
-      val ratio = currentFontSize.toFloat() / initialFontSize.toFloat()
+    var intervalStart = minimumFontSize
+    var intervalEnd = currentFontSize
+    var previousFontSize = currentFontSize
+
+    // `true` instead of `intervalStart != intervalEnd` so that the last iteration where both are at
+    // the same size goes through and updates all relevant objects with the final font size
+    while (true) {
+      // Always use the point closer to the end of the interval, this way at the end when
+      // end - start == 1, we land at current = end instead of current = start. In the first case
+      // one measurement may be enough if intervalEnd is small enough to fit. In the second case
+      // we always end up doing two measurements to check whether intervalEnd would fit.
+      val currentFontSize = (intervalStart + intervalEnd + 1) / 2
+
+      val ratio = currentFontSize.toFloat() / previousFontSize.toFloat()
       paint.textSize = max((paint.textSize * ratio).toInt(), minimumFontSize).toFloat()
 
       val sizeSpans = text.getSpans(0, text.length, ReactAbsoluteSizeSpan::class.java)
@@ -967,18 +1648,51 @@ internal object TextLayoutManager {
               includeFontPadding,
               textBreakStrategy,
               hyphenationFrequency,
+              lineBreakStyle,
+              lineBreakWordStyle,
               alignment,
               justificationMode,
               null,
               ReactConstants.UNSET,
               paint,
           )
+
+      if (intervalStart == intervalEnd) {
+        // everything is updated at this point
+        break
+      }
+
+      val singleLineTextExceedsWidth = text.length == 1 && layout.getLineWidth(0) > width
+      val exceedsHeight =
+          heightYogaMeasureMode != YogaMeasureMode.UNDEFINED &&
+              layout.height > height + PIXEL_SIZE_TOLERANCE &&
+              layout.height - lineHeightRounding(layout) > height + PIXEL_SIZE_TOLERANCE
+      val exceedsMaximumNumberOfLines =
+          maximumNumberOfLines != ReactConstants.UNSET &&
+              maximumNumberOfLines != 0 &&
+              layout.lineCount > maximumNumberOfLines
+
+      if (
+          currentFontSize > minimumFontSize &&
+              (exceedsMaximumNumberOfLines || exceedsHeight || singleLineTextExceedsWidth)
+      ) {
+        // Text doesn't fit the constraints. If intervalEnd - intervalStart == 1, it's known that
+        // the correct font size is intervalStart. Set intervalEnd to match intervalStart and do one
+        // more iteration to update layout correctly.
+        intervalEnd = if (intervalEnd - intervalStart == 1) intervalStart else currentFontSize
+      } else {
+        // Text fits the constraints
+        intervalStart = currentFontSize
+      }
+
+      previousFontSize = currentFontSize
     }
   }
 
   @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
   fun measureText(
-      context: Context,
+      assets: AssetManager,
       attributedString: MapBuffer,
       paragraphAttributes: MapBuffer,
       width: Float,
@@ -987,11 +1701,43 @@ internal object TextLayoutManager {
       heightYogaMeasureMode: YogaMeasureMode,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
       attachmentsPositions: FloatArray?,
+      textEffectRegistry: TextEffectRegistry? = null,
+  ): Long =
+      measureText(
+          assets,
+          0,
+          attributedString,
+          paragraphAttributes,
+          width,
+          widthYogaMeasureMode,
+          height,
+          heightYogaMeasureMode,
+          reactTextViewManagerCallback,
+          attachmentsPositions,
+          textEffectRegistry,
+      )
+
+  @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
+  fun measureText(
+      assets: AssetManager,
+      fontWeightAdjustment: Int,
+      attributedString: MapBuffer,
+      paragraphAttributes: MapBuffer,
+      width: Float,
+      widthYogaMeasureMode: YogaMeasureMode,
+      height: Float,
+      heightYogaMeasureMode: YogaMeasureMode,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      attachmentsPositions: FloatArray?,
+      textEffectRegistry: TextEffectRegistry? = null,
+      spannableCacheOwner: ReactContext? = null,
   ): Long {
     // TODO(5578671): Handle text direction (see View#getTextDirectionHeuristic)
     val layout =
         createLayoutForMeasurement(
-            context,
+            assets,
+            fontWeightAdjustment,
             attributedString,
             paragraphAttributes,
             width,
@@ -999,7 +1745,9 @@ internal object TextLayoutManager {
             height,
             heightYogaMeasureMode,
             reactTextViewManagerCallback,
-        )
+            textEffectRegistry,
+            spannableCacheOwner,
+        ) ?: return YogaMeasureOutput.make(0f, 0f)
 
     val maximumNumberOfLines =
         if (paragraphAttributes.contains(PA_KEY_MAX_NUMBER_OF_LINES))
@@ -1063,6 +1811,10 @@ internal object TextLayoutManager {
         calculateWidth(layout, text, width, widthYogaMeasureMode, calculatedLineCount)
     val calculatedHeight =
         calculateHeight(layout, height, heightYogaMeasureMode, calculatedLineCount)
+
+    if (text.getSpans(0, text.length, TextInlineViewPlaceholderSpan::class.java).isEmpty()) {
+      return floatArrayOf(calculatedWidth.pxToDp(), calculatedHeight.pxToDp())
+    }
 
     val retList = ArrayList<Float>()
     retList.add(calculatedWidth.pxToDp())
@@ -1141,6 +1893,18 @@ internal object TextLayoutManager {
           layout.lineCount
       else min(maximumNumberOfLines, layout.lineCount)
 
+  @VisibleForTesting
+  internal fun longestLineWidth(layout: Layout, lineCount: Int): Float {
+    var longestLineWidth = 0f
+    for (line in 0 until lineCount) {
+      val lineEnd = layout.getLineEnd(line)
+      val endsWithNewLine = lineEnd > 0 && layout.text[lineEnd - 1] == '\n'
+      val lineWidth = if (endsWithNewLine) layout.getLineMax(line) else layout.getLineWidth(line)
+      longestLineWidth = max(longestLineWidth, lineWidth)
+    }
+    return longestLineWidth
+  }
+
   private fun calculateWidth(
       layout: Layout,
       text: Spanned,
@@ -1212,63 +1976,22 @@ internal object TextLayoutManager {
     } else {
       val placeholderWidth = placeholder.width.toFloat()
       val placeholderHeight = placeholder.height.toFloat()
+
       // Calculate if the direction of the placeholder character is Right-To-Left.
       val isRtlChar = layout.isRtlCharAt(start)
       val isRtlParagraph = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
-      var placeholderLeftPosition: Float
-      // There's a bug on Samsung devices where calling getPrimaryHorizontal on
-      // the last offset in the layout will result in an endless loop. Work around
-      // this bug by avoiding getPrimaryHorizontal in that case.
-      if (
-          !ReactNativeFeatureFlags.disableOldAndroidAttachmentMetricsWorkarounds() &&
-              start == text.length - 1
-      ) {
-        val endsWithNewLine = text.length > 0 && text[layout.getLineEnd(line) - 1] == '\n'
-        val lineWidth = if (endsWithNewLine) layout.getLineMax(line) else layout.getLineWidth(line)
-        placeholderLeftPosition =
-            if (
-                isRtlParagraph // Equivalent to `layout.getLineLeft(line)` but `getLineLeft` returns
-            // incorrect
-            // values when the paragraph is RTL and `setSingleLine(true)`.
-            )
-                ( // Equivalent to `layout.getLineLeft(line)` but `getLineLeft` returns
-                // incorrect
-                // values when the paragraph is RTL and `setSingleLine(true)`.
-                calculatedWidth - lineWidth)
-            else (layout.getLineRight(line) - placeholderWidth)
-      } else {
-        // The direction of the paragraph may not be exactly the direction the string is
-        // heading
-        // in at the
-        // position of the placeholder. So, if the direction of the character is the same
-        // as the
-        // paragraph
-        // use primary, secondary otherwise.
-        val characterAndParagraphDirectionMatch = isRtlParagraph == isRtlChar
-        placeholderLeftPosition =
-            if (characterAndParagraphDirectionMatch) layout.getPrimaryHorizontal(start)
-            else layout.getSecondaryHorizontal(start)
-        if (
-            !ReactNativeFeatureFlags.disableOldAndroidAttachmentMetricsWorkarounds() &&
-                isRtlParagraph &&
-                !isRtlChar
-        ) {
-          // Adjust `placeholderLeftPosition` to work around an Android bug.
-          // The bug is when the paragraph is RTL and `setSingleLine(true)`, some layout
-          // methods such as `getPrimaryHorizontal`, `getSecondaryHorizontal`, and
-          // `getLineRight` return incorrect values. Their return values seem to be off
-          // by the same number of pixels so subtracting these values cancels out the
-          // error.
-          //
-          // The result is equivalent to bugless versions of
-          // `getPrimaryHorizontal`/`getSecondaryHorizontal`.
-          placeholderLeftPosition =
-              calculatedWidth - (layout.getLineRight(line) - placeholderLeftPosition)
-        }
-        if (isRtlChar) {
-          placeholderLeftPosition -= placeholderWidth
-        }
+
+      // The direction of the paragraph may not be exactly the direction the string is heading in at
+      // the position of the placeholder. So, if the direction of the character is the same as the
+      // paragraph use primary, secondary otherwise.
+      val characterAndParagraphDirectionMatch = isRtlParagraph == isRtlChar
+      var placeholderLeftPosition =
+          if (characterAndParagraphDirectionMatch) layout.getPrimaryHorizontal(start)
+          else layout.getSecondaryHorizontal(start)
+      if (isRtlChar) {
+        placeholderLeftPosition -= placeholderWidth
       }
+
       // Vertically align the inline view to the baseline of the line of text.
       val placeholderTopPosition = layout.getLineBaseline(line) - placeholderHeight
 
@@ -1288,17 +2011,43 @@ internal object TextLayoutManager {
   }
 
   @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
   fun measureLines(
-      context: Context,
+      assetManager: AssetManager,
       attributedString: MapBuffer,
       paragraphAttributes: MapBuffer,
       width: Float,
       height: Float,
       reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry? = null,
+  ): WritableArray =
+      measureLines(
+          assetManager,
+          0,
+          attributedString,
+          paragraphAttributes,
+          width,
+          height,
+          reactTextViewManagerCallback,
+          textEffectRegistry,
+      )
+
+  @JvmStatic
+  @OptIn(UnstableReactNativeAPI::class)
+  fun measureLines(
+      assetManager: AssetManager,
+      fontWeightAdjustment: Int,
+      attributedString: MapBuffer,
+      paragraphAttributes: MapBuffer,
+      width: Float,
+      height: Float,
+      reactTextViewManagerCallback: ReactTextViewManagerCallback?,
+      textEffectRegistry: TextEffectRegistry? = null,
   ): WritableArray {
     val layout =
         createLayoutForMeasurement(
-            context,
+            assetManager,
+            fontWeightAdjustment,
             attributedString,
             paragraphAttributes,
             width,
@@ -1306,18 +2055,39 @@ internal object TextLayoutManager {
             height,
             YogaMeasureMode.EXACTLY,
             reactTextViewManagerCallback,
-        )
-    return FontMetricsUtil.getFontMetrics(layout.text, layout, context)
+            textEffectRegistry,
+        )!!
+    return FontMetricsUtil.getFontMetrics(
+        layout.text,
+        layout,
+        DisplayMetricsHolder.getScreenDisplayMetrics(),
+    )
   }
 
-  private fun isBoring(text: Spannable, paint: TextPaint): BoringLayout.Metrics? =
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        BoringLayout.isBoring(text, paint)
-      } else {
-        // Default to include fallback line spacing on Android 13+, like TextView
-        // https://cs.android.com/android/_/android/platform/frameworks/base/+/78c774defb238c05c42b34a12b6b3b0c64844ed7
-        BoringLayout.isBoring(text, paint, TextDirectionHeuristics.FIRSTSTRONG_LTR, true, null)
-      }
+  private fun isBoring(text: Spannable, paint: TextPaint): BoringLayout.Metrics? {
+    val metrics =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+          BoringLayout.isBoring(text, paint)
+        } else {
+          // Default to include fallback line spacing on Android 13+, like TextView
+          // https://cs.android.com/android/_/android/platform/frameworks/base/+/78c774defb238c05c42b34a12b6b3b0c64844ed7
+          BoringLayout.isBoring(text, paint, TextDirectionHeuristics.FIRSTSTRONG_LTR, true, null)
+        }
+
+    // BoringLayout.isBoring() sometimes thinks text width is negative for some strings, even on
+    // Android 15+. Fallback to StaticLayout.
+    if (metrics == null || metrics.width < 0) {
+      return null
+    }
+
+    return metrics
+  }
+
+  internal class CreateLayoutResult(
+      val layout: Layout,
+      val textBreakStrategy: Int,
+      val justificationMode: Int,
+  )
 
   private class AttachmentMetrics {
     var wasFound: Boolean = false
@@ -1325,5 +2095,64 @@ internal object TextLayoutManager {
     var left: Float = 0f
     var width: Float = 0f
     var height: Float = 0f
+  }
+
+  private fun jsonStringToReadableMap(json: String?): ReadableMap? {
+    if (json == null) return null
+    return try {
+      jsonObjectToReadableMap(JSONObject(json))
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun jsonObjectToReadableMap(jsonObject: JSONObject): JavaOnlyMap {
+    val map = JavaOnlyMap()
+    val keys = jsonObject.keys()
+    while (keys.hasNext()) {
+      val key = keys.next()
+      putJsonValue(map, key, jsonObject.get(key))
+    }
+    return map
+  }
+
+  private fun jsonArrayToReadableArray(jsonArray: JSONArray): JavaOnlyArray {
+    val array = JavaOnlyArray()
+    for (i in 0 until jsonArray.length()) {
+      pushJsonValue(array, jsonArray.get(i))
+    }
+    return array
+  }
+
+  private fun putJsonValue(map: JavaOnlyMap, key: String, value: Any) {
+    when (value) {
+      JSONObject.NULL -> map.putNull(key)
+      is Boolean -> map.putBoolean(key, value)
+      is Number -> map.putDouble(key, value.toDouble())
+      is String -> map.putString(key, value)
+      is JSONObject -> map.putMap(key, jsonObjectToReadableMap(value))
+      is JSONArray -> map.putArray(key, jsonArrayToReadableArray(value))
+      else ->
+          FLog.w(
+              ReactConstants.TAG,
+              "Unsupported text effect prop type for key $key: ${value.javaClass.name}",
+          )
+    }
+  }
+
+  private fun pushJsonValue(array: JavaOnlyArray, value: Any) {
+    when (value) {
+      JSONObject.NULL -> array.pushNull()
+      is Boolean -> array.pushBoolean(value)
+      is Number -> array.pushDouble(value.toDouble())
+      is String -> array.pushString(value)
+      is JSONObject -> array.pushMap(jsonObjectToReadableMap(value))
+      is JSONArray -> array.pushArray(jsonArrayToReadableArray(value))
+      else ->
+          FLog.w(
+              ReactConstants.TAG,
+              "Unsupported text effect prop type: ${value.javaClass.name}",
+          )
+    }
   }
 }

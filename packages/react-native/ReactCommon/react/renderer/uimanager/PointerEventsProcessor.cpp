@@ -15,7 +15,7 @@ namespace facebook::react {
 std::shared_ptr<const ShadowNode>
 PointerEventsProcessor::getShadowNodeFromEventTarget(
     jsi::Runtime& runtime,
-    const EventTarget* target) {
+    EventTarget* target) {
   if (target != nullptr) {
     target->retain(runtime);
     auto instanceHandle = target->getInstanceHandle(runtime);
@@ -389,8 +389,9 @@ void PointerEventsProcessor::processPendingPointerCapture(
   }
 
   auto pendingOverrideTag =
-      (hasPendingOverride) ? pendingOverride->getTag() : -1;
-  auto activeOverrideTag = (hasActiveOverride) ? activeOverride->getTag() : -1;
+      (hasPendingOverride) ? pendingOverride->getTag() : kNoTag;
+  auto activeOverrideTag =
+      (hasActiveOverride) ? activeOverride->getTag() : kNoTag;
 
   if (hasActiveOverride && activeOverrideTag != pendingOverrideTag) {
     auto retargeted = retargetPointerEvent(event, *activeOverride, uiManager);

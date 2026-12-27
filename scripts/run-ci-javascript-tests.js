@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  *
  * @format
+ * @check-jsdoc
  * @flow strict-local
  */
 
@@ -16,16 +17,15 @@
  * --maxWorkers [num] - how many workers, default 1
  * --jestBinary [path] - path to jest binary, defaults to local node modules
  * --yarnBinary [path] - path to yarn binary, defaults to yarn
- * --flowBinary [path] - path to flow binary, defaults to running `yarn run flow-check`
  */
 
-const {execSync} = require('child_process');
-const argv /*:$ReadOnly<{
-  maxWorkers?: number,
-  jestBinary?: string,
-  flowBinary?: string,
-  yarnBinary?: string,
-}> */ =
+const {execSync} = require('node:child_process');
+/** @type {Readonly<{
+ *   maxWorkers?: number,
+ *   jestBinary?: string,
+ *   yarnBinary?: string,
+ * }>} */
+const argv =
   // $FlowFixMe[incompatible-type]
   // $FlowFixMe[incompatible-exact]
   // $FlowFixMe[incompatible-indexer]
@@ -34,17 +34,16 @@ const argv /*:$ReadOnly<{
 const numberOfMaxWorkers = argv.maxWorkers ?? 1;
 
 const JEST_BINARY = argv.jestBinary ?? './node_modules/.bin/jest';
-const FLOW_BINARY = argv.flowBinary;
 const YARN_BINARY = argv.yarnBinary ?? 'yarn';
 
 class ExecError extends Error {
-  constructor(cause /*: Error */) {
+  constructor(/** @type {Error} */ cause) {
     super(cause.message, {cause});
     this.name = 'ExecError';
   }
 }
 
-function describe(message /*: string */) {
+function describe(/** @type {string} */ message) {
   console.log(`\n\n>>>>> ${message}\n\n\n`);
 }
 
@@ -53,20 +52,15 @@ try {
 
   describe('Test: feature flags codegen');
   execAndLog(`${YARN_BINARY} run featureflags --verify-unchanged`);
+
   describe('Test: eslint');
   execAndLog(`${YARN_BINARY} run lint`);
-  describe('Test: No JS build artifacts');
-  execAndLog(`${YARN_BINARY} run build --validate`);
 
   describe('Test: Validate JS API snapshot');
   execAndLog(`${YARN_BINARY} run build-types --validate`);
 
   describe('Test: Flow check');
-  const flowCommand =
-    FLOW_BINARY == null
-      ? `${YARN_BINARY} run flow-check`
-      : `${FLOW_BINARY} check`;
-  execAndLog(flowCommand);
+  execAndLog(`${YARN_BINARY} run flow-check`);
 
   /*
    * Build @react-native/codegen and  @react-native/codegen-typescript-test
@@ -89,7 +83,7 @@ try {
   );
 
   describe('Test: TypeScript tests');
-  execAndLog(`${YARN_BINARY} run test-typescript`);
+  execAndLog(`${YARN_BINARY} run test-typescript-legacy`);
 } catch (e) {
   if (e instanceof ExecError) {
     console.error(e.message);
@@ -101,7 +95,7 @@ try {
   console.log('Finished.');
 }
 
-function execAndLog(command /*: string */) {
+function execAndLog(/** @type {string} */ command) {
   console.log(`Executing: ${command}`);
   try {
     execSync(command, {

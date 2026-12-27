@@ -4,17 +4,19 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict
  * @format
  */
 
 'use strict';
 
-const crypto = require('crypto');
-const fs = require('fs');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
 
 module.exports = {
-  getHasteName(filePath /*: string */) /*: ?string */ {
+  /** @type {(filePath: string) => string | null | undefined} */
+  getHasteName(filePath) {
     if (filePath.endsWith('ReactNativeInternalFeatureFlags.js')) {
       return 'ReactNativeInternalFeatureFlags';
     }
@@ -22,7 +24,8 @@ module.exports = {
     return null;
   },
 
-  getCacheKey() /*: string */ {
+  /** @type {() => string} */
+  getCacheKey() {
     return crypto
       .createHash('sha1')
       .update(fs.readFileSync(__filename))

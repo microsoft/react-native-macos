@@ -13,16 +13,15 @@
  * See https://html.spec.whatwg.org/multipage/comms.html#messageevent.
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type {EventInit} from '../../dom/events/Event';
 
 import Event from '../../dom/events/Event';
+import setWebInterfaceToStringTag from '../../webidl/setWebInterfaceToStringTag';
 
 export interface MessageEventInit extends EventInit {
-  +data?: mixed;
-  +origin?: string;
-  +lastEventId?: string;
+  readonly data?: unknown;
+  readonly origin?: string;
+  readonly lastEventId?: string;
   // Unsupported
   // +source?: MessageEventSource,
   // Unsupported
@@ -30,7 +29,7 @@ export interface MessageEventInit extends EventInit {
 }
 
 export default class MessageEvent extends Event {
-  _data: mixed;
+  _data: unknown;
   _origin: string;
   _lastEventId: string;
 
@@ -42,15 +41,20 @@ export default class MessageEvent extends Event {
     this._lastEventId = String(options?.lastEventId ?? '');
   }
 
-  get data(): mixed {
+  // $FlowFixMe[unsafe-getters-setters]
+  get data(): unknown {
     return this._data;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get origin(): string {
     return this._origin;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get lastEventId(): string {
     return this._lastEventId;
   }
 }
+
+setWebInterfaceToStringTag(MessageEvent.prototype, 'MessageEvent');

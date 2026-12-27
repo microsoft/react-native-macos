@@ -17,6 +17,7 @@ import type {Parser} from './parser';
 
 const {
   IncorrectModuleRegistryCallArgumentTypeParserError,
+  IncorrectModuleRegistryCallArgumentValueParserError,
   IncorrectModuleRegistryCallArityParserError,
   IncorrectModuleRegistryCallTypeParameterParserError,
   MisnamedModuleInterfaceParserError,
@@ -26,6 +27,7 @@ const {
   UnsupportedArrayElementTypeAnnotationParserError,
   UnsupportedFunctionParamTypeAnnotationParserError,
   UnsupportedFunctionReturnTypeAnnotationParserError,
+  UnsupportedModuleEventEmitterPayloadTypeParserError,
   UnsupportedModuleEventEmitterPropertyParserError,
   UnsupportedModuleEventEmitterTypePropertyParserError,
   UnsupportedModulePropertyParserError,
@@ -33,6 +35,7 @@ const {
   UntypedModuleRegistryCallParserError,
   UnusedModuleInterfaceParserError,
 } = require('./errors');
+const {getTypeArguments} = require('./utils');
 
 function throwIfModuleInterfaceIsMisnamed(
   nativeModuleName: string,
@@ -195,6 +198,25 @@ function throwIfEventEmitterEventTypeIsUnsupported(
   }
 }
 
+// ArrayBuffer is not emittable on any platform: Android emitters always carry a
+// folly::dynamic payload, which cannot hold raw bytes, and neither the ObjC nor
+// the C++ emitter contract can hand out a buffer that outlives the emit call.
+function throwIfEventEmitterPayloadTypeIsUnsupported(
+  nativeModuleName: string,
+  propertyValue: $FlowFixMe,
+  propertyName: string,
+  payloadTypeAnnotation: NativeModuleTypeAnnotation,
+) {
+  if (payloadTypeAnnotation.type === 'ArrayBufferTypeAnnotation') {
+    throw new UnsupportedModuleEventEmitterPayloadTypeParserError(
+      nativeModuleName,
+      propertyValue,
+      propertyName,
+      'ArrayBuffer',
+    );
+  }
+}
+
 function throwIfModuleTypeIsUnsupported(
   nativeModuleName: string,
   propertyValue: $FlowFixMe,
@@ -217,6 +239,7 @@ const UnsupportedObjectPropertyTypeToInvalidPropertyValueTypeMap = {
   FunctionTypeAnnotation: 'FunctionTypeAnnotation',
   VoidTypeAnnotation: 'void',
   PromiseTypeAnnotation: 'Promise',
+  ArrayBufferTypeAnnotation: 'ArrayBuffer',
 };
 
 function throwIfPropertyValueTypeIsUnsupported(
@@ -239,7 +262,7 @@ function throwIfPropertyValueTypeIsUnsupported(
 
 function throwIfMoreThanOneModuleInterfaceParserError(
   nativeModuleName: string,
-  moduleSpecs: $ReadOnlyArray<$FlowFixMe>,
+  moduleSpecs: ReadonlyArray<$FlowFixMe>,
   parserType: ParserType,
 ) {
   if (moduleSpecs.length > 1) {
@@ -276,9 +299,10 @@ function throwIfArrayElementTypeAnnotationIsUnsupported(
     FunctionTypeAnnotation: 'FunctionTypeAnnotation',
     VoidTypeAnnotation: 'void',
     PromiseTypeAnnotation: 'Promise',
+    ArrayBufferTypeAnnotation: 'ArrayBuffer',
     // TODO: Added as a work-around for now until TupleTypeAnnotation are fully supported in both flow and TS
     // Right now they are partially treated as UnionTypeAnnotation
-    UnionTypeAnnotation: 'UnionTypeAnnotation',
+    // UnionTypeAnnotation: 'UnionTypeAnnotation',
   };
 
   if (type in TypeMap) {
@@ -309,6 +333,16 @@ function throwIfIncorrectModuleRegistryCallArgument(
       type,
     );
   }
+
+  const value = callExpressionArg.value;
+  if (typeof value !== 'string' || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
+    throw new IncorrectModuleRegistryCallArgumentValueParserError(
+      nativeModuleName,
+      callExpressionArg,
+      methodName,
+      String(value),
+    );
+  }
 }
 
 function throwIfPartialNotAnnotatingTypeParameter(
@@ -327,26 +361,28 @@ function throwIfPartialNotAnnotatingTypeParameter(
 }
 
 function throwIfPartialWithMoreParameter(typeAnnotation: $FlowFixMe) {
-  if (typeAnnotation.typeParameters.params.length !== 1) {
+  if (getTypeArguments(typeAnnotation).params.length !== 1) {
     throw new Error('Partials only support annotating exactly one parameter.');
   }
 }
 
 function throwIfMoreThanOneCodegenNativecommands(
-  commandsTypeNames: $ReadOnlyArray<$FlowFixMe>,
+  commandsTypeNames: ReadonlyArray<$FlowFixMe>,
 ) {
   if (commandsTypeNames.length > 1) {
     throw new Error('codegenNativeCommands may only be called once in a file');
   }
 }
 
-function throwIfConfigNotfound(foundConfigs: Array<{[string]: string}>) {
+function throwIfConfigNotfound(foundConfigs: Array<{[key: string]: string}>) {
   if (foundConfigs.length === 0) {
     throw new Error('Could not find component config for native component');
   }
 }
 
-function throwIfMoreThanOneConfig(foundConfigs: Array<{[string]: string}>) {
+function throwIfMoreThanOneConfig(
+  foundConfigs: Array<{[key: string]: string}>,
+) {
   if (foundConfigs.length > 1) {
     throw new Error('Only one component is supported per file');
   }
@@ -375,9 +411,9 @@ function throwIfBubblingTypeIsNull(
 }
 
 function throwIfArgumentPropsAreNull(
-  argumentProps: ?$ReadOnlyArray<$FlowFixMe>,
+  argumentProps: ?ReadonlyArray<$FlowFixMe>,
   eventName: string,
-): $ReadOnlyArray<$FlowFixMe> {
+): ReadonlyArray<$FlowFixMe> {
   if (!argumentProps) {
     throw new Error(`Unable to determine event arguments for "${eventName}"`);
   }
@@ -405,6 +441,7 @@ module.exports = {
   throwIfUntypedModule,
   throwIfEventEmitterTypeIsUnsupported,
   throwIfEventEmitterEventTypeIsUnsupported,
+  throwIfEventEmitterPayloadTypeIsUnsupported,
   throwIfModuleTypeIsUnsupported,
   throwIfMoreThanOneModuleInterfaceParserError,
   throwIfUnsupportedFunctionParamTypeAnnotationParserError,

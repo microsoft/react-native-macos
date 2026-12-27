@@ -13,6 +13,17 @@ import android.util.LayoutDirection
 import androidx.annotation.ColorInt
 import com.facebook.react.modules.i18nmanager.I18nUtil
 
+/**
+ * Represents resolved border colors for all four physical edges of a box.
+ *
+ * This data class contains the final computed color values after resolving logical properties based
+ * on layout direction.
+ *
+ * @property left Color for the left edge
+ * @property top Color for the top edge
+ * @property right Color for the right edge
+ * @property bottom Color for the bottom edge
+ */
 internal data class ColorEdges(
     @param:ColorInt val left: Int = Color.BLACK,
     @param:ColorInt val top: Int = Color.BLACK,
@@ -20,17 +31,41 @@ internal data class ColorEdges(
     @param:ColorInt val bottom: Int = Color.BLACK,
 )
 
+/**
+ * Represents border colors using logical edge properties.
+ *
+ * This inline value class stores colors for all logical edges (start, end, block-start, block-end,
+ * etc.) and resolves them to physical edges based on layout direction and RTL settings.
+ *
+ * @property edgeColors Array of colors indexed by [LogicalEdge] ordinal values
+ * @see LogicalEdge
+ * @see ColorEdges
+ */
 @JvmInline
 internal value class BorderColors(
-    @param:ColorInt val edgeColors: Array<Int?> = arrayOfNulls<Int?>(LogicalEdge.values().size)
+    @param:ColorInt val edgeColors: Array<Int?> = arrayOfNulls<Int?>(LogicalEdge.values().size),
 ) {
 
+  /**
+   * Resolves logical edge colors to physical edge colors based on layout direction.
+   *
+   * This method handles RTL layout direction and the doLeftAndRightSwapInRTL setting to correctly
+   * map logical properties (start, end, block-start, block-end) to physical edges (left, right,
+   * top, bottom).
+   *
+   * @param layoutDirection The resolved layout direction (LTR or RTL)
+   * @param context Android context for RTL swap preference
+   * @return ColorEdges with resolved physical edge colors
+   * @throws IllegalArgumentException if layoutDirection is not LTR or RTL
+   */
   fun resolve(layoutDirection: Int, context: Context): ColorEdges {
     return when (layoutDirection) {
       LayoutDirection.LTR ->
           ColorEdges(
-              edgeColors[LogicalEdge.START.ordinal]
+              edgeColors[LogicalEdge.INLINE_START.ordinal]
+                  ?: edgeColors[LogicalEdge.START.ordinal]
                   ?: edgeColors[LogicalEdge.LEFT.ordinal]
+                  ?: edgeColors[LogicalEdge.INLINE.ordinal]
                   ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                   ?: edgeColors[LogicalEdge.ALL.ordinal]
                   ?: Color.BLACK,
@@ -40,8 +75,10 @@ internal value class BorderColors(
                   ?: edgeColors[LogicalEdge.VERTICAL.ordinal]
                   ?: edgeColors[LogicalEdge.ALL.ordinal]
                   ?: Color.BLACK,
-              edgeColors[LogicalEdge.END.ordinal]
+              edgeColors[LogicalEdge.INLINE_END.ordinal]
+                  ?: edgeColors[LogicalEdge.END.ordinal]
                   ?: edgeColors[LogicalEdge.RIGHT.ordinal]
+                  ?: edgeColors[LogicalEdge.INLINE.ordinal]
                   ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                   ?: edgeColors[LogicalEdge.ALL.ordinal]
                   ?: Color.BLACK,
@@ -55,8 +92,10 @@ internal value class BorderColors(
       LayoutDirection.RTL ->
           if (I18nUtil.instance.doLeftAndRightSwapInRTL(context)) {
             ColorEdges(
-                edgeColors[LogicalEdge.END.ordinal]
+                edgeColors[LogicalEdge.INLINE_END.ordinal]
+                    ?: edgeColors[LogicalEdge.END.ordinal]
                     ?: edgeColors[LogicalEdge.RIGHT.ordinal]
+                    ?: edgeColors[LogicalEdge.INLINE.ordinal]
                     ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,
@@ -66,8 +105,10 @@ internal value class BorderColors(
                     ?: edgeColors[LogicalEdge.VERTICAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,
-                edgeColors[LogicalEdge.START.ordinal]
+                edgeColors[LogicalEdge.INLINE_START.ordinal]
+                    ?: edgeColors[LogicalEdge.START.ordinal]
                     ?: edgeColors[LogicalEdge.LEFT.ordinal]
+                    ?: edgeColors[LogicalEdge.INLINE.ordinal]
                     ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,
@@ -80,8 +121,10 @@ internal value class BorderColors(
             )
           } else {
             ColorEdges(
-                edgeColors[LogicalEdge.END.ordinal]
+                edgeColors[LogicalEdge.INLINE_END.ordinal]
+                    ?: edgeColors[LogicalEdge.END.ordinal]
                     ?: edgeColors[LogicalEdge.LEFT.ordinal]
+                    ?: edgeColors[LogicalEdge.INLINE.ordinal]
                     ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,
@@ -91,8 +134,10 @@ internal value class BorderColors(
                     ?: edgeColors[LogicalEdge.VERTICAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,
-                edgeColors[LogicalEdge.START.ordinal]
+                edgeColors[LogicalEdge.INLINE_START.ordinal]
+                    ?: edgeColors[LogicalEdge.START.ordinal]
                     ?: edgeColors[LogicalEdge.RIGHT.ordinal]
+                    ?: edgeColors[LogicalEdge.INLINE.ordinal]
                     ?: edgeColors[LogicalEdge.HORIZONTAL.ordinal]
                     ?: edgeColors[LogicalEdge.ALL.ordinal]
                     ?: Color.BLACK,

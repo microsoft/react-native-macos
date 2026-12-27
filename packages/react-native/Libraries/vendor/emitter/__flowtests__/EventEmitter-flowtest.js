@@ -18,19 +18,19 @@ const emitter = new EventEmitter<{
 }>();
 
 const subscription = emitter.addListener('void', unknown => {
-  (unknown: void);
+  unknown as void;
 });
 subscription.remove();
 
 emitter.addListener('string', foo => {
-  (foo: string);
+  foo as string;
 });
 emitter.addListener('strings', (foo, bar) => {
-  (foo: string);
-  (bar: string);
+  foo as string;
+  bar as string;
 });
 emitter.addListener('error', error => {
-  (error: Error);
+  error as Error;
 });
 
 emitter.emit('void');
@@ -61,15 +61,15 @@ subscription.listener;
 // $FlowExpectedError[prop-missing]
 subscription.once;
 
-// $FlowExpectedError[invalid-tuple-arity]
+// $FlowExpectedError[extra-arg]
 emitter.emit('void', undefined);
 // $FlowExpectedError[incompatible-type]
 emitter.emit('string', 123);
-// $FlowExpectedError[invalid-tuple-arity]
+// $FlowExpectedError[incompatible-type]
 emitter.emit('strings', 'foo');
-// $FlowExpectedError[invalid-tuple-arity]
+// $FlowExpectedError[extra-arg]
 emitter.emit('strings', 'foo', 'bar', 'baz');
-// $FlowExpectedError[invalid-tuple-arity]
+// $FlowExpectedError[incompatible-type]
 emitter.emit('error');
 // $FlowExpectedError[prop-missing]
 emitter.emit('does-not-exist');

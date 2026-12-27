@@ -29,6 +29,8 @@
 
 #ifdef _WINDLL
 #define YG_EXPORT __declspec(dllexport)
+#elif defined(__EMSCRIPTEN__)
+#define YG_EXPORT __attribute__((visibility("default"), used))
 #elif !defined(_MSC_VER)
 #define YG_EXPORT __attribute__((visibility("default")))
 #else
@@ -43,8 +45,8 @@
 
 #ifdef NS_ENUM
 // Cannot use NSInteger as NSInteger has a different size than int (which is the
-// default type of a enum). Therefor when linking the Yoga C library into obj-c
-// the header is a mismatch for the Yoga ABI.
+// default type of an enum). Therefore when linking the Yoga C library into
+// obj-c the header is a mismatch for the Yoga ABI.
 #define YG_ENUM_BEGIN(name) NS_ENUM(int, name)
 #define YG_ENUM_END(name)
 #else

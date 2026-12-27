@@ -4,17 +4,15 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
 
 const yargs = require('yargs');
 
-/*::
-import type {BuildFlavor, Destination, Platform} from './types';
-*/
-
-const platforms /*: $ReadOnlyArray<Platform> */ = [
+/** @type {ReadonlyArray<import('./types').Platform>} */
+const platforms = [
   'ios',
   'ios-simulator',
   'macos', // [macOS]
@@ -25,7 +23,8 @@ const platforms /*: $ReadOnlyArray<Platform> */ = [
 
 // CI can't use commas in cache keys, so 'macOS,variant=Mac Catalyst' was creating troubles
 // This map that converts from platforms to valid Xcodebuild destinations.
-const platformToDestination /*: $ReadOnly<{|[Platform]: Destination|}> */ = {
+/** @type {Readonly<Record<import('./types').Platform, import('./types').Destination>>} */
+const platformToDestination = {
   ios: 'iOS',
   'ios-simulator': 'iOS Simulator',
   macos: 'macOS', // [macOS]
@@ -72,21 +71,34 @@ const cli = yargs
     describe:
       'Specify the code signing identity to use for signing the frameworks.',
   })
+  .option('require-hermes', {
+    type: 'boolean',
+    describe:
+      'Require Hermes headers when composing the ReactNativeHeaders XCFramework.',
+  })
+  .option('mergeable', {
+    type: 'boolean',
+    describe:
+      'Build Release frameworks as mergeable libraries, which Xcode can merge into the app executable.',
+  })
   .help();
 
 /**
  * Returns the tasks that need to be run based on the command line arguments
+ * @type {() => Promise<{
+ *   tasks: {
+ *     setup: boolean,
+ *     build: boolean,
+ *     compose: boolean,
+ *   },
+ *   flavor: import('./types').BuildFlavor,
+ *   destinations: ReadonlyArray<import('./types').Destination>,
+ *   identity: string | null | undefined,
+ *   requireHermes: boolean,
+ *   mergeable: boolean,
+ * } | null | undefined>}
  */
-async function getCLIConfiguration() /*: Promise<?{|
-  tasks: {|
-    setup: boolean,
-    build: boolean,
-    compose: boolean,
-  |},
-  flavor: BuildFlavor,
-  destinations: $ReadOnlyArray<Destination>,
-  identity: ?string,
-|}> */ {
+async function getCLIConfiguration() {
   // Run input parsing
   const argv = await cli.argv;
 
@@ -131,6 +143,8 @@ async function getCLIConfiguration() /*: Promise<?{|
     flavor: flavor,
     destinations: resolvedPlatforms,
     identity: argv.identity,
+    requireHermes: argv.requireHermes ?? false,
+    mergeable: argv.mergeable ?? false,
   };
 }
 

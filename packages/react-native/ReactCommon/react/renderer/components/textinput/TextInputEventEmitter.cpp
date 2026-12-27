@@ -11,9 +11,9 @@
 
 namespace facebook::react {
 
-static jsi::Value textInputMetricsPayload(
+/* static */ jsi::Value TextInputEventEmitter::textInputMetricsPayload(
     jsi::Runtime& runtime,
-    const TextInputEventEmitter::Metrics& textInputMetrics,
+    const Metrics& textInputMetrics,
     bool includeSelectionState) {
   auto payload = jsi::Object(runtime);
 
@@ -39,7 +39,7 @@ static jsi::Value textInputMetricsPayload(
   }
 
   return payload;
-};
+}
 
 static jsi::Value textInputMetricsScrollPayload(
     jsi::Runtime& runtime,
@@ -87,6 +87,9 @@ static jsi::Value textInputMetricsScrollPayload(
       runtime,
       "zoomScale",
       textInputMetrics.zoomScale != 0.0f ? textInputMetrics.zoomScale : 1);
+
+  payload.setProperty(
+      runtime, "responderIgnoreScroll", textInputMetrics.responderIgnoreScroll);
 
   return payload;
 };
@@ -146,6 +149,57 @@ static jsi::Value pasteMetricsPayload(
 };
 #endif // macOS]
 
+static jsi::Array stringArrayPayload(
+    jsi::Runtime& runtime,
+    const std::vector<std::string>& values) {
+  auto array = jsi::Array(runtime, values.size());
+  for (size_t i = 0; i < values.size(); i++) {
+    array.setValueAtIndex(
+        runtime, i, jsi::String::createFromUtf8(runtime, values[i]));
+  }
+  return array;
+}
+
+static jsi::Value inputSuggestionPayload(
+    jsi::Runtime& runtime,
+    const TextInputEventEmitter::InputSuggestionMetrics&
+        inputSuggestionMetrics) {
+  auto payload = jsi::Object(runtime);
+  switch (inputSuggestionMetrics.kind) {
+    case TextInputEventEmitter::InputSuggestionKind::Base:
+      payload.setProperty(runtime, "kind", "base");
+      break;
+    case TextInputEventEmitter::InputSuggestionKind::SmartReply:
+      payload.setProperty(runtime, "kind", "smartReply");
+      payload.setProperty(
+          runtime,
+          "smartReply",
+          jsi::String::createFromUtf8(
+              runtime, inputSuggestionMetrics.smartReply));
+      break;
+    case TextInputEventEmitter::InputSuggestionKind::PhotoSearch:
+      payload.setProperty(runtime, "kind", "photoSearch");
+      payload.setProperty(
+          runtime,
+          "whoValues",
+          stringArrayPayload(runtime, inputSuggestionMetrics.whoValues));
+      payload.setProperty(
+          runtime,
+          "whatValues",
+          stringArrayPayload(runtime, inputSuggestionMetrics.whatValues));
+      payload.setProperty(
+          runtime,
+          "whereValues",
+          stringArrayPayload(runtime, inputSuggestionMetrics.whereValues));
+      payload.setProperty(
+          runtime,
+          "whenValues",
+          stringArrayPayload(runtime, inputSuggestionMetrics.whenValues));
+      break;
+  }
+  return payload;
+}
+
 void TextInputEventEmitter::onFocus(const Metrics& textInputMetrics) const {
   dispatchTextInputEvent("focus", textInputMetrics);
 }
@@ -155,7 +209,8 @@ void TextInputEventEmitter::onBlur(const Metrics& textInputMetrics) const {
 }
 
 void TextInputEventEmitter::onChange(const Metrics& textInputMetrics) const {
-  dispatchTextInputEvent("change", textInputMetrics);
+  dispatchTextInputEvent(
+      "change", textInputMetrics, /* includeSelectionState */ true);
 }
 
 void TextInputEventEmitter::onContentSizeChange(
@@ -215,6 +270,14 @@ void TextInputEventEmitter::onPaste(
   });
 }
 #endif // macOS]
+
+void TextInputEventEmitter::onInsertInputSuggestion(
+    const InputSuggestionMetrics& inputSuggestionMetrics) const {
+  dispatchEvent(
+      "insertInputSuggestion", [inputSuggestionMetrics](jsi::Runtime& runtime) {
+        return inputSuggestionPayload(runtime, inputSuggestionMetrics);
+      });
+}
 
 void TextInputEventEmitter::dispatchTextInputEvent(
     const std::string& name,

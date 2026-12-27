@@ -42,6 +42,20 @@ class StyleSizeLength {
         : StyleSizeLength{FloatOptional{value}, Unit::Percent};
   }
 
+  constexpr static StyleSizeLength stretch(float fraction) {
+    return yoga::isUndefined(fraction) || yoga::isinf(fraction)
+        ? undefined()
+        : StyleSizeLength{FloatOptional{fraction}, Unit::Stretch};
+  }
+
+  // The `fit-content(<length>)` of a grid track, which unlike the fit-content
+  // keyword carries a limit
+  constexpr static StyleSizeLength fitContent(float limit) {
+    return yoga::isUndefined(limit) || yoga::isinf(limit)
+        ? undefined()
+        : StyleSizeLength{FloatOptional{limit}, Unit::FitContent};
+  }
+
   constexpr static StyleSizeLength ofAuto() {
     return StyleSizeLength{{}, Unit::Auto};
   }
@@ -98,8 +112,15 @@ class StyleSizeLength {
     return value_;
   }
 
-  constexpr FloatOptional resolve(float referenceLength) {
+  constexpr FloatOptional resolve(float referenceLength) const {
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wswitch-enum"
+#endif
     switch (unit_) {
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
       case Unit::Point:
         return value_;
       case Unit::Percent:

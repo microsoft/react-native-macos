@@ -1,17 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<TextView
-  xmlns:android="http://schemas.android.com/apk/res/android"
-  android:layout_width="match_parent"
-  android:layout_height="wrap_content"
-  android:background="#404040"
-  android:ellipsize="end"
-  android:gravity="center"
-  android:paddingTop="5dp"
-  android:paddingBottom="5dp"
-  android:paddingStart="8dp"
-  android:paddingEnd="8dp"
-  android:maxLines="1"
-  android:textColor="@android:color/white"
-  android:textSize="12sp"
-  />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/loading_pill"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minHeight="44dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp"
+    >
+
+    <ImageView
+        android:id="@+id/leading_icon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="10dp"
+        android:visibility="gone"
+        android:importantForAccessibility="no"
+        />
+
+    <TextView
+        android:id="@+id/loading_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:lineSpacingExtra="2dp"
+        android:textSize="13sp"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        />
+
+    <ImageView
+        android:id="@+id/dismiss_button"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_marginStart="8dp"
+        android:padding="4dp"
+        android:src="@drawable/ic_dev_loading_dismiss"
+        android:contentDescription="@string/catalyst_loading_dismiss"
+        />
+
+</LinearLayout>

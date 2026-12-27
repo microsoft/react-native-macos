@@ -9,7 +9,7 @@
  */
 
 import type {HostInstance} from '../../../src/private/types/HostInstance';
-import type {____TextStyle_Internal as TextStyleInternal} from '../../StyleSheet/StyleSheetTypes';
+import type {TextStyle} from '../../StyleSheet/StyleSheetTypes';
 import type {
   BlurEvent,
   FocusEvent,
@@ -17,7 +17,11 @@ import type {
   ScrollEvent,
 } from '../../Types/CoreEventTypes';
 // [macOS
-import type {HandledKeyEvent, KeyEvent} from '../../Types/CoreEventTypes';
+import type {
+  HandledKeyEvent,
+  KeyDownEvent,
+  KeyUpEvent,
+} from '../../Types/CoreEventTypes';
 // macOS]
 import type {
   AutoCapitalize,
@@ -35,23 +39,27 @@ import type {
   ReturnKeyTypeIOS,
   ReturnKeyTypeOptions,
   Selection,
+  SettingChangeEvent,
   SubmitBehavior,
   TextContentType,
   TextInputAndroidProps,
   TextInputBlurEvent,
   TextInputChangeEvent,
   TextInputContentSizeChangeEvent,
+  TextInputConversationContext,
   TextInputEditingEvent,
   TextInputEndEditingEvent,
   // [macOS]
   TextInputEvent,
   TextInputFocusEvent,
+  TextInputInsertInputSuggestionEvent,
   TextInputInstance,
   TextInputIOSProps,
   TextInputKeyPressEvent,
   TextInputProps,
   TextInputSelectionChangeEvent,
   TextInputSubmitEditingEvent,
+  // [macOS]
   TextInputType,
 } from './TextInput.flow';
 
@@ -123,14 +131,18 @@ export type {
   TextInputEndEditingEvent,
   TextInputEvent,
   TextInputFocusEvent,
+  TextInputConversationContext,
+  TextInputInsertInputSuggestionEvent,
   TextInputIOSProps,
   TextInputKeyPressEvent,
   TextInputProps,
   TextInputSelectionChangeEvent,
+  TextInputInstance,
   TextInputSubmitEditingEvent,
+  SettingChangeEvent, // [macOS]
 };
 
-type TextInputStateType = $ReadOnly<{
+type TextInputStateType = Readonly<{
   /**
    * @deprecated Use currentlyFocusedInput
    * Returns the ID of the currently focused text field, if one exists
@@ -173,7 +185,7 @@ type TextInputStateType = $ReadOnly<{
   // macOS]
 }>;
 
-type ViewCommands = $NonMaybeType<
+type ViewCommands = NonNullable<
   | typeof AndroidTextInputCommands
   | typeof RCTMultilineTextInputNativeCommands
   | typeof RCTSinglelineTextInputNativeCommands,
@@ -206,14 +218,14 @@ function useTextInputStateSynchronization({
   text?: string,
   viewCommands: ViewCommands,
 }): {
-  setLastNativeText: string => void,
-  setLastNativeSelection: LastNativeSelection => void,
+  setLastNativeText: (v: string) => void,
+  setLastNativeSelection: (v: LastNativeSelection) => void,
 } {
   const [lastNativeText, setLastNativeText] = useState<?Stringish>(props.value);
   const [lastNativeSelectionState, setLastNativeSelection] =
     useState<LastNativeSelection>({
-      selection: {start: -1, end: -1},
-      mostRecentEventCount: mostRecentEventCount,
+      mostRecentEventCount,
+      selection: {end: -1, start: -1},
     });
 
   const lastNativeSelection = lastNativeSelectionState.selection;
@@ -236,7 +248,7 @@ function useTextInputStateSynchronization({
         lastNativeSelection.end !== selection.end)
     ) {
       nativeUpdate.selection = selection;
-      setLastNativeSelection({selection, mostRecentEventCount});
+      setLastNativeSelection({mostRecentEventCount, selection});
     }
 
     if (Object.keys(nativeUpdate).length === 0) {
@@ -264,8 +276,604 @@ function useTextInputStateSynchronization({
     viewCommands,
   ]);
 
-  return {setLastNativeText, setLastNativeSelection};
+  return {setLastNativeSelection, setLastNativeText};
 }
+
+function InternalTextInput(props: TextInputProps): React.Node {
+  // [macOS
+  const legacyKeyOverrides = hasLegacyKeyProps(props)
+    ? processLegacyKeyProps(props)
+    : null;
+  // macOS]
+  const {
+    'aria-busy': ariaBusy,
+    'aria-checked': ariaChecked,
+    'aria-disabled': ariaDisabled,
+    'aria-expanded': ariaExpanded,
+    'aria-selected': ariaSelected,
+    accessibilityState,
+    id,
+    tabIndex,
+    selection: propsSelection,
+    selectionColor,
+    selectionHandleColor,
+    cursorColor,
+    ...otherProps
+    // $FlowFixMe[unclear-type]
+  } = {...props, ...legacyKeyOverrides} as any; // [macOS]
+  stripLegacyKeyProps(otherProps); // [macOS]
+
+  const inputRef = useRef<null | TextInputInstance>(null);
+
+  const selection: ?Selection =
+    propsSelection == null
+      ? null
+      : {
+          end: propsSelection.end ?? propsSelection.start,
+          start: propsSelection.start,
+        };
+
+  const text =
+    typeof props.value === 'string'
+      ? props.value
+      : typeof props.defaultValue === 'string'
+        ? props.defaultValue
+        : undefined;
+
+  const viewCommands =
+    AndroidTextInputCommands ||
+    (props.multiline === true
+      ? RCTMultilineTextInputNativeCommands
+      : RCTSinglelineTextInputNativeCommands);
+
+  const [mostRecentEventCount, setMostRecentEventCount] = useState<number>(0);
+  const {setLastNativeText, setLastNativeSelection} =
+    useTextInputStateSynchronization({
+      inputRef,
+      mostRecentEventCount,
+      props,
+      selection,
+      text,
+      viewCommands,
+    });
+
+  useLayoutEffect(() => {
+    const inputRefValue = inputRef.current;
+
+    if (inputRefValue != null) {
+      TextInputState.registerInput(inputRefValue);
+
+      return () => {
+        if (TextInputState.currentlyFocusedInput() === inputRefValue) {
+          nullthrows(inputRefValue).blur();
+        }
+
+        TextInputState.unregisterInput(inputRefValue);
+      };
+    }
+  }, []);
+
+  const setLocalRef = useCallback(
+    (instance: HostInstance | null) => {
+      // $FlowExpectedError[incompatible-type]
+      inputRef.current = instance;
+
+      /*
+      Hi reader from the future. I'm sorry for this.
+
+      This is a hack. Ideally we would forwardRef to the underlying
+      host component. However, since TextInput has it's own methods that can be
+      called as well, if we used the standard forwardRef then these
+      methods wouldn't be accessible and thus be a breaking change.
+
+      We have a couple of options of how to handle this:
+      - Return a new ref with everything we methods from both. This is problematic
+        because we need React to also know it is a host component which requires
+        internals of the class implementation of the ref.
+      - Break the API and have some other way to call one set of the methods or
+        the other. This is our long term approach as we want to eventually
+        get the methods on host components off the ref. So instead of calling
+        ref.measure() you might call ReactNative.measure(ref). This would hopefully
+        let the ref for TextInput then have the methods like `.clear`. Or we do it
+        the other way and make it TextInput.clear(textInputRef) which would be fine
+        too. Either way though is a breaking change that is longer term.
+      - Mutate this ref. :( Gross, but accomplishes what we need in the meantime
+        before we can get to the long term breaking change.
+      */
+      if (instance != null) {
+        // Register the input immediately when the ref is set so that focus()
+        // can be called from ref callbacks
+        // Double registering during useLayoutEffect is fine, because the underlying
+        // state is a Set.
+        TextInputState.registerInput(instance);
+
+        // $FlowFixMe[prop-missing] - See the explanation above.
+        // $FlowFixMe[unsafe-object-assign]
+        Object.assign(instance, {
+          clear(): void {
+            if (inputRef.current != null) {
+              viewCommands.setTextAndSelection(
+                inputRef.current,
+                mostRecentEventCount,
+                '',
+                0,
+                0,
+              );
+            }
+          },
+          getNativeRef(): ?TextInputInstance {
+            return inputRef.current;
+          },
+          isFocused(): boolean {
+            const currentlyFocusedInput =
+              TextInputState.currentlyFocusedInput();
+            return (
+              currentlyFocusedInput != null &&
+              currentlyFocusedInput === inputRef.current
+            );
+          },
+          setSelection(start: number, end: number): void {
+            if (inputRef.current != null) {
+              viewCommands.setTextAndSelection(
+                inputRef.current,
+                mostRecentEventCount,
+                null,
+                start,
+                end,
+              );
+            }
+          },
+          // [macOS
+          setGhostText(ghostText: ?string): void {
+            if (inputRef.current != null) {
+              viewCommands.setGhostText(inputRef.current, ghostText);
+            }
+          },
+          // macOS]
+        });
+      }
+    },
+    [mostRecentEventCount, viewCommands],
+  );
+
+  // $FlowExpectedError[incompatible-type]
+  const ref = useMergeRefs<HostInstance>(setLocalRef, props.forwardedRef);
+
+  const _onChange = (event: TextInputChangeEvent) => {
+    const currentText = event.nativeEvent.text;
+    props.onChange && props.onChange(event);
+    props.onChangeText && props.onChangeText(currentText);
+
+    if (inputRef.current == null) {
+      // calling `props.onChange` or `props.onChangeText`
+      // may clean up the input itself. Exits here.
+      return;
+    }
+
+    setLastNativeText(currentText);
+    // This must happen last, after we call setLastNativeText.
+    // Different ordering can cause bugs when editing AndroidTextInputs
+    // with multiple Fragments.
+    // We must update this so that controlled input updates work.
+    setMostRecentEventCount(event.nativeEvent.eventCount);
+  };
+
+  const _onSelectionChange = (event: TextInputSelectionChangeEvent) => {
+    props.onSelectionChange && props.onSelectionChange(event);
+
+    if (inputRef.current == null) {
+      // calling `props.onSelectionChange`
+      // may clean up the input itself. Exits here.
+      return;
+    }
+
+    setLastNativeSelection({
+      mostRecentEventCount,
+      selection: event.nativeEvent.selection,
+    });
+  };
+
+  const _onFocus = (event: FocusEvent) => {
+    TextInputState.focusInput(inputRef.current);
+    if (props.onFocus) {
+      props.onFocus(event);
+    }
+  };
+
+  const _onBlur = (event: BlurEvent) => {
+    TextInputState.blurInput(inputRef.current);
+    if (props.onBlur) {
+      props.onBlur(event);
+    }
+  };
+
+  const _onScroll = (event: ScrollEvent) => {
+    props.onScroll && props.onScroll(event);
+  };
+
+  // [macOS
+  const _keyDownEvents =
+    legacyKeyOverrides?.keyDownEvents ?? props.keyDownEvents;
+  const _keyUpEvents = legacyKeyOverrides?.keyUpEvents ?? props.keyUpEvents;
+  const _origOnKeyDown = legacyKeyOverrides?.onKeyDown ?? props.onKeyDown;
+  const _origOnKeyUp = legacyKeyOverrides?.onKeyUp ?? props.onKeyUp;
+
+  const _onKeyDown = (event: KeyDownEvent) => {
+    if (_keyDownEvents != null && !event.isPropagationStopped()) {
+      const isHandled = _keyDownEvents.some(
+        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
+          return (
+            event.nativeEvent.key === key &&
+            Boolean(metaKey) === event.nativeEvent.metaKey &&
+            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
+            Boolean(altKey) === event.nativeEvent.altKey &&
+            Boolean(shiftKey) === event.nativeEvent.shiftKey
+          );
+        },
+      );
+      if (isHandled === true) {
+        event.stopPropagation();
+      }
+    }
+    _origOnKeyDown?.(event);
+  };
+
+  const _onKeyUp = (event: KeyUpEvent) => {
+    if (_keyUpEvents != null && !event.isPropagationStopped()) {
+      const isHandled = _keyUpEvents.some(
+        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
+          return (
+            event.nativeEvent.key === key &&
+            Boolean(metaKey) === event.nativeEvent.metaKey &&
+            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
+            Boolean(altKey) === event.nativeEvent.altKey &&
+            Boolean(shiftKey) === event.nativeEvent.shiftKey
+          );
+        },
+      );
+      if (isHandled === true) {
+        event.stopPropagation();
+      }
+    }
+    _origOnKeyUp?.(event);
+  };
+  // macOS]
+
+  let textInput = null;
+
+  const multiline = props.multiline ?? false;
+
+  let submitBehavior: SubmitBehavior;
+  if (props.submitBehavior != null) {
+    // `submitBehavior` is set explicitly
+    if (!multiline && props.submitBehavior === 'newline') {
+      // For single line text inputs, `'newline'` is not a valid option
+      submitBehavior = 'blurAndSubmit';
+    } else {
+      submitBehavior = props.submitBehavior;
+    }
+  } else if (multiline) {
+    submitBehavior = 'newline';
+  } else {
+    // Single line
+    submitBehavior = 'blurAndSubmit';
+  }
+
+  const accessible = props.accessible !== false;
+  const focusable = props.focusable !== false;
+
+  const {
+    editable,
+    hitSlop,
+    onPress,
+    onPressIn,
+    onPressOut,
+    rejectResponderTermination,
+  } = props;
+
+  const config = useMemo(
+    () => ({
+      cancelable:
+        Platform.OS === 'ios' || Platform.OS === 'macos' // [macOS]
+          ? !rejectResponderTermination
+          : null,
+      hitSlop,
+      onPress: (event: GestureResponderEvent) => {
+        onPress?.(event);
+        if (editable !== false) {
+          if (inputRef.current != null) {
+            inputRef.current.focus();
+          }
+        }
+      },
+      onPressIn,
+      onPressOut,
+    }),
+    [
+      editable,
+      hitSlop,
+      onPress,
+      onPressIn,
+      onPressOut,
+      rejectResponderTermination,
+    ],
+  );
+
+  // Hide caret during test runs due to a flashing caret
+  // makes screenshot tests flakey
+  let caretHidden = props.caretHidden;
+  if (Platform.isTesting) {
+    caretHidden = true;
+  }
+
+  // TextInput handles onBlur and onFocus events
+  // so omitting onBlur and onFocus pressability handlers here.
+  const {onBlur, onFocus, ...eventHandlers} = usePressability(config);
+
+  const _accessibilityLabel =
+    props?.['aria-label'] ?? props?.accessibilityLabel;
+
+  let _accessibilityState;
+  if (
+    accessibilityState != null ||
+    ariaBusy != null ||
+    ariaChecked != null ||
+    ariaDisabled != null ||
+    ariaExpanded != null ||
+    ariaSelected != null
+  ) {
+    _accessibilityState = {
+      busy: ariaBusy ?? accessibilityState?.busy,
+      checked: ariaChecked ?? accessibilityState?.checked,
+      disabled: ariaDisabled ?? accessibilityState?.disabled,
+      expanded: ariaExpanded ?? accessibilityState?.expanded,
+      selected: ariaSelected ?? accessibilityState?.selected,
+    };
+  }
+
+  // Keep the original (potentially nested) style when possible, as React can diff these more efficiently
+  let _style = props.style;
+  const flattenedStyle = flattenStyle<TextStyleProp>(props.style);
+  if (flattenedStyle != null) {
+    let overrides: ?{...TextStyle} = null;
+    if (typeof flattenedStyle?.fontWeight === 'number') {
+      overrides = overrides || ({} as {...TextStyle});
+      overrides.fontWeight =
+        // $FlowFixMe[incompatible-type]
+        flattenedStyle.fontWeight.toString() as TextStyle['fontWeight'];
+    }
+
+    if (flattenedStyle.verticalAlign != null) {
+      overrides = overrides || ({} as {...TextStyle});
+      overrides.textAlignVertical =
+        verticalAlignToTextAlignVerticalMap[flattenedStyle.verticalAlign];
+      overrides.verticalAlign = undefined;
+    }
+
+    if (overrides != null) {
+      _style = [_style, overrides];
+    }
+  }
+
+  if (Platform.OS === 'ios' || Platform.OS === 'macos' /* [macOS] */) {
+    const RCTTextInputView =
+      props.multiline === true
+        ? RCTMultilineTextInputView
+        : RCTSinglelineTextInputView;
+
+    const useMultilineDefaultStyle =
+      props.multiline === true &&
+      (flattenedStyle == null ||
+        (flattenedStyle.padding == null &&
+          flattenedStyle.paddingVertical == null &&
+          flattenedStyle.paddingTop == null));
+
+    const _accessibilityElementsHidden =
+      props['aria-hidden'] ?? props.accessibilityElementsHidden;
+
+    textInput = (
+      <RCTTextInputView
+        // Figure out imperative + forward refs.
+        ref={ref as $FlowFixMe}
+        {...otherProps}
+        {...eventHandlers}
+        acceptDragAndDropTypes={props.experimental_acceptDragAndDropTypes}
+        accessibilityLabel={_accessibilityLabel}
+        accessibilityState={_accessibilityState}
+        accessibilityElementsHidden={_accessibilityElementsHidden}
+        accessible={accessible}
+        submitBehavior={submitBehavior}
+        caretHidden={caretHidden}
+        dataDetectorTypes={props.dataDetectorTypes}
+        focusable={tabIndex !== undefined ? !tabIndex : focusable}
+        mostRecentEventCount={mostRecentEventCount}
+        nativeID={id ?? props.nativeID}
+        numberOfLines={props.rows ?? props.numberOfLines}
+        onBlur={_onBlur}
+        onChange={_onChange}
+        onContentSizeChange={props.onContentSizeChange}
+        onFocus={_onFocus}
+        // $FlowFixMe[exponential-spread]
+        {...(otherProps.onKeyDown && {onKeyDown: _onKeyDown})} // [macOS]
+        {...(otherProps.onKeyUp && {onKeyUp: _onKeyUp})} // [macOS]
+        onScroll={_onScroll}
+        onSelectionChange={_onSelectionChange}
+        onSelectionChangeShouldSetResponder={emptyFunctionThatReturnsTrue}
+        selection={selection}
+        selectionColor={selectionColor}
+        style={StyleSheet.compose(
+          useMultilineDefaultStyle ? styles.multilineDefault : null,
+          _style,
+        )}
+        text={text}
+      />
+    );
+  } else if (Platform.OS === 'android') {
+    const autoCapitalize = props.autoCapitalize || 'sentences';
+    const _accessibilityLabelledBy =
+      props?.['aria-labelledby'] ?? props?.accessibilityLabelledBy;
+    const _importantForAccessibility =
+      props['aria-hidden'] === true
+        ? ('no-hide-descendants' as const)
+        : undefined;
+    const placeholder = props.placeholder ?? '';
+    let children = props.children;
+    const childCount = React.Children.count(children);
+    invariant(
+      !(props.value != null && childCount),
+      'Cannot specify both value and children.',
+    );
+    if (childCount > 1) {
+      children = <Text>{children}</Text>;
+    }
+    // For consistency with iOS set cursor/selectionHandle color as selectionColor
+    const colorProps = {
+      cursorColor: cursorColor === undefined ? selectionColor : cursorColor,
+      selectionColor,
+      selectionHandleColor:
+        selectionHandleColor === undefined
+          ? selectionColor
+          : selectionHandleColor,
+    };
+    textInput =
+      (
+        /* $FlowFixMe[incompatible-type] the types for AndroidTextInput don't
+         * match up exactly with the props for TextInput. This will need to get
+         * fixed */
+        <AndroidTextInput
+          // Figure out imperative + forward refs.
+          ref={ref as $FlowFixMe}
+          {...otherProps}
+          {...colorProps}
+          {...eventHandlers}
+          accessibilityLabel={_accessibilityLabel}
+          accessibilityLabelledBy={_accessibilityLabelledBy}
+          accessibilityState={_accessibilityState}
+          accessible={accessible}
+          acceptDragAndDropTypes={props.experimental_acceptDragAndDropTypes}
+          autoCapitalize={autoCapitalize}
+          submitBehavior={submitBehavior}
+          caretHidden={caretHidden}
+          children={children}
+          disableFullscreenUI={props.disableFullscreenUI}
+          focusable={tabIndex !== undefined ? !tabIndex : focusable}
+          importantForAccessibility={_importantForAccessibility}
+          mostRecentEventCount={mostRecentEventCount}
+          nativeID={id ?? props.nativeID}
+          numberOfLines={props.rows ?? props.numberOfLines}
+          onBlur={_onBlur}
+          onChange={_onChange}
+          onFocus={_onFocus}
+          /* $FlowFixMe[incompatible-type] the types for AndroidTextInput
+           * don't match up exactly with the props for TextInput. This will need
+           * to get fixed */
+          onScroll={_onScroll}
+          onSelectionChange={_onSelectionChange}
+          placeholder={placeholder}
+          style={_style}
+          text={text}
+          textBreakStrategy={props.textBreakStrategy}
+        />
+      );
+  }
+  return <TextAncestorContext value={true}>{textInput}</TextAncestorContext>;
+}
+
+const enterKeyHintToReturnTypeMap = {
+  done: 'done',
+  enter: 'default',
+  go: 'go',
+  next: 'next',
+  previous: 'previous',
+  search: 'search',
+  send: 'send',
+} as const;
+
+const inputModeToKeyboardTypeMap = {
+  decimal: 'decimal-pad',
+  email: 'email-address',
+  none: 'default',
+  numeric: 'number-pad',
+  search:
+    Platform.OS === 'ios' ? ('web-search' as const) : ('default' as const),
+  tel: 'phone-pad',
+  text: 'default',
+  url: 'url',
+} as const;
+
+// Map HTML autocomplete values to Android autoComplete values
+const autoCompleteWebToAutoCompleteAndroidMap = {
+  'additional-name': 'name-middle',
+  'address-line1': 'postal-address-region',
+  'address-line2': 'postal-address-locality',
+  bday: 'birthdate-full',
+  'bday-day': 'birthdate-day',
+  'bday-month': 'birthdate-month',
+  'bday-year': 'birthdate-year',
+  'cc-csc': 'cc-csc',
+  'cc-exp': 'cc-exp',
+  'cc-exp-month': 'cc-exp-month',
+  'cc-exp-year': 'cc-exp-year',
+  'cc-number': 'cc-number',
+  country: 'postal-address-country',
+  'current-password': 'password',
+  email: 'email',
+  'family-name': 'name-family',
+  'given-name': 'name-given',
+  'honorific-prefix': 'name-prefix',
+  'honorific-suffix': 'name-suffix',
+  name: 'name',
+  'new-password': 'password-new',
+  off: 'off',
+  'one-time-code': 'sms-otp',
+  'postal-code': 'postal-code',
+  sex: 'gender',
+  'street-address': 'street-address',
+  tel: 'tel',
+  'tel-country-code': 'tel-country-code',
+  'tel-national': 'tel-national',
+  username: 'username',
+} as const;
+
+// Map HTML autocomplete values to iOS textContentType values
+const autoCompleteWebToTextContentTypeMap = {
+  'additional-name': 'middleName',
+  'address-line1': 'streetAddressLine1',
+  'address-line2': 'streetAddressLine2',
+  bday: 'birthdate',
+  'bday-day': 'birthdateDay',
+  'bday-month': 'birthdateMonth',
+  'bday-year': 'birthdateYear',
+  'cc-additional-name': 'creditCardMiddleName',
+  'cc-csc': 'creditCardSecurityCode',
+  'cc-exp': 'creditCardExpiration',
+  'cc-exp-month': 'creditCardExpirationMonth',
+  'cc-exp-year': 'creditCardExpirationYear',
+  'cc-family-name': 'creditCardFamilyName',
+  'cc-given-name': 'creditCardGivenName',
+  'cc-name': 'creditCardName',
+  'cc-number': 'creditCardNumber',
+  'cc-type': 'creditCardType',
+  country: 'countryName',
+  'current-password': 'password',
+  email: 'emailAddress',
+  'family-name': 'familyName',
+  'given-name': 'givenName',
+  'honorific-prefix': 'namePrefix',
+  'honorific-suffix': 'nameSuffix',
+  name: 'name',
+  'new-password': 'newPassword',
+  nickname: 'nickname',
+  off: 'none',
+  'one-time-code': 'oneTimeCode',
+  organization: 'organizationName',
+  'organization-title': 'jobTitle',
+  'postal-code': 'postalCode',
+  'street-address': 'fullStreetAddress',
+  tel: 'telephoneNumber',
+  url: 'URL',
+  username: 'username',
+} as const;
 
 /**
  * A foundational component for inputting text into the app via a
@@ -275,10 +883,11 @@ function useTextInputStateSynchronization({
  *
  * The simplest use case is to plop down a `TextInput` and subscribe to the
  * `onChangeText` events to read the user input. There are also other events,
- * such as `onSubmitEditing` and `onFocus` that can be subscribed to. A simple
- * example:
+ * such as `onSubmitEditing` and `onFocus` that can be subscribed to.
  *
- * ```ReactNativeWebPlayer
+ * Example:
+ *
+ * ```tsx
  * import React, { Component } from 'react';
  * import { AppRegistry, TextInput } from 'react-native';
  *
@@ -312,7 +921,9 @@ function useTextInputStateSynchronization({
  * `multiline=false`. To achieve the same effect, you can wrap your `TextInput`
  * in a `View`:
  *
- * ```ReactNativeWebPlayer
+ * Example:
+ *
+ * ```tsx
  * import React, { Component } from 'react';
  * import { AppRegistry, View, TextInput } from 'react-native';
  *
@@ -377,632 +988,11 @@ function useTextInputStateSynchronization({
  * in AndroidManifest.xml ( https://developer.android.com/guide/topics/manifest/activity-element.html )
  * or control this param programmatically with native code.
  *
- *
- * The following values work on macOS only:
- *
- * - `'ortography'`
- * - `'spelling'`
- * - `'grammar'`
- * - `'quote'`
- * - `'dash'`
- * - `'replacement'`
- * - `'correction'`
- * - `'regularExpression'`
- * - `'transitInformation'`
- *
+ * @see https://reactnative.dev/docs/textinput
  */
-function InternalTextInput(props: TextInputProps): React.Node {
-  // [macOS
-  const legacyKeyOverrides = hasLegacyKeyProps(props)
-    ? processLegacyKeyProps(props)
-    : null;
-  // macOS]
-  const {
-    'aria-busy': ariaBusy,
-    'aria-checked': ariaChecked,
-    'aria-disabled': ariaDisabled,
-    'aria-expanded': ariaExpanded,
-    'aria-selected': ariaSelected,
-    accessibilityState,
-    id,
-    tabIndex,
-    selection: propsSelection,
-    selectionColor,
-    selectionHandleColor,
-    cursorColor,
-    ...otherProps
-    // $FlowFixMe[unclear-type]
-  } = ({...props, ...legacyKeyOverrides}: any); // [macOS]
-  stripLegacyKeyProps(otherProps); // [macOS]
-
-  const inputRef = useRef<null | TextInputInstance>(null);
-
-  const selection: ?Selection =
-    propsSelection == null
-      ? null
-      : {
-          start: propsSelection.start,
-          end: propsSelection.end ?? propsSelection.start,
-        };
-
-  const text =
-    typeof props.value === 'string'
-      ? props.value
-      : typeof props.defaultValue === 'string'
-        ? props.defaultValue
-        : undefined;
-
-  const viewCommands =
-    AndroidTextInputCommands ||
-    (props.multiline === true
-      ? RCTMultilineTextInputNativeCommands
-      : RCTSinglelineTextInputNativeCommands);
-
-  const [mostRecentEventCount, setMostRecentEventCount] = useState<number>(0);
-  const {setLastNativeText, setLastNativeSelection} =
-    useTextInputStateSynchronization({
-      props,
-      inputRef,
-      mostRecentEventCount,
-      selection,
-      text,
-      viewCommands,
-    });
-
-  useLayoutEffect(() => {
-    const inputRefValue = inputRef.current;
-
-    if (inputRefValue != null) {
-      TextInputState.registerInput(inputRefValue);
-
-      return () => {
-        TextInputState.unregisterInput(inputRefValue);
-
-        if (TextInputState.currentlyFocusedInput() === inputRefValue) {
-          nullthrows(inputRefValue).blur();
-        }
-      };
-    }
-  }, []);
-
-  const setLocalRef = useCallback(
-    (instance: HostInstance | null) => {
-      // $FlowExpectedError[incompatible-type]
-      inputRef.current = instance;
-
-      /*
-      Hi reader from the future. I'm sorry for this.
-
-      This is a hack. Ideally we would forwardRef to the underlying
-      host component. However, since TextInput has it's own methods that can be
-      called as well, if we used the standard forwardRef then these
-      methods wouldn't be accessible and thus be a breaking change.
-
-      We have a couple of options of how to handle this:
-      - Return a new ref with everything we methods from both. This is problematic
-        because we need React to also know it is a host component which requires
-        internals of the class implementation of the ref.
-      - Break the API and have some other way to call one set of the methods or
-        the other. This is our long term approach as we want to eventually
-        get the methods on host components off the ref. So instead of calling
-        ref.measure() you might call ReactNative.measure(ref). This would hopefully
-        let the ref for TextInput then have the methods like `.clear`. Or we do it
-        the other way and make it TextInput.clear(textInputRef) which would be fine
-        too. Either way though is a breaking change that is longer term.
-      - Mutate this ref. :( Gross, but accomplishes what we need in the meantime
-        before we can get to the long term breaking change.
-      */
-      if (instance != null) {
-        // Register the input immediately when the ref is set so that focus()
-        // can be called from ref callbacks
-        // Double registering during useLayoutEffect is fine, because the underlying
-        // state is a Set.
-        TextInputState.registerInput(instance);
-
-        // $FlowFixMe[prop-missing] - See the explanation above.
-        // $FlowFixMe[unsafe-object-assign]
-        Object.assign(instance, {
-          clear(): void {
-            if (inputRef.current != null) {
-              viewCommands.setTextAndSelection(
-                inputRef.current,
-                mostRecentEventCount,
-                '',
-                0,
-                0,
-              );
-            }
-          },
-          // TODO: Fix this returning true on null === null, when no input is focused
-          isFocused(): boolean {
-            return TextInputState.currentlyFocusedInput() === inputRef.current;
-          },
-          getNativeRef(): ?TextInputInstance {
-            return inputRef.current;
-          },
-          setSelection(start: number, end: number): void {
-            if (inputRef.current != null) {
-              viewCommands.setTextAndSelection(
-                inputRef.current,
-                mostRecentEventCount,
-                null,
-                start,
-                end,
-              );
-            }
-          },
-          // [macOS
-          setGhostText(ghostText: ?string): void {
-            if (inputRef.current != null) {
-              viewCommands.setGhostText(inputRef.current, ghostText);
-            }
-          },
-          // macOS]
-        });
-      }
-    },
-    [mostRecentEventCount, viewCommands],
-  );
-
-  // $FlowExpectedError[incompatible-type]
-  const ref = useMergeRefs<HostInstance>(setLocalRef, props.forwardedRef);
-
-  const _onChange = (event: TextInputChangeEvent) => {
-    const currentText = event.nativeEvent.text;
-    props.onChange && props.onChange(event);
-    props.onChangeText && props.onChangeText(currentText);
-
-    if (inputRef.current == null) {
-      // calling `props.onChange` or `props.onChangeText`
-      // may clean up the input itself. Exits here.
-      return;
-    }
-
-    setLastNativeText(currentText);
-    // This must happen last, after we call setLastNativeText.
-    // Different ordering can cause bugs when editing AndroidTextInputs
-    // with multiple Fragments.
-    // We must update this so that controlled input updates work.
-    setMostRecentEventCount(event.nativeEvent.eventCount);
-  };
-
-  const _onSelectionChange = (event: TextInputSelectionChangeEvent) => {
-    props.onSelectionChange && props.onSelectionChange(event);
-
-    if (inputRef.current == null) {
-      // calling `props.onSelectionChange`
-      // may clean up the input itself. Exits here.
-      return;
-    }
-
-    setLastNativeSelection({
-      selection: event.nativeEvent.selection,
-      mostRecentEventCount,
-    });
-  };
-
-  const _onFocus = (event: FocusEvent) => {
-    TextInputState.focusInput(inputRef.current);
-    if (props.onFocus) {
-      props.onFocus(event);
-    }
-  };
-
-  const _onBlur = (event: BlurEvent) => {
-    TextInputState.blurInput(inputRef.current);
-    if (props.onBlur) {
-      props.onBlur(event);
-    }
-  };
-
-  const _onScroll = (event: ScrollEvent) => {
-    props.onScroll && props.onScroll(event);
-  };
-
-  // [macOS
-  const _keyDownEvents =
-    legacyKeyOverrides?.keyDownEvents ?? props.keyDownEvents;
-  const _keyUpEvents = legacyKeyOverrides?.keyUpEvents ?? props.keyUpEvents;
-  const _origOnKeyDown = legacyKeyOverrides?.onKeyDown ?? props.onKeyDown;
-  const _origOnKeyUp = legacyKeyOverrides?.onKeyUp ?? props.onKeyUp;
-
-  const _onKeyDown = (event: KeyEvent) => {
-    if (_keyDownEvents != null && !event.isPropagationStopped()) {
-      const isHandled = _keyDownEvents.some(
-        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
-          return (
-            event.nativeEvent.key === key &&
-            Boolean(metaKey) === event.nativeEvent.metaKey &&
-            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
-            Boolean(altKey) === event.nativeEvent.altKey &&
-            Boolean(shiftKey) === event.nativeEvent.shiftKey
-          );
-        },
-      );
-      if (isHandled === true) {
-        event.stopPropagation();
-      }
-    }
-    _origOnKeyDown?.(event);
-  };
-
-  const _onKeyUp = (event: KeyEvent) => {
-    if (_keyUpEvents != null && !event.isPropagationStopped()) {
-      const isHandled = _keyUpEvents.some(
-        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
-          return (
-            event.nativeEvent.key === key &&
-            Boolean(metaKey) === event.nativeEvent.metaKey &&
-            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
-            Boolean(altKey) === event.nativeEvent.altKey &&
-            Boolean(shiftKey) === event.nativeEvent.shiftKey
-          );
-        },
-      );
-      if (isHandled === true) {
-        event.stopPropagation();
-      }
-    }
-    _origOnKeyUp?.(event);
-  };
-  // macOS]
-
-  let textInput = null;
-
-  const multiline = props.multiline ?? false;
-
-  let submitBehavior: SubmitBehavior;
-  if (props.submitBehavior != null) {
-    // `submitBehavior` is set explicitly
-    if (!multiline && props.submitBehavior === 'newline') {
-      // For single line text inputs, `'newline'` is not a valid option
-      submitBehavior = 'blurAndSubmit';
-    } else {
-      submitBehavior = props.submitBehavior;
-    }
-  } else if (multiline) {
-    if (props.blurOnSubmit === true) {
-      submitBehavior = 'blurAndSubmit';
-    } else {
-      submitBehavior = 'newline';
-    }
-  } else {
-    // Single line
-    if (props.blurOnSubmit !== false) {
-      submitBehavior = 'blurAndSubmit';
-    } else {
-      submitBehavior = 'submit';
-    }
-  }
-
-  const accessible = props.accessible !== false;
-  const focusable = props.focusable !== false;
-
-  const {
-    editable,
-    hitSlop,
-    onPress,
-    onPressIn,
-    onPressOut,
-    rejectResponderTermination,
-  } = props;
-
-  const config = useMemo(
-    () => ({
-      hitSlop,
-      onPress: (event: GestureResponderEvent) => {
-        onPress?.(event);
-        if (editable !== false) {
-          if (inputRef.current != null) {
-            inputRef.current.focus();
-          }
-        }
-      },
-      onPressIn: onPressIn,
-      onPressOut: onPressOut,
-      // [macOS]
-      cancelable:
-        Platform.OS === 'ios' || Platform.OS === 'macos'
-          ? !rejectResponderTermination
-          : null,
-    }),
-    [
-      editable,
-      hitSlop,
-      onPress,
-      onPressIn,
-      onPressOut,
-      rejectResponderTermination,
-    ],
-  );
-
-  // Hide caret during test runs due to a flashing caret
-  // makes screenshot tests flakey
-  let caretHidden = props.caretHidden;
-  if (Platform.isTesting) {
-    caretHidden = true;
-  }
-
-  // TextInput handles onBlur and onFocus events
-  // so omitting onBlur and onFocus pressability handlers here.
-  const {onBlur, onFocus, ...eventHandlers} = usePressability(config);
-
-  const _accessibilityLabel =
-    props?.['aria-label'] ?? props?.accessibilityLabel;
-
-  let _accessibilityState;
-  if (
-    accessibilityState != null ||
-    ariaBusy != null ||
-    ariaChecked != null ||
-    ariaDisabled != null ||
-    ariaExpanded != null ||
-    ariaSelected != null
-  ) {
-    _accessibilityState = {
-      busy: ariaBusy ?? accessibilityState?.busy,
-      checked: ariaChecked ?? accessibilityState?.checked,
-      disabled: ariaDisabled ?? accessibilityState?.disabled,
-      expanded: ariaExpanded ?? accessibilityState?.expanded,
-      selected: ariaSelected ?? accessibilityState?.selected,
-    };
-  }
-
-  // Keep the original (potentially nested) style when possible, as React can diff these more efficiently
-  let _style = props.style;
-  const flattenedStyle = flattenStyle<TextStyleProp>(props.style);
-  if (flattenedStyle != null) {
-    let overrides: ?{...TextStyleInternal} = null;
-    if (typeof flattenedStyle?.fontWeight === 'number') {
-      overrides = overrides || ({}: {...TextStyleInternal});
-      overrides.fontWeight =
-        // $FlowFixMe[incompatible-type]
-        (flattenedStyle.fontWeight.toString(): TextStyleInternal['fontWeight']);
-    }
-
-    if (flattenedStyle.verticalAlign != null) {
-      overrides = overrides || ({}: {...TextStyleInternal});
-      overrides.textAlignVertical =
-        verticalAlignToTextAlignVerticalMap[flattenedStyle.verticalAlign];
-      overrides.verticalAlign = undefined;
-    }
-
-    if (overrides != null) {
-      // $FlowFixMe[incompatible-type]
-      _style = [_style, overrides];
-    }
-  }
-
-  if (Platform.OS === 'ios' || Platform.OS === 'macos') {
-    const RCTTextInputView =
-      props.multiline === true
-        ? RCTMultilineTextInputView
-        : RCTSinglelineTextInputView;
-
-    const useMultilineDefaultStyle =
-      props.multiline === true &&
-      (flattenedStyle == null ||
-        (flattenedStyle.padding == null &&
-          flattenedStyle.paddingVertical == null &&
-          flattenedStyle.paddingTop == null));
-
-    const _accessibilityElementsHidden =
-      props['aria-hidden'] ?? props.accessibilityElementsHidden;
-
-    textInput = (
-      <RCTTextInputView
-        // Figure out imperative + forward refs.
-        ref={(ref: $FlowFixMe)}
-        {...otherProps}
-        {...eventHandlers}
-        acceptDragAndDropTypes={props.experimental_acceptDragAndDropTypes}
-        accessibilityLabel={_accessibilityLabel}
-        accessibilityState={_accessibilityState}
-        accessibilityElementsHidden={_accessibilityElementsHidden}
-        accessible={accessible}
-        submitBehavior={submitBehavior}
-        caretHidden={caretHidden}
-        dataDetectorTypes={props.dataDetectorTypes}
-        focusable={tabIndex !== undefined ? !tabIndex : focusable}
-        mostRecentEventCount={mostRecentEventCount}
-        nativeID={id ?? props.nativeID}
-        numberOfLines={props.rows ?? props.numberOfLines}
-        onBlur={_onBlur}
-        onChange={_onChange}
-        onContentSizeChange={props.onContentSizeChange}
-        onFocus={_onFocus}
-        // $FlowFixMe[exponential-spread]
-        {...(otherProps.onKeyDown && {onKeyDown: _onKeyDown})} // [macOS]
-        {...(otherProps.onKeyUp && {onKeyUp: _onKeyUp})} // [macOS]
-        onScroll={_onScroll}
-        onSelectionChange={_onSelectionChange}
-        onSelectionChangeShouldSetResponder={emptyFunctionThatReturnsTrue}
-        selection={selection}
-        selectionColor={selectionColor}
-        style={StyleSheet.compose(
-          useMultilineDefaultStyle ? styles.multilineDefault : null,
-          _style,
-        )}
-        text={text}
-      />
-    );
-  } else if (Platform.OS === 'android') {
-    const autoCapitalize = props.autoCapitalize || 'sentences';
-    const _accessibilityLabelledBy =
-      props?.['aria-labelledby'] ?? props?.accessibilityLabelledBy;
-    const _importantForAccessibility =
-      props['aria-hidden'] === true
-        ? ('no-hide-descendants' as const)
-        : undefined;
-    const placeholder = props.placeholder ?? '';
-    let children = props.children;
-    const childCount = React.Children.count(children);
-    invariant(
-      !(props.value != null && childCount),
-      'Cannot specify both value and children.',
-    );
-    if (childCount > 1) {
-      children = <Text>{children}</Text>;
-    }
-    // For consistency with iOS set cursor/selectionHandle color as selectionColor
-    const colorProps = {
-      selectionColor,
-      selectionHandleColor:
-        selectionHandleColor === undefined
-          ? selectionColor
-          : selectionHandleColor,
-      cursorColor: cursorColor === undefined ? selectionColor : cursorColor,
-    };
-    textInput = (
-      /* $FlowFixMe[prop-missing] the types for AndroidTextInput don't match up
-       * exactly with the props for TextInput. This will need to get fixed */
-      /* $FlowFixMe[incompatible-type] the types for AndroidTextInput don't
-       * match up exactly with the props for TextInput. This will need to get
-       * fixed */
-      /* $FlowFixMe[incompatible-type-arg] the types for AndroidTextInput don't
-       * match up exactly with the props for TextInput. This will need to get
-       * fixed */
-      <AndroidTextInput
-        // Figure out imperative + forward refs.
-        ref={(ref: $FlowFixMe)}
-        {...otherProps}
-        {...colorProps}
-        {...eventHandlers}
-        accessibilityLabel={_accessibilityLabel}
-        accessibilityLabelledBy={_accessibilityLabelledBy}
-        accessibilityState={_accessibilityState}
-        accessible={accessible}
-        acceptDragAndDropTypes={props.experimental_acceptDragAndDropTypes}
-        autoCapitalize={autoCapitalize}
-        submitBehavior={submitBehavior}
-        caretHidden={caretHidden}
-        children={children}
-        disableFullscreenUI={props.disableFullscreenUI}
-        focusable={tabIndex !== undefined ? !tabIndex : focusable}
-        importantForAccessibility={_importantForAccessibility}
-        mostRecentEventCount={mostRecentEventCount}
-        nativeID={id ?? props.nativeID}
-        numberOfLines={props.rows ?? props.numberOfLines}
-        onBlur={_onBlur}
-        onChange={_onChange}
-        onFocus={_onFocus}
-        /* $FlowFixMe[prop-missing] the types for AndroidTextInput don't match
-         * up exactly with the props for TextInput. This will need to get fixed
-         */
-        /* $FlowFixMe[incompatible-type] the types for AndroidTextInput
-         * don't match up exactly with the props for TextInput. This will need
-         * to get fixed */
-        onScroll={_onScroll}
-        onSelectionChange={_onSelectionChange}
-        placeholder={placeholder}
-        style={_style}
-        text={text}
-        textBreakStrategy={props.textBreakStrategy}
-      />
-    );
-  }
-  return <TextAncestorContext value={true}>{textInput}</TextAncestorContext>;
-}
-
-const enterKeyHintToReturnTypeMap = {
-  enter: 'default',
-  done: 'done',
-  go: 'go',
-  next: 'next',
-  previous: 'previous',
-  search: 'search',
-  send: 'send',
-} as const;
-
-const inputModeToKeyboardTypeMap = {
-  none: 'default',
-  text: 'default',
-  decimal: 'decimal-pad',
-  numeric: 'number-pad',
-  tel: 'phone-pad',
-  search:
-    Platform.OS === 'ios' ? ('web-search' as const) : ('default' as const),
-  email: 'email-address',
-  url: 'url',
-} as const;
-
-// Map HTML autocomplete values to Android autoComplete values
-const autoCompleteWebToAutoCompleteAndroidMap = {
-  'address-line1': 'postal-address-region',
-  'address-line2': 'postal-address-locality',
-  bday: 'birthdate-full',
-  'bday-day': 'birthdate-day',
-  'bday-month': 'birthdate-month',
-  'bday-year': 'birthdate-year',
-  'cc-csc': 'cc-csc',
-  'cc-exp': 'cc-exp',
-  'cc-exp-month': 'cc-exp-month',
-  'cc-exp-year': 'cc-exp-year',
-  'cc-number': 'cc-number',
-  country: 'postal-address-country',
-  'current-password': 'password',
-  email: 'email',
-  'honorific-prefix': 'name-prefix',
-  'honorific-suffix': 'name-suffix',
-  name: 'name',
-  'additional-name': 'name-middle',
-  'family-name': 'name-family',
-  'given-name': 'name-given',
-  'new-password': 'password-new',
-  off: 'off',
-  'one-time-code': 'sms-otp',
-  'postal-code': 'postal-code',
-  sex: 'gender',
-  'street-address': 'street-address',
-  tel: 'tel',
-  'tel-country-code': 'tel-country-code',
-  'tel-national': 'tel-national',
-  username: 'username',
-} as const;
-
-// Map HTML autocomplete values to iOS textContentType values
-const autoCompleteWebToTextContentTypeMap = {
-  'address-line1': 'streetAddressLine1',
-  'address-line2': 'streetAddressLine2',
-  bday: 'birthdate',
-  'bday-day': 'birthdateDay',
-  'bday-month': 'birthdateMonth',
-  'bday-year': 'birthdateYear',
-  'cc-csc': 'creditCardSecurityCode',
-  'cc-exp-month': 'creditCardExpirationMonth',
-  'cc-exp-year': 'creditCardExpirationYear',
-  'cc-exp': 'creditCardExpiration',
-  'cc-given-name': 'creditCardGivenName',
-  'cc-additional-name': 'creditCardMiddleName',
-  'cc-family-name': 'creditCardFamilyName',
-  'cc-name': 'creditCardName',
-  'cc-number': 'creditCardNumber',
-  'cc-type': 'creditCardType',
-  'current-password': 'password',
-  country: 'countryName',
-  email: 'emailAddress',
-  name: 'name',
-  'additional-name': 'middleName',
-  'family-name': 'familyName',
-  'given-name': 'givenName',
-  nickname: 'nickname',
-  'honorific-prefix': 'namePrefix',
-  'honorific-suffix': 'nameSuffix',
-  'new-password': 'newPassword',
-  off: 'none',
-  'one-time-code': 'oneTimeCode',
-  organization: 'organizationName',
-  'organization-title': 'jobTitle',
-  'postal-code': 'postalCode',
-  'street-address': 'fullStreetAddress',
-  tel: 'telephoneNumber',
-  url: 'URL',
-  username: 'username',
-} as const;
-
 const TextInput: component(
   ref?: React.RefSetter<TextInputInstance>,
-  ...props: React.ElementConfig<typeof InternalTextInput>
+  ...props: React.ComponentProps<typeof InternalTextInput>
 ) = function TextInput({
   ref: forwardedRef,
   allowFontScaling = true,
@@ -1020,7 +1010,7 @@ const TextInput: component(
   ...restProps
 }: {
   ref?: React.RefSetter<TextInputInstance>,
-  ...React.ElementConfig<typeof InternalTextInput>,
+  ...React.ComponentProps<typeof InternalTextInput>,
 }) {
   return (
     <InternalTextInput
@@ -1065,16 +1055,15 @@ TextInput.displayName = 'TextInput';
 
 // $FlowFixMe[prop-missing]
 TextInput.State = {
-  currentlyFocusedInput: TextInputState.currentlyFocusedInput,
-
-  currentlyFocusedField: TextInputState.currentlyFocusedField,
-  focusTextInput: TextInputState.focusTextInput,
   blurTextInput: TextInputState.blurTextInput,
+  currentlyFocusedField: TextInputState.currentlyFocusedField,
+  currentlyFocusedInput: TextInputState.currentlyFocusedInput,
+  focusTextInput: TextInputState.focusTextInput,
   onTextInputFocus: TextInputState.focusInput, // [macOS]
   onTextInputBlur: TextInputState.blurInput, // [macOS]
 };
 
-export type TextInputComponentStatics = $ReadOnly<{
+export type TextInputComponentStatics = Readonly<{
   State: TextInputStateType,
 }>;
 
@@ -1089,9 +1078,9 @@ const styles = StyleSheet.create({
 
 const verticalAlignToTextAlignVerticalMap = {
   auto: 'auto',
-  top: 'top',
   bottom: 'bottom',
   middle: 'center',
+  top: 'top',
 } as const;
 
 // $FlowFixMe[unclear-type] Unclear type. Using `any` type is not safe.

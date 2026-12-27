@@ -11,8 +11,6 @@
 #import <React/RCTBridgeProxy.h>
 #import <React/RCTURLRequestHandler.h>
 
-RCT_EXTERN void RCTEnableImageStoreManagerStorageQueue(BOOL enabled);
-
 @interface RCTImageStoreManager : NSObject <RCTURLRequestHandler>
 
 /**
@@ -39,12 +37,6 @@ RCT_EXTERN void RCTEnableImageStoreManagerStorageQueue(BOOL enabled);
 - (NSString *)storeImage:(RCTPlatformImage *)image __deprecated; // [macOS]
 - (RCTPlatformImage *)imageForTag:(NSString *)imageTag __deprecated; // [macOS]
 - (void)getImageForTag:(NSString *)imageTag withBlock:(void (^)(RCTPlatformImage *image))block __deprecated; // [macOS]
-
-@end
-
-@interface RCTBridge (RCTImageStoreManager)
-
-@property (nonatomic, readonly) RCTImageStoreManager *imageStoreManager;
 
 @end
 

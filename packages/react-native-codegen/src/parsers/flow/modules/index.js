@@ -35,6 +35,7 @@ const {
 } = require('../../parsers-commons');
 const {
   emitArrayType,
+  emitBooleanLiteral,
   emitCommonTypes,
   emitDictionary,
   emitFunction,
@@ -46,6 +47,8 @@ const {
   typeAliasResolution,
   typeEnumResolution,
 } = require('../../parsers-primitives');
+const {getTypeArguments} = require('../../utils');
+const {getEnumMembersType} = require('../utils');
 
 function translateTypeAnnotation(
   hasteModuleName: string,
@@ -99,7 +102,8 @@ function translateTypeAnnotation(
           );
         }
         case 'Array':
-        case '$ReadOnlyArray': {
+        case '$ReadOnlyArray':
+        case 'ReadonlyArray': {
           return emitArrayType(
             hasteModuleName,
             typeAnnotation,
@@ -112,7 +116,8 @@ function translateTypeAnnotation(
             translateTypeAnnotation,
           );
         }
-        case '$ReadOnly': {
+        case '$ReadOnly':
+        case 'Readonly': {
           assertGenericTypeAnnotationHasExactlyOneTypeParameter(
             hasteModuleName,
             typeAnnotation,
@@ -122,7 +127,7 @@ function translateTypeAnnotation(
           const [paramType, isParamNullable] = unwrapNullable(
             translateTypeAnnotation(
               hasteModuleName,
-              typeAnnotation.typeParameters.params[0],
+              getTypeArguments(typeAnnotation).params[0],
               types,
               aliasMap,
               enumMap,
@@ -194,10 +199,12 @@ function translateTypeAnnotation(
       const objectTypeAnnotation = {
         type: 'ObjectTypeAnnotation',
         // $FlowFixMe[missing-type-arg]
-        properties: ([
-          ...typeAnnotation.properties,
-          ...typeAnnotation.indexers,
-        ]: Array<$FlowFixMe>)
+        properties: (
+          [
+            ...typeAnnotation.properties,
+            ...typeAnnotation.indexers,
+          ] as Array<$FlowFixMe>
+        )
           .map<?NamedShape<Nullable<NativeModuleBaseTypeAnnotation>>>(
             property => {
               return tryParse(() => {
@@ -244,10 +251,24 @@ function translateTypeAnnotation(
       );
     }
     case 'UnionTypeAnnotation': {
-      return emitUnion(nullable, hasteModuleName, typeAnnotation, parser);
+      return emitUnion(
+        nullable,
+        hasteModuleName,
+        typeAnnotation,
+        types,
+        aliasMap,
+        enumMap,
+        tryParse,
+        cxxOnly,
+        translateTypeAnnotation,
+        parser,
+      );
     }
     case 'NumberLiteralTypeAnnotation': {
       return emitNumberLiteral(nullable, typeAnnotation.value);
+    }
+    case 'BooleanLiteralTypeAnnotation': {
+      return emitBooleanLiteral(nullable, typeAnnotation.value);
     }
     case 'StringLiteralTypeAnnotation': {
       return wrapNullable(nullable, {
@@ -255,10 +276,19 @@ function translateTypeAnnotation(
         value: typeAnnotation.value,
       });
     }
+    case 'EnumBody':
     case 'EnumStringBody':
     case 'EnumNumberBody': {
+      const enumMembersType = getEnumMembersType(typeAnnotation);
+      if (enumMembersType == null) {
+        throw new UnsupportedTypeAnnotationParserError(
+          hasteModuleName,
+          typeAnnotation,
+          parser.language(),
+        );
+      }
       if (
-        typeAnnotation.type === 'EnumNumberBody' &&
+        enumMembersType === 'NumberTypeAnnotation' &&
         typeAnnotation.members.some(
           m =>
             m.type === 'EnumNumberMember' && !Number.isInteger(m.init?.value),

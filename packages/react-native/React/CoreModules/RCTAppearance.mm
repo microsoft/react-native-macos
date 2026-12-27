@@ -143,12 +143,15 @@ RCT_EXPORT_MODULE(Appearance)
   return std::make_shared<NativeAppearanceSpecJSI>(params);
 }
 
-RCT_EXPORT_METHOD(setColorScheme : (NSString *)style)
+- (void)setColorScheme:(NSString *)style
 {
 #if !TARGET_OS_OSX // [macOS]
   UIUserInterfaceStyle userInterfaceStyle = [RCTConvert UIUserInterfaceStyle:style];
   NSMutableArray<UIWindow *> *windows = [NSMutableArray new];
   for (UIWindowScene *scene in RCTSharedApplication().connectedScenes) {
+    if (![scene respondsToSelector:@selector(windows)]) {
+      continue;
+    }
     [windows addObjectsFromArray:scene.windows];
   }
 
@@ -168,7 +171,11 @@ RCT_EXPORT_METHOD(setColorScheme : (NSString *)style)
 #endif // macOS]
 }
 
+#if !defined(RCT_REMOVE_LEGACY_MODULE_INTEROP) || !defined(RCT_REMOVE_LEGACY_COMPONENT_INTEROP)
 RCT_EXPORT_SYNCHRONOUS_TYPED_METHOD(NSString *, getColorScheme)
+#else
+- (NSString *)getColorScheme
+#endif
 {
   return _currentColorScheme;
 }

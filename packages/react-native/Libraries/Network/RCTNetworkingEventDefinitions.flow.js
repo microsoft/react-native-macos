@@ -10,7 +10,7 @@
 
 'use strict';
 
-export type RCTNetworkingEventDefinitions = $ReadOnly<{
+export type RCTNetworkingEventDefinitions = Readonly<{
   didSendNetworkData: [
     [
       number, // requestId
@@ -22,7 +22,7 @@ export type RCTNetworkingEventDefinitions = $ReadOnly<{
     [
       number, // requestId
       number, // status
-      ?{[string]: string}, // responseHeaders
+      ?{[key: string]: string}, // responseHeaders
       ?string, // responseURL
     ],
   ],

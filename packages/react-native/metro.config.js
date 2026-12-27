@@ -4,19 +4,16 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
 
 'use strict';
 
-/*::
-import type {ConfigT} from 'metro-config';
-*/
-
 const {getDefaultConfig} = require('@react-native/metro-config');
 const {mergeConfig} = require('metro-config');
-const path = require('path');
+const path = require('node:path');
 
 /**
  * This cli config is needed for development purposes, e.g. for running
@@ -26,7 +23,7 @@ const config = {
   // Make Metro able to resolve required packages that might be imported from /packages/react-native
   watchFolders: [
     path.resolve(__dirname, '../../node_modules'),
-    path.resolve(__dirname, '../assets'),
+    path.resolve(__dirname, '../asset-utils'),
     path.resolve(__dirname, '../normalize-color'),
     path.resolve(__dirname, '../polyfills'),
     path.resolve(__dirname, '../virtualized-lists'),
@@ -40,7 +37,7 @@ const config = {
   },
 };
 
-module.exports = mergeConfig(
-  getDefaultConfig(__dirname),
-  config,
-) /*:: as ConfigT */;
+/** @type {import('metro-config').ConfigT} */
+const mergedConfig = mergeConfig(getDefaultConfig(__dirname), config);
+
+module.exports = mergedConfig;

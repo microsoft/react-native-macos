@@ -8,44 +8,110 @@
  * @format
  */
 
+import type {DisplayMetrics} from '../../../packages/react-native/Libraries/Utilities/Dimensions';
+import type {NativeErrorReport} from '../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom';
+import type {HostPlatform} from './Constants';
 import type {
   FantomRenderedOutput,
   RenderOutputConfig,
 } from './getFantomRenderedOutput';
 import type {MixedElement} from 'react';
-import type {RootTag} from 'react-native';
-import type ReactNativeDocument from 'react-native/src/private/webapis/dom/nodes/ReactNativeDocument';
+import type {HostInstance, RootTag} from 'react-native';
 
+import NativeFantom, {
+  NativeEventCategory,
+} from '../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom';
 import * as Benchmark from './Benchmark';
 import {getConstants} from './Constants';
 import getFantomRenderedOutput from './getFantomRenderedOutput';
-import {LogBox} from 'react-native';
-import NativeFantom, {
-  NativeEventCategory,
-} from 'react-native/src/private/testing/fantom/specs/NativeFantom';
-import {getNativeNodeReference} from 'react-native/src/private/webapis/dom/nodes/internals/NodeInternals';
-import ReadOnlyNode from 'react-native/src/private/webapis/dom/nodes/ReadOnlyNode';
+import Screenshot from './Screenshot';
+import {Dimensions, LogBox} from 'react-native';
+import {
+  getInternalInstanceHandleFromPublicInstance,
+  getNodeFromPublicInstance,
+} from 'react-native/react-private-interface';
 
 const nativeRuntimeScheduler = global.nativeRuntimeScheduler;
 const {unstable_scheduleCallback, unstable_ImmediatePriority} =
   nativeRuntimeScheduler;
+const ErrorUtils = global.ErrorUtils;
 
-type NodeOrRef = ReadOnlyNode | $ReadOnly<{current: ?ReadOnlyNode}>;
+interface NodeLike {
+  readonly nodeType: number;
+}
+
+type NodeOrRef = NodeLike | Readonly<{current: ?NodeLike}>;
 
 export type RootConfig = {
   viewportWidth?: number,
   viewportHeight?: number,
   devicePixelRatio?: number,
+  fontScale?: number,
   viewportOffsetX?: number,
   viewportOffsetY?: number,
 };
 
 export {getConstants} from './Constants';
 
+/**
+ * Returns the host OS where the Fantom test runner is running (e.g.
+ * 'linux', 'macos', 'windows'). This is different from React Native's
+ * `Platform.OS`, which always reflects the React Native target platform
+ * being tested.
+ */
+export function getHostPlatform(): HostPlatform {
+  return getConstants().hostPlatform;
+}
+
 // Defaults use iPhone 14 values (very common device).
 const DEFAULT_VIEWPORT_WIDTH = 390;
 const DEFAULT_VIEWPORT_HEIGHT = 844;
 const DEFAULT_DEVICE_PIXEL_RATIO = 3;
+const DEFAULT_FONT_SCALE = 1;
+const activeRootDisplayMetrics = new Map<RootTag, DisplayMetrics>();
+
+function setDefaultDisplayMetrics(): void {
+  const displayMetrics = {
+    width: DEFAULT_VIEWPORT_WIDTH,
+    height: DEFAULT_VIEWPORT_HEIGHT,
+    scale: DEFAULT_DEVICE_PIXEL_RATIO,
+    fontScale: DEFAULT_FONT_SCALE,
+  };
+  Dimensions.set({window: displayMetrics, screen: displayMetrics});
+}
+
+setDefaultDisplayMetrics();
+
+function pushDimensions(
+  surfaceId: RootTag,
+  displayMetrics: DisplayMetrics,
+): void {
+  const previousDisplayMetrics = Dimensions.get('window');
+  activeRootDisplayMetrics.set(surfaceId, displayMetrics);
+  Dimensions.set({window: displayMetrics, screen: displayMetrics});
+  if (
+    activeRootDisplayMetrics.size > 1 &&
+    (previousDisplayMetrics.width !== displayMetrics.width ||
+      previousDisplayMetrics.height !== displayMetrics.height ||
+      previousDisplayMetrics.scale !== displayMetrics.scale ||
+      previousDisplayMetrics.fontScale !== displayMetrics.fontScale)
+  ) {
+    console.warn(
+      'Fantom.createRoot() updated global Dimensions while another active root has different display metrics. Dimensions and PixelRatio now reflect the new root.',
+      {existingRoot: previousDisplayMetrics, newRoot: displayMetrics},
+    );
+  }
+}
+
+function popDimensions(surfaceId: RootTag): void {
+  activeRootDisplayMetrics.delete(surfaceId);
+  const displayMetrics = Array.from(activeRootDisplayMetrics.values()).pop();
+  if (displayMetrics != null) {
+    Dimensions.set({window: displayMetrics, screen: displayMetrics});
+  } else {
+    setDefaultDisplayMetrics();
+  }
+}
 
 class Root {
   #surfaceId: RootTag;
@@ -54,13 +120,16 @@ class Root {
   #viewportOffsetX: number;
   #viewportOffsetY: number;
   #devicePixelRatio: number;
-  #document: ?ReactNativeDocument;
+  #fontScale: number;
+  #document: ?Document;
+  #destroyed: boolean = false;
 
   constructor(config?: RootConfig) {
     this.#viewportWidth = config?.viewportWidth ?? DEFAULT_VIEWPORT_WIDTH;
     this.#viewportHeight = config?.viewportHeight ?? DEFAULT_VIEWPORT_HEIGHT;
     this.#devicePixelRatio =
       config?.devicePixelRatio ?? DEFAULT_DEVICE_PIXEL_RATIO;
+    this.#fontScale = config?.fontScale ?? DEFAULT_FONT_SCALE;
     this.#viewportOffsetX = config?.viewportOffsetX ?? 0;
     this.#viewportOffsetY = config?.viewportOffsetY ?? 0;
 
@@ -68,13 +137,21 @@ class Root {
       this.#viewportWidth,
       this.#viewportHeight,
       this.#devicePixelRatio,
+      this.#fontScale,
       this.#viewportOffsetX,
       this.#viewportOffsetY,
     );
+
+    pushDimensions(this.#surfaceId, {
+      width: this.#viewportWidth,
+      height: this.#viewportHeight,
+      scale: this.#devicePixelRatio,
+      fontScale: this.#fontScale,
+    });
   }
 
   // $FlowExpectedError[unsafe-getters-setters]
-  get document(): ReactNativeDocument {
+  get document(): Document {
     if (this.#document == null) {
       throw new Error(
         'Cannot get `document` from root because it has not been rendered.',
@@ -91,19 +168,16 @@ class Root {
       );
     }
 
-    // Require Fabric lazily to prevent it from running InitializeCore before the test
+    // Require the renderer lazily to prevent it from running InitializeCore before the test
     // has a change to do its environment setup.
-    const ReactFabric =
-      require('react-native/Libraries/Renderer/shims/ReactFabric').default;
+    const {Renderer} = require('react-native/unstable-internals-do-not-use');
 
-    // $FlowExpectedError[incompatible-type]
-    const surfaceIdIsNumber = this.#surfaceId as number;
-    ReactFabric.render(element, surfaceIdIsNumber, null, true);
+    Renderer.renderElement({element, rootTag: this.#surfaceId});
 
     if (this.#document == null) {
       this.#document =
         // $FlowExpectedError[incompatible-type] We know that `getPublicInstanceFromRootTag` returns `ReactNativeDocument | null` in Fantom.
-        ReactFabric.getPublicInstanceFromRootTag(surfaceIdIsNumber);
+        Renderer.getPublicInstanceFromRootTag(this.#surfaceId);
     }
   }
 
@@ -111,11 +185,39 @@ class Root {
     return NativeFantom.takeMountingManagerLogs(this.#surfaceId);
   }
 
+  /**
+   * Changes the root's native surface constraints without rendering React,
+   * updating Dimensions, or flushing pending work.
+   */
+  updateSurfaceConstraints(width: number, height: number): void {
+    if (this.#destroyed) {
+      throw new Error('Cannot resize a destroyed root.');
+    }
+    NativeFantom.updateSurfaceConstraints(
+      this.#surfaceId,
+      width,
+      height,
+      this.#devicePixelRatio,
+    );
+  }
+
   destroy() {
     // TODO: check for leaks.
     NativeFantom.stopSurface(this.#surfaceId);
+    popDimensions(this.#surfaceId);
     NativeFantom.flushMessageQueue();
     this.#document = null;
+    this.#destroyed = true;
+  }
+
+  /**
+   * Captures the mounted pixels without flushing pending React work.
+   */
+  takeScreenshot(): Screenshot {
+    if (this.#destroyed) {
+      throw new Error('Cannot capture a screenshot of a destroyed root.');
+    }
+    return new Screenshot(NativeFantom.takeScreenshot(this.#surfaceId));
   }
 
   getRenderedOutput(config: RenderOutputConfig = {}): FantomRenderedOutput {
@@ -131,7 +233,8 @@ class Root {
 
 export type {Root};
 
-export {NativeEventCategory} from 'react-native/src/private/testing/fantom/specs/NativeFantom';
+export {NativeEventCategory};
+export type {default as Screenshot} from './Screenshot';
 
 const DEFAULT_TASK_PRIORITY = unstable_ImmediatePriority;
 
@@ -161,6 +264,34 @@ export function scheduleTask(task: () => void | Promise<void>) {
 
 let flushingQueue = false;
 let isLogBoxCheckEnabled = true;
+let pendingError: unknown = null;
+
+// Install a Fantom-specific global error handler that captures the first error
+// reported during the current work loop into `pendingError`. `runWorkLoop()`
+// re-throws the captured error after `flushMessageQueue()` returns, so errors
+// thrown inside `runTask` callbacks (or microtasks queued by them) propagate
+// out and become observable as Jest test failures.
+//
+// This overrides the handler installed by `setUpErrorHandling.js`, which in
+// Fantom (where LogBox is not installed) only `console.error`s the error.
+// Subsequent errors during the same work loop are ignored: only the first one
+// is re-thrown, since it is typically the most informative; subsequent errors
+// are usually follow-on noise.
+ErrorUtils.setGlobalHandler((error: unknown, _isFatal: boolean) => {
+  if (pendingError == null) {
+    pendingError = error;
+  }
+});
+
+/**
+ * Captures reports received by the native JS error handler during `callback`.
+ * The callback is synchronous, and normal error reporting is not suppressed.
+ */
+export function captureNativeErrors(
+  callback: () => void,
+): ReadonlyArray<NativeErrorReport> {
+  return NativeFantom.captureNativeErrors(callback);
+}
 
 /**
  * Runs a task on the event loop.
@@ -221,20 +352,48 @@ export function unstable_produceFramesForDuration(milliseconds: number) {
  */
 export function unstable_getDirectManipulationProps(
   nodeOrRef: NodeOrRef,
-): $ReadOnly<{
-  [string]: mixed,
+): Readonly<{
+  [key: string]: unknown,
 }> {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   return NativeFantom.getDirectManipulationProps(shadowNode);
 }
 
-export function unstable_getFabricUpdateProps(nodeOrRef: NodeOrRef): $ReadOnly<{
-  [string]: mixed,
+export function unstable_getFabricUpdateProps(nodeOrRef: NodeOrRef): Readonly<{
+  [key: string]: unknown,
 }> {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   return NativeFantom.getFabricUpdateProps(shadowNode);
+}
+
+/**
+ * Returns the names of event handlers registered on a component's shadow node.
+ *
+ * @param nodeOrRef - The node or ref for which to retrieve event handlers.
+ * @returns Array of event handler prop names (e.g. `['onLayout', 'onTouchStart']`)
+ */
+export function getDefinedEventHandlers(
+  nodeOrRef: NodeOrRef,
+): ReadonlyArray<string> {
+  const node = getNode(nodeOrRef);
+  const instanceHandle = getInternalInstanceHandleFromPublicInstance(node);
+  if (typeof instanceHandle !== 'object' || instanceHandle == null) {
+    return [];
+  }
+  // WARNING: This uses React private API (fiber internals).
+  const memoizedProps = // $FlowFixMe[incompatible-indexer]
+    // $FlowFixMe[incompatible-variance]
+    // $FlowFixMe[incompatible-type]
+    (instanceHandle as {memoizedProps?: {[key: string]: unknown}})
+      .memoizedProps;
+  if (memoizedProps == null) {
+    return [];
+  }
+  return Object.keys(memoizedProps).filter(
+    key => key.startsWith('on') && typeof memoizedProps[key] === 'function',
+  );
 }
 
 /**
@@ -301,6 +460,10 @@ export function runWorkLoop(): void {
     runLogBoxCheck();
   }
 
+  // Clear any error captured outside of a work loop (e.g., during module setup)
+  // so it does not spuriously fail the next work loop.
+  pendingError = null;
+
   try {
     flushingQueue = true;
     NativeFantom.flushMessageQueue();
@@ -310,8 +473,19 @@ export function runWorkLoop(): void {
 
   if (__DEV__) {
     // We also do it after because a task might trigger the initialization of the environment that enables LogBox,
-    // which could be equally dangerous.
+    // which could be equally dangerous. If LogBox is now installed, this throws
+    // and intentionally takes precedence over any captured task error: the
+    // LogBox diagnostic is more actionable.
     runLogBoxCheck();
+  }
+
+  // Re-throw the first error captured by the global handler during this work
+  // loop, so the failure propagates out of `runTask` / `runWorkLoop` and Jest
+  // marks the test as failed with the original error.
+  const errorToThrow = pendingError;
+  pendingError = null;
+  if (errorToThrow != null) {
+    throw errorToThrow;
   }
 }
 
@@ -400,11 +574,11 @@ export function createRoot(rootConfig?: RootConfig): Root {
 export function enqueueNativeEvent(
   nodeOrRef: NodeOrRef,
   type: string,
-  payload?: $ReadOnly<{[key: string]: mixed}>,
-  options?: $ReadOnly<{category?: NativeEventCategory, isUnique?: boolean}>,
+  payload?: Readonly<{[key: string]: unknown}>,
+  options?: Readonly<{category?: NativeEventCategory, isUnique?: boolean}>,
 ) {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   NativeFantom.enqueueNativeEvent(
     shadowNode,
     type,
@@ -432,8 +606,8 @@ export function enqueueNativeEvent(
 export function dispatchNativeEvent(
   nodeOrRef: NodeOrRef,
   type: string,
-  payload?: $ReadOnly<{[key: string]: mixed}>,
-  options?: $ReadOnly<{category?: NativeEventCategory, isUnique?: boolean}>,
+  payload?: Readonly<{[key: string]: unknown}>,
+  options?: Readonly<{category?: NativeEventCategory, isUnique?: boolean}>,
 ) {
   const node = getNode(nodeOrRef);
 
@@ -498,7 +672,7 @@ export function enqueueScrollEvent(
   options: ScrollEventOptions,
 ) {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   NativeFantom.enqueueScrollEvent(shadowNode, options);
 }
 
@@ -569,10 +743,10 @@ export function scrollTo(nodeOrRef: NodeOrRef, options: ScrollEventOptions) {
  */
 export function enqueueModalSizeUpdate(
   nodeOrRef: NodeOrRef,
-  size: $ReadOnly<{width: number, height: number}>,
+  size: Readonly<{width: number, height: number}>,
 ) {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   NativeFantom.enqueueModalSizeUpdate(shadowNode, size.width, size.height);
 }
 
@@ -594,7 +768,7 @@ export function createShadowNodeReferenceCounter(
   nodeOrRef: NodeOrRef,
 ): () => number {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   return NativeFantom.createShadowNodeReferenceCounter(shadowNode);
 }
 
@@ -608,7 +782,7 @@ export function createShadowNodeRevisionGetter(
   nodeOrRef: NodeOrRef,
 ): () => ?number {
   const node = getNode(nodeOrRef);
-  const shadowNode = getNativeNodeReference(node);
+  const shadowNode = getNodeFromPublicInstance(node);
   return NativeFantom.createShadowNodeRevisionGetter(shadowNode);
 }
 
@@ -632,7 +806,7 @@ export function takeJSMemoryHeapSnapshot(): void {
 
   try {
     NativeFantom.saveJSMemoryHeapSnapshot(filePath);
-  } catch (nativeError: mixed) {
+  } catch (nativeError: unknown) {
     let errorMessage = 'Error saving JS heap snapshot.';
     if (
       nativeError instanceof Error &&
@@ -645,7 +819,7 @@ export function takeJSMemoryHeapSnapshot(): void {
       // a very specific shape).
       errorMessage +=
         ' If you want to take JS heap snapshots in optimized builds, ' +
-        'please call Fantom with FANTOM_ENABLE_MEMORY_INSTRUMENTATION=1 ' +
+        'please call Fantom with FANTOM_ENABLE_JS_MEMORY_INSTRUMENTATION=1 ' +
         '(only works locally with Buck).';
     }
 
@@ -656,6 +830,7 @@ export function takeJSMemoryHeapSnapshot(): void {
 }
 
 export * from './HighResTimeStampMock';
+export * from './TimerMock';
 
 function runLogBoxCheck() {
   if (isLogBoxCheckEnabled && LogBox.isInstalled()) {
@@ -672,36 +847,21 @@ function runLogBoxCheck() {
   }
 }
 
-function getNode(nodeOrRef: NodeOrRef): ReadOnlyNode {
-  if (nodeOrRef instanceof ReadOnlyNode) {
-    return nodeOrRef;
-  } else if (nodeOrRef.current != null) {
-    return nodeOrRef.current;
+function getNode(nodeOrRef: NodeOrRef): HostInstance {
+  let node: ?NodeLike;
+  if ('nodeType' in nodeOrRef) {
+    node = nodeOrRef;
   } else {
+    node = nodeOrRef.current;
+  }
+
+  if (node == null) {
     throw new TypeError('Could not get node from ref');
   }
-}
 
-/**
- * Quick and dirty polyfills required by tinybench.
- */
-
-if (typeof global.Event === 'undefined') {
-  global.Event =
-    require('react-native/src/private/webapis/dom/events/Event').default;
-} else {
-  console.warn(
-    'The global Event class is already defined. If this API is already defined by React Native, you might want to remove this logic.',
-  );
-}
-
-if (typeof global.EventTarget === 'undefined') {
-  global.EventTarget =
-    require('react-native/src/private/webapis/dom/events/EventTarget').default;
-} else {
-  console.warn(
-    'The global Event class is already defined. If this API is already defined by React Native, you might want to remove this logic.',
-  );
+  // $FlowFixMe[incompatible-type] React Native's global nodes are backed by HostInstance.
+  const hostInstance: HostInstance = node;
+  return hostInstance;
 }
 
 global.__FANTOM_PACKAGE_LOADED__ = true;

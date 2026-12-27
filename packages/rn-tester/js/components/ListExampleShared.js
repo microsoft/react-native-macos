@@ -11,7 +11,7 @@
 'use strict';
 
 import RNTesterText from './RNTesterText';
-import React from 'react';
+import * as React from 'react';
 import {memo} from 'react';
 import {
   ActivityIndicator,
@@ -263,7 +263,7 @@ function pressItem(item: Item): Item {
 function renderSmallSwitchOption(
   label: string,
   value: boolean,
-  setValue: boolean => void,
+  setValue: (v: boolean) => void,
   testID?: string,
 ): null | React.Node {
   if (Platform.isTV) {
@@ -282,7 +282,7 @@ function renderSmallSwitchOption(
   );
 }
 
-function PlainInput(props: Object): React.Node {
+function PlainInput(props: any): React.Node {
   return (
     <TextInput
       autoCapitalize="none"

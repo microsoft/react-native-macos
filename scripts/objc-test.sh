@@ -15,9 +15,6 @@ SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(dirname "$SCRIPTS")
 
 SKIPPED_TESTS=()
-# TODO: T60408036 This test crashes iOS 13 for bad access, please investigate
-# and re-enable. See https://gist.github.com/0xced/56035d2f57254cf518b5.
-SKIPPED_TESTS+=("-skip-testing:RNTesterUnitTests/RCTJSONTests/testNotUTF8Convertible")
 
 # Create cleanup handler
 cleanup() {
@@ -31,8 +28,6 @@ cleanup() {
   fi
   # kill whatever is occupying port 8081 (packager)
   lsof -i tcp:8081 | awk 'NR!=1 {print $2}' | xargs kill
-  # kill whatever is occupying port 5555 (web socket server)
-  lsof -i tcp:5555 | awk 'NR!=1 {print $2}' | xargs kill
 }
 
 # Wait for the package to start
@@ -54,54 +49,30 @@ waitForPackager() {
   echo "Packager is ready!"
 }
 
-waitForWebSocketServer() {
-  local -i max_attempts=60
-  local -i attempt_num=1
-
-  until curl -s http://localhost:5555 | grep "Upgrade Required" -q; do
-    if (( attempt_num == max_attempts )); then
-      echo "WebSocket Server did not respond in time. No more attempts left."
-      exit 1
-    else
-      (( attempt_num++ ))
-      echo "WebSocket Server did not respond. Retrying for attempt number $attempt_num..."
-      sleep 1
-    fi
-  done
-
-  echo "WebSocket Server is ready!"
-}
-
 runTests() {
   # shellcheck disable=SC1091
   source "$ROOT/scripts/.tests.env"
-  xcodebuild build test \
+  xcodebuild test \
     -workspace RNTesterPods.xcworkspace \
     -scheme RNTester \
     -sdk iphonesimulator \
     -destination "platform=iOS Simulator,name=$IOS_DEVICE,OS=$IOS_TARGET_OS" \
+    -derivedDataPath "/tmp/RNTesterBuild" \
+    -resultBundlePath "/tmp/RNTesterTestResults" \
       "${SKIPPED_TESTS[@]}"
 }
 
 buildForTesting() {
   # shellcheck disable=SC1091
   source "$ROOT/scripts/.tests.env"
+  bundle install
+  bundle exec pod install
   xcodebuild build-for-testing \
     -workspace RNTesterPods.xcworkspace \
     -scheme RNTester \
-    -sdk iphonesimulator
-}
-
-runTestsOnly() {
-  # shellcheck disable=SC1091
-  source "$ROOT/scripts/.tests.env"
-  echo "[Testing] Running tests on $IOS_DEVICE for OS $IOS_TARGET_OS"
-  xcodebuild test \
-    -workspace RNTesterPods.xcworkspace \
-    -scheme RNTester \
     -sdk iphonesimulator \
-    -destination "platform=iOS Simulator,name=$IOS_DEVICE,OS=$IOS_TARGET_OS" \
-      "${SKIPPED_TESTS[@]}"
+    -derivedDataPath "/tmp/RNTesterBuild" \
+    -destination "platform=iOS Simulator,name=$IOS_DEVICE,OS=$IOS_TARGET_OS"
 }
 
 buildProject() {
@@ -125,11 +96,6 @@ xcbeautifyFormat() {
   xcbeautify --report junit --report-path "$REPORTS_DIR/ios/results.xml"
 }
 
-preloadBundlesRNIntegrationTests() {
-  # Preload IntegrationTests bundles (packages/rn-tester/)
-  curl -s 'http://localhost:8081/IntegrationTests/IntegrationTestsApp.bundle?platform=ios&dev=true' -o /dev/null
-}
-
 preloadBundlesRNTester() {
   # Preload RNTesterApp bundles (packages/rn-tester/)
   curl -s 'http://localhost:8081/js/RNTesterApp.ios.bundle?platform=ios&dev=true' -o /dev/null
@@ -143,16 +109,10 @@ main() {
   # Otherwise, just build RNTester and exit
   if [ "$1" = "test" ]; then
 
-    # Start the WebSocket test server
-    echo "Launch WebSocket Server"
-    sh "./IntegrationTests/launchWebSocketServer.sh" &
-    waitForWebSocketServer
-
     # Start the packager
     yarn start --max-workers=1 || echo "Can't start packager automatically" &
     waitForPackager
     preloadBundlesRNTester
-    preloadBundlesRNIntegrationTests
 
     buildForTesting
 

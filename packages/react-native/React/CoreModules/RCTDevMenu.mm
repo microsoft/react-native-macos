@@ -24,12 +24,47 @@
 #if RCT_ENABLE_INSPECTOR
 #import <React/RCTInspectorDevServerHelper.h>
 #endif
+#if defined(WITH_PERFETTO) && TARGET_OS_IOS
+#import <reactperflogger/ReactPerfettoTraceRecorder.h>
+#endif
 
 @protocol RCTDevMenuItemProvider
 - (RCTDevMenuItem *)devMenuItem;
 @end
 
 NSString *const RCTShowDevMenuNotification = @"RCTShowDevMenuNotification";
+
+#if !TARGET_OS_OSX // [macOS]
+// The bundler the app uses now, to prefill Configure Bundler: the host of the bundle URL, then the saved
+// jsLocation, then ip.txt (written by react-native-xcode.sh for devices), then localhost.
+static void RCTDevMenuGetCurrentBundler(NSURL *bundleURL, NSString **host, NSNumber **port)
+{
+  NSString *currentHost = bundleURL.host;
+  NSNumber *currentPort = bundleURL.port;
+  RCTBundleURLProvider *bundleURLProvider = [RCTBundleURLProvider sharedSettings];
+
+  NSString *jsLocation = bundleURLProvider.jsLocation;
+  if (currentHost.length == 0 && jsLocation.length > 0) {
+    NSString *jsLocationURLString = [jsLocation containsString:@"://"]
+        ? jsLocation
+        : [NSString stringWithFormat:@"%@://%@", bundleURLProvider.packagerScheme, jsLocation];
+    NSURLComponents *jsLocationComponents = [NSURLComponents componentsWithString:jsLocationURLString];
+    currentHost = jsLocationComponents.host;
+    currentPort = jsLocationComponents.port;
+  }
+
+  if (currentHost.length == 0) {
+    NSString *ipPath = [[NSBundle mainBundle] pathForResource:@"ip" ofType:@"txt"];
+    if (ipPath != nil) {
+      currentHost = [[NSString stringWithContentsOfFile:ipPath encoding:NSUTF8StringEncoding error:nil]
+          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+  }
+
+  *host = currentHost.length > 0 ? currentHost : @"localhost";
+  *port = currentPort ?: @(RCT_METRO_PORT);
+}
+#endif // [macOS]
 
 @implementation RCTDevMenuConfiguration
 - (instancetype)initWithDevMenuEnabled:(BOOL)devMenuEnabled
@@ -130,6 +165,58 @@ typedef void (^RCTDevMenuAlertActionHandler)(NSModalResponse response);
 
 @end
 
+#if defined(WITH_PERFETTO) && TARGET_OS_IOS
+static void RCTSharePerfettoTrace(NSString *filePath)
+{
+  UIViewController *presentingViewController = RCTPresentedViewController();
+  UIActivityViewController *activityViewController =
+      [[UIActivityViewController alloc] initWithActivityItems:@[ [NSURL fileURLWithPath:filePath] ]
+                                        applicationActivities:nil];
+  // iPad presents the share sheet as a popover, which needs an anchor.
+  UIPopoverPresentationController *popover = activityViewController.popoverPresentationController;
+  CGRect bounds = presentingViewController.view.bounds;
+  popover.sourceView = presentingViewController.view;
+  popover.sourceRect = CGRectMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds), 0, 0);
+  popover.permittedArrowDirections = 0;
+  [presentingViewController presentViewController:activityViewController animated:YES completion:nil];
+}
+
+static void RCTTogglePerfettoTrace(void)
+{
+  // Starting blocks until the tracing session has started, and stopping until the trace is written.
+  static dispatch_queue_t queue;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    queue = dispatch_queue_create("com.facebook.react.PerfettoTrace", DISPATCH_QUEUE_SERIAL);
+  });
+  BOOL shouldStop = facebook::react::ReactPerfettoTraceRecorder::getInstance().isRecording();
+  dispatch_async(queue, ^{
+    auto &recorder = facebook::react::ReactPerfettoTraceRecorder::getInstance();
+    if (!shouldStop) {
+      if (!recorder.isRecording() && !recorder.startRecording()) {
+        RCTLogWarn(@"Failed to start recording a Perfetto trace");
+      }
+      return;
+    }
+    if (!recorder.isRecording()) {
+      return;
+    }
+
+    NSString *fileName =
+        [NSString stringWithFormat:@"react-native-%lld.pftrace", (long long)[NSDate date].timeIntervalSince1970];
+    NSString *filePath = [NSTemporaryDirectory() stringByAppendingPathComponent:fileName];
+    if (!recorder.stopRecording(filePath.UTF8String)) {
+      RCTLogWarn(@"Failed to write the Perfetto trace to %@", filePath);
+      return;
+    }
+    RCTLogInfo(@"Wrote the Perfetto trace to %@", filePath);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      RCTSharePerfettoTrace(filePath);
+    });
+  });
+}
+#endif
+
 @implementation RCTDevMenu {
 #if !TARGET_OS_OSX // [macOS]
   UIAlertController *_actionSheet;
@@ -139,7 +226,6 @@ typedef void (^RCTDevMenuAlertActionHandler)(NSModalResponse response);
   NSMutableArray<RCTDevMenuItem *> *_extraMenuItems;
 }
 
-@synthesize bridge = _bridge;
 @synthesize moduleRegistry = _moduleRegistry;
 @synthesize callableJSModules = _callableJSModules;
 @synthesize bundleManager = _bundleManager;
@@ -262,11 +348,17 @@ RCT_EXPORT_MODULE()
       [windows addObjectsFromArray:scene.windows];
     }
 #endif // [macOS]
+    // Look for a React Native root view (RCTSurfaceHostingView, RCTSurfaceView or RCTRootView), not only for
+    // mounted content. When the bundle fails to load no RCTView is ever mounted, and the dev menu is how the
+    // developer points the app at a reachable bundler.
+    NSArray<NSString *> *reactViewClassNamePrefixes = @[ @"RCTView", @"RCTSurface", @"RCTRootView" ];
     for (RCTPlatformWindow *window in windows) { // [macOS]
       NSString *recursiveDescription = [window valueForKey:@"recursiveDescription"];
-      if ([recursiveDescription containsString:@"RCTView"]) {
-        [self show];
-        return;
+      for (NSString *classNamePrefix in reactViewClassNamePrefixes) {
+        if ([recursiveDescription containsString:classNamePrefix]) {
+          [self show];
+          return;
+        }
       }
     }
   }
@@ -389,6 +481,18 @@ RCT_EXPORT_MODULE()
     [items addObject:perfMonitorItem];
   }
 
+#if defined(WITH_PERFETTO) && TARGET_OS_IOS
+  [items addObject:[RCTDevMenuItem
+                       buttonItemWithTitleBlock:^NSString * {
+                         return facebook::react::ReactPerfettoTraceRecorder::getInstance().isRecording()
+                             ? @"Stop Perfetto Trace"
+                             : @"Start Perfetto Trace";
+                       }
+                       handler:^{
+                         RCTTogglePerfettoTrace();
+                       }]];
+#endif
+
   [items
       addObject:[RCTDevMenuItem
                     buttonItemWithTitleBlock:^NSString * {
@@ -396,15 +500,21 @@ RCT_EXPORT_MODULE()
                     }
                     handler:^{
 #if !TARGET_OS_OSX // [macOS]
+                      NSString *currentHost = nil;
+                      NSNumber *currentPort = nil;
+                      RCTDevMenuGetCurrentBundler(bundleManager.bundleURL, &currentHost, &currentPort);
+
                       UIAlertController *alertController = [UIAlertController
                           alertControllerWithTitle:@"Configure Bundler"
                                            message:@"Provide a custom bundler address, port, and entrypoint."
                                     preferredStyle:UIAlertControllerStyleAlert];
                       [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
                         textField.placeholder = @"0.0.0.0";
+                        textField.text = currentHost;
                       }];
                       [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
                         textField.placeholder = @"8081";
+                        textField.text = currentPort.stringValue;
                       }];
                       [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
                         textField.placeholder = @"index";
@@ -533,7 +643,7 @@ RCT_EXPORT_MODULE()
   return items;
 }
 
-RCT_EXPORT_METHOD(show)
+- (void)show
 {
 #if !TARGET_OS_OSX // [macOS]
   if ((_actionSheet != nullptr) || RCTRunningInAppExtension() || !_devMenuEnabled) {
@@ -645,17 +755,7 @@ RCT_EXPORT_METHOD(show)
   if ([((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]) isSecondaryClickToShowDevMenuEnabled]) {
     NSMenu *menu = [NSMenu new];
 
-    NSString *devMenuType = [self.bridge isKindOfClass:RCTBridge.class] ? @"Bridge" : @"Bridgeless";
-    NSString *devMenuTitle = [NSString stringWithFormat:@"React Native Dev Menu (%@)", devMenuType];
-
-    NSMenuItem *titleItem = [NSMenuItem sectionHeaderWithTitle:devMenuTitle];
-    if (@available(macOS 14.4, *)) {
-      NSString *bridgeDescription = _bridge.bridgeDescription;
-      NSString *description =
-      bridgeDescription.length > 0 ? [NSString stringWithFormat:@"Running %@", bridgeDescription] : nil;
-      [titleItem setSubtitle:description];
-    }
-    [menu addItem:titleItem];
+    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"React Native Dev Menu"]];
 
     NSArray<RCTDevMenuItem *> *items = [self _menuItemsToPresent];
     for (RCTDevMenuItem *item in items) {
@@ -680,7 +780,8 @@ RCT_EXPORT_METHOD(show)
 
 - (void)setSecondaryClickToShow:(BOOL)secondaryClickToShow
 {
-  _bridge.devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
+  RCTDevSettings *devSettings = [_moduleRegistry moduleForName:"DevSettings"];
+  devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
 }
 #endif // macOS]
 
@@ -699,13 +800,13 @@ RCT_EXPORT_METHOD(show)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isShakeToShowDevMenuEnabled;
 }
 
-RCT_EXPORT_METHOD(reload)
+- (void)reload
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   RCTTriggerReloadCommandListeners(@"Unknown from JS");
 }
 
-RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
+- (void)setProfilingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled = enabled;
@@ -716,7 +817,7 @@ RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled;
 }
 
-RCT_EXPORT_METHOD(setHotLoadingEnabled : (BOOL)enabled)
+- (void)setHotLoadingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isHotLoadingEnabled = enabled;
@@ -820,19 +921,6 @@ RCT_EXPORT_METHOD(setHotLoadingEnabled : (BOOL)enabled)
 @end
 
 #endif
-
-@implementation RCTBridge (RCTDevMenu)
-
-- (RCTDevMenu *)devMenu
-{
-#if RCT_DEV_MENU
-  return [self moduleForClass:[RCTDevMenu class]];
-#else
-  return nil;
-#endif
-}
-
-@end
 
 @implementation RCTBridgeProxy (RCTDevMenu)
 

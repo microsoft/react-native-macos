@@ -10,26 +10,24 @@
 
 'use strict';
 
-if (global.RN$useAlwaysAvailableJSErrorHandling !== true) {
-  /**
-   * Sets up the console and exception handling (redbox) for React Native.
-   * You can use this module directly, or just require InitializeCore.
-   */
-  const ExceptionsManager = require('./ExceptionsManager').default;
-  ExceptionsManager.installConsoleErrorReporter();
+/**
+ * Sets up the console and exception handling (redbox) for React Native.
+ * You can use this module directly, or just require InitializeCore.
+ */
+const toError = require('../../src/private/utilities/toError').default;
+const ErrorUtils = require('../vendor/core/ErrorUtils').default;
+const ExceptionsManager = require('./ExceptionsManager').default;
 
-  // Set up error handler
-  if (!global.__fbDisableExceptionsManager) {
-    const handleError = (e: mixed, isFatal: boolean) => {
-      try {
-        ExceptionsManager.handleException(e, isFatal);
-      } catch (ee) {
-        console.log('Failed to print error: ', ee.message);
-        throw e;
-      }
-    };
+ExceptionsManager.installConsoleErrorReporter();
 
-    const ErrorUtils = require('../vendor/core/ErrorUtils').default;
-    ErrorUtils.setGlobalHandler(handleError);
+// Set up error handler
+const handleError = (e: unknown, isFatal: boolean) => {
+  try {
+    ExceptionsManager.handleException(e, isFatal);
+  } catch (ee: unknown) {
+    const error = toError(ee);
+    console.log('Failed to print error: ', error.message);
+    throw e;
   }
-}
+};
+ErrorUtils.setGlobalHandler(handleError);

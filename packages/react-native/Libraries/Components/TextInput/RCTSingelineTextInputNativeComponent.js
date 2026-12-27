@@ -35,7 +35,7 @@ const SinglelineTextInputNativeComponent: HostComponent<{...}> =
     () => __INTERNAL_VIEW_CONFIG,
   );
 
-// flowlint-next-line unclear-type:off
-export default ((SinglelineTextInputNativeComponent: any): HostComponent<{
+// $FlowFixMe[unclear-type]
+export default SinglelineTextInputNativeComponent as any as HostComponent<{
   ...
-}>);
+}>;

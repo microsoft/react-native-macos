@@ -8,43 +8,40 @@
  * @format
  */
 
-import type {HostComponent} from 'react-native';
-import type {ViewProps} from 'react-native/Libraries/Components/View/ViewPropTypes';
-import type {ImageSource} from 'react-native/Libraries/Image/ImageSource';
-import type {ColorValue} from 'react-native/Libraries/StyleSheet/StyleSheet';
 import type {
+  CodegenTypes,
+  ColorValue,
   DimensionValue,
   EdgeInsetsValue,
+  HostComponent,
+  ImageSource,
   PointValue,
-} from 'react-native/Libraries/StyleSheet/StyleSheetTypes';
-import type {
-  Float,
-  Int32,
-  UnsafeMixed,
-  WithDefault,
-} from 'react-native/Libraries/Types/CodegenTypes';
+  ViewProps,
+} from 'react-native';
 
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {codegenNativeComponent} from 'react-native';
 
-type NativeProps = $ReadOnly<{
+type NativeProps = Readonly<{
   ...ViewProps,
 
   // Props
-  names?: $ReadOnlyArray<string>,
-  disableds?: $ReadOnlyArray<boolean>,
-  progress?: $ReadOnlyArray<Int32>,
-  radii?: $ReadOnlyArray<Float>,
-  colors?: $ReadOnlyArray<ColorValue>,
-  srcs?: $ReadOnlyArray<ImageSource>,
-  points?: $ReadOnlyArray<PointValue>,
-  edgeInsets?: $ReadOnlyArray<EdgeInsetsValue>,
-  dimensions?: $ReadOnlyArray<DimensionValue>,
-  sizes?: WithDefault<$ReadOnlyArray<'small' | 'large'>, 'small'>,
-  object?: $ReadOnlyArray<$ReadOnly<{prop: string}>>,
-  arrayOfObjects?: $ReadOnlyArray<$ReadOnly<{prop1: Float, prop2: Int32}>>,
-  arrayOfMixed?: $ReadOnlyArray<UnsafeMixed>,
+  names?: ReadonlyArray<string>,
+  disableds?: ReadonlyArray<boolean>,
+  progress?: ReadonlyArray<CodegenTypes.Int32>,
+  radii?: ReadonlyArray<CodegenTypes.Float>,
+  colors?: ReadonlyArray<ColorValue>,
+  srcs?: ReadonlyArray<ImageSource>,
+  points?: ReadonlyArray<PointValue>,
+  edgeInsets?: ReadonlyArray<EdgeInsetsValue>,
+  dimensions?: ReadonlyArray<DimensionValue>,
+  sizes?: CodegenTypes.WithDefault<ReadonlyArray<'small' | 'large'>, 'small'>,
+  object?: ReadonlyArray<Readonly<{prop: string}>>,
+  arrayOfObjects?: ReadonlyArray<
+    Readonly<{prop1: CodegenTypes.Float, prop2: CodegenTypes.Int32}>,
+  >,
+  arrayOfMixed?: ReadonlyArray<CodegenTypes.UnsafeMixed>,
 }>;
 
-export default (codegenNativeComponent<NativeProps>(
+export default codegenNativeComponent<NativeProps>(
   'ArrayPropsNativeComponentView',
-): HostComponent<NativeProps>);
+) as HostComponent<NativeProps>;

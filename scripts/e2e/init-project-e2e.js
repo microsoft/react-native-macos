@@ -4,13 +4,14 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
 
 'use strict';
 
-/*:: import type {ProjectInfo} from '../shared/monorepoUtils'; */
+/** @typedef {import('../shared/monorepoUtils').ProjectInfo} ProjectInfo */
 
 const {PRIVATE_DIR, REPO_ROOT} = require('../shared/consts');
 const {getPackages} = require('../shared/monorepoUtils');
@@ -20,11 +21,11 @@ const {
   VERDACCIO_STORAGE_PATH,
   setupVerdaccio,
 } = require('./utils/verdaccio');
-const {execSync} = require('child_process');
-const fs = require('fs');
-const path = require('path');
+const {execFileSync, execSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const {parseArgs, styleText} = require('node:util');
 const {popd, pushd} = require('shelljs');
-const {parseArgs, styleText} = require('util');
 
 const config = {
   options: {
@@ -84,6 +85,14 @@ async function main() {
 }
 
 async function initNewProjectFromSource(
+  /** @type {{
+   *   projectName: string,
+   *   directory: string,
+   *   currentBranch: string,
+   *   pathToLocalReactNative: string,
+   *   verbose?: boolean,
+   *   useHelloWorld?: boolean,
+   * }} */
   {
     projectName,
     directory,
@@ -91,7 +100,7 @@ async function initNewProjectFromSource(
     pathToLocalReactNative,
     verbose = false,
     useHelloWorld = false,
-  } /*: {projectName: string, directory: string, currentBranch: string, pathToLocalReactNative: string, verbose?: boolean, useHelloWorld?: boolean} */,
+  },
 ) {
   console.log('Starting local npm proxy (Verdaccio)');
   const verdaccioPid = setupVerdaccio();
@@ -122,7 +131,10 @@ async function initNewProjectFromSource(
         `${desc} ${styleText('dim', '.').repeat(Math.max(0, 72 - desc.length))} `,
       );
       execSync(
-        `npm publish --registry ${VERDACCIO_SERVER_URL} --access public`,
+        // `--tag` is required by npm >= 11 when publishing a prerelease
+        // version. This is a throwaway local registry and the install step
+        // pins the exact version, so the dist-tag value is not significant.
+        `npm publish --registry ${VERDACCIO_SERVER_URL} --access public --tag react-native-e2e`,
         {
           cwd: packagePath,
           stdio: verbose ? 'inherit' : [process.stderr],
@@ -136,29 +148,48 @@ async function initNewProjectFromSource(
 
     if (useHelloWorld) {
       console.log('Preparing private/helloworld/ to be built');
-      _prepareHelloWorld(version, pathToLocalReactNative);
+      const localPackages = await getPackages({
+        includeReactNative: false,
+        includePrivate: true,
+      });
+      _prepareHelloWorld(version, pathToLocalReactNative, localPackages);
       directory = path.join(PRIVATE_DIR, 'helloworld');
     } else {
-      const pathToTemplate = _prepareTemplate(
+      const pathToTemplate = await _prepareTemplate(
         version,
         pathToLocalReactNative,
         currentBranch,
       );
 
+      const cliVersion = 'next';
       console.log(
-        'Running @react-native-community/cli@next init without install',
+        `Running @react-native-community/cli@${cliVersion} init without install`,
       );
-      execSync(
-        `npx @react-native-community/cli@next init ${projectName} \
-          --directory ${directory} \
-          --template file://${pathToTemplate} \
-          --verbose \
-          --pm npm \
-          --skip-install`,
+      /** @type {{[key: string]: string | number | void}} */
+      const cliEnvironment = {
+        ...process.env,
+        npm_config_fetch_retries: '3',
+      };
+      execFileSync(
+        'npx',
+        [
+          `@react-native-community/cli@${cliVersion}`,
+          'init',
+          projectName,
+          '--directory',
+          directory,
+          '--template',
+          `file://${pathToTemplate}`,
+          '--verbose',
+          '--pm',
+          'npm',
+          '--skip-install',
+        ],
         {
           // Avoid loading packages/react-native/react-native.config.js
           cwd: REPO_ROOT,
           stdio: 'inherit',
+          env: cliEnvironment,
         },
       );
     }
@@ -185,7 +216,7 @@ async function initNewProjectFromSource(
   }
 }
 
-async function installProjectUsingProxy(cwd /*: string */) {
+async function installProjectUsingProxy(/** @type {string} */ cwd) {
   const execOptions = {
     cwd,
     stdio: 'inherit',
@@ -206,28 +237,36 @@ async function installProjectUsingProxy(cwd /*: string */) {
   }
 }
 
-function _prepareHelloWorld(
-  version /*: string */,
-  pathToLocalReactNative /*: ?string*/,
-) {
+/** @type {(version: string, pathToLocalReactNative: string | null | void, packages: ProjectInfo) => void} */
+function _prepareHelloWorld(version, pathToLocalReactNative, packages) {
   const helloworldDir = path.join(PRIVATE_DIR, 'helloworld');
   const helloworldPackageJson = path.join(helloworldDir, 'package.json');
   const packageJson = JSON.parse(
     fs.readFileSync(helloworldPackageJson, 'utf8'),
   );
 
-  // and update the dependencies and devDependencies of packages scoped as @react-native
-  // to the version passed as parameter
-  for (const key of Object.keys(packageJson.dependencies)) {
-    if (key.startsWith('@react-native/')) {
-      packageJson.dependencies[key] = version;
+  // Point each in-repo @react-native/* dependency at the version published to
+  // the local proxy. Deps declared as `*` are unpublished reference packages
+  // (e.g. @react-native/core-cli-utils, which lives in private/) and are absent
+  // from the proxy, so resolve those to their local source via a `file:` path.
+  const updateDependencies = (/** @type {Record<string, string>} */ deps) => {
+    for (const key of Object.keys(deps)) {
+      if (!key.startsWith('@react-native/')) {
+        continue;
+      }
+      if (deps[key] === '*') {
+        const localPackage = packages[key];
+        if (localPackage != null) {
+          deps[key] = `file:${path.relative(helloworldDir, localPackage.path)}`;
+        }
+      } else {
+        deps[key] = version;
+      }
     }
-  }
-  for (const key of Object.keys(packageJson.devDependencies)) {
-    if (key.startsWith('@react-native/')) {
-      packageJson.devDependencies[key] = version;
-    }
-  }
+  };
+  updateDependencies(packageJson.dependencies);
+  updateDependencies(packageJson.devDependencies);
+
   if (pathToLocalReactNative != null) {
     packageJson.dependencies['react-native'] = `file:${pathToLocalReactNative}`;
   }
@@ -236,23 +275,43 @@ function _prepareHelloWorld(
   fs.writeFileSync(helloworldPackageJson, JSON.stringify(packageJson, null, 2));
 }
 
-function _prepareTemplate(
-  version /*: string */,
-  pathToLocalReactNative /*: ?string*/,
-  currentBranch /*: string*/,
+async function _prepareTemplate(
+  /** @type {string} */ version,
+  /** @type {string | null | undefined} */ pathToLocalReactNative,
+  /** @type {string} */ currentBranch,
 ) {
   console.log('Prepare template locally');
 
   const templateCloneBaseFolder = '/tmp/react-native-tmp/template';
-  execSync(`rm -rf ${templateCloneBaseFolder}`);
-
-  execSync(
-    `git clone https://github.com/react-native-community/template ${templateCloneBaseFolder}`,
+  const removePartialClone = () =>
+    fs.rmSync(templateCloneBaseFolder, {recursive: true, force: true});
+  removePartialClone();
+  const cloned = await retry(
+    'git',
+    {stdio: 'inherit'},
+    3,
+    1000,
+    [
+      'clone',
+      'https://github.com/react-native-community/template',
+      templateCloneBaseFolder,
+    ],
+    removePartialClone,
   );
+  if (!cloned) {
+    throw new Error('Failed to download the React Native template');
+  }
 
   pushd(templateCloneBaseFolder);
 
-  execSync(`git checkout ${currentBranch}`);
+  if (currentBranch !== 'HEAD') {
+    execFileSync('git', ['check-ref-format', '--branch', currentBranch]);
+  }
+  execFileSync('git', ['checkout', currentBranch, '--']);
+  const templateCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).trim();
+  console.log(`Using template ${currentBranch} at ${templateCommit}`);
 
   pushd('template');
 

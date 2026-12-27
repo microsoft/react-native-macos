@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
 #include <deque>
 
 #include "CullingContext.h"
@@ -18,10 +20,10 @@ struct ShadowViewNodePair;
 /**
  * During differ, we need to keep some `ShadowViewNodePair`s in memory.
  * Some `ShadowViewNodePair`s are referenced from std::vectors returned
- * by `sliceChildShadowNodeViewPairs`; some are referenced in TinyMaps
+ * by `sliceChildShadowNodeViewPairs`; some are referenced in maps
  * for view (un)flattening especially; and it is not always clear which
- * std::vectors will outlive which TinyMaps, and vice-versa, so it doesn't
- * make sense for the std::vector or TinyMap to own any `ShadowViewNodePair`s.
+ * std::vectors will outlive which maps, and vice-versa, so it doesn't
+ * make sense for the std::vector or map to own any `ShadowViewNodePair`s.
  *
  * Thus, we introduce the concept of a scope.
  *
@@ -49,5 +51,27 @@ std::vector<ShadowViewNodePair *> sliceChildShadowNodeViewPairs(
     bool allowFlattened,
     Point layoutOffset,
     const CullingContext &cullingContext);
+
+/*
+ * Slices the children of two revisions of a node side by side, like two calls
+ * to `sliceChildShadowNodeViewPairs`, but leaves out each child that is the
+ * same `ShadowNode` in both revisions at the same offset. Such a child and its
+ * flattened descendants give equal pairs in both lists, which the differ
+ * matches without a mutation, so the mutations computed from the shorter lists
+ * are the same.
+ *
+ * Returns false if the revisions differ in a way that can change the order or
+ * the kind of the pairs (child count, tags, flattening, position type, order
+ * index, visibility or `ChildrenFormStackingContext`), or if view culling is
+ * enabled. The lists are then unspecified and the caller has to slice both
+ * revisions in full.
+ */
+bool sliceChangedChildShadowNodeViewPairs(
+    const ShadowViewNodePair &oldShadowNodePair,
+    const ShadowViewNodePair &newShadowNodePair,
+    ViewNodePairScope &viewNodePairScope,
+    bool allowFlattened,
+    std::vector<ShadowViewNodePair *> &oldPairList,
+    std::vector<ShadowViewNodePair *> &newPairList);
 
 } // namespace facebook::react

@@ -12,13 +12,14 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.facebook.react.bridge.ReactContext
+import com.facebook.react.uimanager.HasChildPressedStateDelay
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.uimanager.events.NativeGestureUtil
 import kotlin.math.abs
 
 /** Basic extension of [SwipeRefreshLayout] with ReactNative-specific functionality. */
-public class ReactSwipeRefreshLayout(reactContext: ReactContext) :
-    SwipeRefreshLayout(reactContext) {
+public open class ReactSwipeRefreshLayout(reactContext: ReactContext) :
+    SwipeRefreshLayout(reactContext), HasChildPressedStateDelay {
 
   private var didLayout: Boolean = false
   private var refreshing: Boolean = false
@@ -27,6 +28,12 @@ public class ReactSwipeRefreshLayout(reactContext: ReactContext) :
   private var prevTouchX: Float = 0f
   private var intercepted: Boolean = false
   private var nativeGestureStarted: Boolean = false
+
+  override var hasChildPressedStateDelay: Boolean? = null
+
+  init {
+    clipChildren = false
+  }
 
   public override fun setRefreshing(refreshing: Boolean) {
     this.refreshing = refreshing
@@ -77,6 +84,20 @@ public class ReactSwipeRefreshLayout(reactContext: ReactContext) :
    */
   public override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
     parent?.requestDisallowInterceptTouchEvent(disallowIntercept)
+  }
+
+  override fun shouldDelayChildPressedState(): Boolean =
+      hasChildPressedStateDelay ?: super.shouldDelayChildPressedState()
+
+  /**
+   * [SwipeRefreshLayout] draws its progress circle last using a circle index it caches in
+   * `onMeasure`. React Native can remove children without measuring this view again, which leaves
+   * that index past the last child and makes [ViewGroup.dispatchDraw] throw. Use the default order
+   * for any position the cached index would map out of bounds.
+   */
+  override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int {
+    val index = super.getChildDrawingOrder(childCount, drawingPosition)
+    return if (index < childCount) index else drawingPosition
   }
 
   public override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {

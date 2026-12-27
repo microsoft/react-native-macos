@@ -32,7 +32,7 @@ const DESTRUCTIVE_INDEX = 3;
 const CANCEL_INDEX = 4;
 const DISABLED_BUTTON_INDICES = [1, 2];
 
-type Props = $ReadOnly<{}>;
+type Props = Readonly<{}>;
 type State = {clicked: string};
 class ActionSheetExample extends React.Component<Props, State> {
   state: State = {
@@ -212,7 +212,7 @@ class ActionSheetAnchorExample extends React.Component<$FlowFixMe, $FlowFixMe> {
           <View>
             <View style={style.anchorRow}>
               <Text style={[style.button, {color: theme.SecondaryLabelColor}]}>
-                Click there to show the ActionSheet ->
+                Click there to show the ActionSheet -&gt;
               </Text>
               <Text
                 onPress={this.showActionSheet}
@@ -433,7 +433,7 @@ class ShareScreenshotAnchorExample extends React.Component<
           <View>
             <View style={style.anchorRow}>
               <Text style={[style.button, {color: theme.SecondaryLabelColor}]}>
-                Click to show the Share ActionSheet ->
+                Click to show the Share ActionSheet -&gt;
               </Text>
               <Text
                 onPress={this.showShareActionSheet}

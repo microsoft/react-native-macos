@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
@@ -12,21 +13,17 @@
 
 const CodegenUtils = require('../codegen-utils');
 const {codegenLog} = require('./utils');
-const fs = require('fs');
-const glob = require('glob');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const {globSync} = require('tinyglobby');
 
-function generateSchemaInfos(
-  libraries /*: $ReadOnlyArray<$FlowFixMe> */,
-) /*: Array<$FlowFixMe> */ {
-  // $FlowFixMe[incompatible-type]
-  return libraries.map(generateSchemaInfo);
+/** @type {(libraries: ReadonlyArray<$FlowFixMe>, platform: string) => Array<$FlowFixMe>} */
+function generateSchemaInfos(libraries, platform) {
+  return libraries.map(library => generateSchemaInfo(library, platform));
 }
 
-function generateSchemaInfo(
-  library /*: $FlowFixMe */,
-  platform /*: string */,
-) /*: $FlowFixMe */ {
+/** @type {(library: $FlowFixMe, platform: string) => $FlowFixMe} */
+function generateSchemaInfo(library, platform) {
   const pathToJavaScriptSources = path.join(
     library.libraryPath,
     library.config.jsSrcsDir,
@@ -45,29 +42,27 @@ function generateSchemaInfo(
     schema: CodegenUtils.getCombineJSToSchema().combineSchemasInFileList(
       [pathToJavaScriptSources],
       platform,
-      /NativeSampleTurboModule/,
     ),
   };
 }
 
 const APPLE_PLATFORMS = ['ios', 'macos', 'tvos', 'visionos'];
 
-function extractSupportedApplePlatforms(
-  dependency /*: string */,
-  dependencyPath /*: string */,
-) /*: ?{[string]: boolean} */ {
+/** @type {(dependency: string, dependencyPath: string) => {[key: string]: boolean} | null | undefined} */
+function extractSupportedApplePlatforms(dependency, dependencyPath) {
   codegenLog('Searching for podspec in the project dependencies.', true);
-  const podspecs = glob.sync('*.podspec', {cwd: dependencyPath});
+  const podspecs = globSync('*.podspec', {
+    cwd: dependencyPath,
+    onlyFiles: true,
+    absolute: true,
+  });
 
   if (podspecs.length === 0) {
     return;
   }
 
   // Take the first podspec found
-  const podspec = fs.readFileSync(
-    path.join(dependencyPath, podspecs[0]),
-    'utf8',
-  );
+  const podspec = fs.readFileSync(podspecs[0], 'utf8');
 
   /**
    * Podspec can have platforms defined in two ways:
@@ -83,6 +78,8 @@ function extractSupportedApplePlatforms(
     .join('');
 
   // Generate a map of supported platforms { [platform]: true/false }
+  /** @type {{[key: string]: boolean}} */
+  const initialPlatformsMap = {};
   const supportedPlatformsMap = APPLE_PLATFORMS.reduce(
     (acc, platform) => ({
       ...acc,
@@ -90,7 +87,7 @@ function extractSupportedApplePlatforms(
         getCocoaPodsPlatformKey(platform),
       ),
     }),
-    {} /*:: as {[string]: boolean} */,
+    initialPlatformsMap,
   );
 
   const supportedPlatformsList = Object.keys(supportedPlatformsMap).filter(
@@ -109,7 +106,7 @@ function extractSupportedApplePlatforms(
 }
 
 // Cocoapods specific platform keys
-function getCocoaPodsPlatformKey(platformName /*: string */) {
+function getCocoaPodsPlatformKey(/** @type {string} */ platformName) {
   if (platformName === 'macos') {
     return 'osx';
   }

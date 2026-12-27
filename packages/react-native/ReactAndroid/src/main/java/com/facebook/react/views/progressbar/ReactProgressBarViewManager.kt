@@ -5,10 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+@file:Suppress("DEPRECATION")
+
 package com.facebook.react.views.progressbar
 
 import android.content.Context
 import android.util.Pair
+import android.util.SparseArray
 import android.view.View
 import android.widget.ProgressBar
 import com.facebook.common.logging.FLog
@@ -16,6 +19,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.ReactConstants
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.BaseViewManager
+import com.facebook.react.uimanager.LayoutShadowNode
 import com.facebook.react.uimanager.PixelUtil.toDIPFromPixel
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewManagerDelegate
@@ -25,7 +29,6 @@ import com.facebook.react.viewmanagers.AndroidProgressBarManagerDelegate
 import com.facebook.react.viewmanagers.AndroidProgressBarManagerInterface
 import com.facebook.yoga.YogaMeasureMode
 import com.facebook.yoga.YogaMeasureOutput
-import java.util.WeakHashMap
 
 /**
  * Manages instances of [ProgressBar]. [ProgressBar] is wrapped in a [ProgressBarContainerView]
@@ -33,13 +36,11 @@ import java.util.WeakHashMap
  * a [ProgressBar] changes, we have to drop the existing [ProgressBar] (if there is one) and create
  * a new one with the style given.
  */
-@Suppress("DEPRECATION")
 @ReactModule(name = ReactProgressBarViewManager.REACT_CLASS)
 internal class ReactProgressBarViewManager :
-    BaseViewManager<ProgressBarContainerView, ProgressBarShadowNode>(),
+    BaseViewManager<ProgressBarContainerView, LayoutShadowNode>(),
     AndroidProgressBarManagerInterface<ProgressBarContainerView> {
-  @Suppress("IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE")
-  private val measuredStyles = WeakHashMap<Int, Pair<Int, Int>>()
+  private val measuredStyles = SparseArray<Pair<Int, Int>>()
 
   private val delegate: ViewManagerDelegate<ProgressBarContainerView> =
       AndroidProgressBarManagerDelegate(this)
@@ -82,10 +83,9 @@ internal class ReactProgressBarViewManager :
   @ReactProp(name = PROP_ATTR)
   override fun setTypeAttr(view: ProgressBarContainerView, value: String?): Unit = Unit
 
-  override fun createShadowNodeInstance(): ProgressBarShadowNode = ProgressBarShadowNode()
+  override fun createShadowNodeInstance(): LayoutShadowNode = LayoutShadowNode()
 
-  override fun getShadowNodeClass(): Class<ProgressBarShadowNode> =
-      ProgressBarShadowNode::class.java
+  override fun getShadowNodeClass(): Class<LayoutShadowNode> = LayoutShadowNode::class.java
 
   override fun updateExtraData(root: ProgressBarContainerView, extraData: Any) {
     // do nothing
@@ -99,22 +99,27 @@ internal class ReactProgressBarViewManager :
 
   override fun measure(
       context: Context,
-      localData: ReadableMap,
-      props: ReadableMap,
-      state: ReadableMap,
+      localData: ReadableMap?,
+      props: ReadableMap?,
+      state: ReadableMap?,
       width: Float,
       widthMode: YogaMeasureMode,
       height: Float,
       heightMode: YogaMeasureMode,
       attachmentsPositions: FloatArray?,
   ): Long {
-    val style = getStyleFromString(props.getString(PROP_STYLE))
+    val style = getStyleFromString(props?.getString(PROP_STYLE))
     val value =
-        measuredStyles.getOrPut(style) {
-          val progressBar = createProgressBar(context, style)
-          val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-          progressBar.measure(spec, spec)
-          Pair.create(progressBar.measuredWidth, progressBar.measuredHeight)
+        synchronized(measuredStyles) {
+          measuredStyles[style]
+              ?: run {
+                val progressBar = createProgressBar(context, style)
+                val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                progressBar.measure(spec, spec)
+                Pair.create(progressBar.measuredWidth, progressBar.measuredHeight).also {
+                  measuredStyles.put(style, it)
+                }
+              }
         }
 
     return YogaMeasureOutput.make(

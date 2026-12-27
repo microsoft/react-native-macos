@@ -10,12 +10,13 @@
 
 import type {ExtendedError} from './ExtendedError';
 
-import ExceptionsManager, {SyntheticError} from './ExceptionsManager';
+import SyntheticError from '../../src/private/errorreporting/SyntheticError';
+import ExceptionsManager from './ExceptionsManager';
 
 export type CapturedError = {
-  +componentStack: string,
-  +error: mixed,
-  +errorBoundary: ?{...},
+  readonly componentStack: string,
+  readonly error: unknown,
+  readonly errorBoundary: ?{...},
   ...
 };
 
@@ -30,20 +31,14 @@ const ReactFiberErrorDialog = {
     // Typically, `errorValue` should be an error. However, other values such as
     // strings (or even null) are sometimes thrown.
     if (errorValue instanceof Error) {
-      /* $FlowFixMe[class-object-subtyping] added when improving typing for
-       * this parameters */
       // $FlowFixMe[incompatible-type]
-      error = (errorValue: ExtendedError);
+      error = errorValue as ExtendedError;
     } else if (typeof errorValue === 'string') {
-      /* $FlowFixMe[class-object-subtyping] added when improving typing for
-       * this parameters */
       // $FlowFixMe[incompatible-type]
-      error = (new SyntheticError(errorValue): ExtendedError);
+      error = new SyntheticError(errorValue) as ExtendedError;
     } else {
-      /* $FlowFixMe[class-object-subtyping] added when improving typing for
-       * this parameters */
       // $FlowFixMe[incompatible-type]
-      error = (new SyntheticError('Unspecified error'): ExtendedError);
+      error = new SyntheticError('Unspecified error') as ExtendedError;
     }
     try {
       error.componentStack = componentStack;

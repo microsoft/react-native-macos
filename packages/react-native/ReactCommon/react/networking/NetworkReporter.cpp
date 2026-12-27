@@ -13,8 +13,9 @@
 #include <jsinspector-modern/tracing/PerformanceTracer.h>
 #endif
 #include <jsinspector-modern/network/HttpUtils.h>
-#include <react/featureflags/ReactNativeFeatureFlags.h>
 #include <react/performance/timeline/PerformanceEntryReporter.h>
+
+#include <algorithm>
 
 namespace facebook::react {
 
@@ -79,6 +80,18 @@ void NetworkReporter::reportRequestStart(
 #endif
 }
 
+void NetworkReporter::reportServedFromCache(
+    const std::string& requestId) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance().onRequestServedFromCache(
+      requestId);
+
+  jsinspector_modern::tracing::PerformanceTracer::getInstance()
+      .reportResourceMarkAsCached(requestId, HighResTimeStamp::now());
+#endif
+}
+
 void NetworkReporter::reportConnectionTiming(
     const std::string& requestId,
     const std::optional<Headers>& headers) {
@@ -130,7 +143,8 @@ void NetworkReporter::reportResponseStart(
           responseInfo.url,
           responseInfo.statusCode,
           headers,
-          encodedDataLength));
+          encodedDataLength,
+          responseInfo.fromDiskCache));
 
   // Debugger enabled: Add trace event to Performance timeline
   {
@@ -159,7 +173,8 @@ void NetworkReporter::reportResponseStart(
             responseInfo.statusCode,
             headers,
             encodedDataLength,
-            std::move(timingData));
+            std::move(timingData),
+            responseInfo.fromDiskCache);
   }
 #endif
 }
@@ -169,9 +184,16 @@ void NetworkReporter::reportDataReceived(
     int dataLength,
     const std::optional<int>& encodedDataLength) {
 #ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  auto now = HighResTimeStamp::now();
+
   // Debugger enabled: CDP event handling
   jsinspector_modern::NetworkHandler::getInstance().onDataReceived(
       requestId, dataLength, encodedDataLength.value_or(dataLength));
+
+  // Debugger enabled: Add trace event to Performance timeline
+  jsinspector_modern::tracing::PerformanceTracer::getInstance()
+      .reportResourceReceivedData(
+          requestId, now, encodedDataLength.value_or(dataLength));
 #endif
 }
 
@@ -179,28 +201,31 @@ void NetworkReporter::reportResponseEnd(
     const std::string& requestId,
     int encodedDataLength) {
   auto now = HighResTimeStamp::now();
+  [[maybe_unused]] int decodedBodyLength = 0;
 
-  if (ReactNativeFeatureFlags::enableResourceTimingAPI()) {
-    // All builds: Report PerformanceResourceTiming event
-    {
-      std::lock_guard<std::mutex> lock(perfTimingsMutex_);
-      auto it = perfTimingsBuffer_.find(requestId);
-      if (it != perfTimingsBuffer_.end()) {
-        auto& eventData = it->second;
-        PerformanceEntryReporter::getInstance()->reportResourceTiming(
-            eventData.url,
-            eventData.fetchStart,
-            eventData.requestStart,
-            eventData.connectStart.value_or(now),
-            eventData.connectEnd.value_or(now),
-            eventData.responseStart.value_or(now),
-            now,
-            eventData.responseStatus,
-            eventData.contentType,
-            eventData.encodedBodySize,
-            eventData.decodedBodySize);
-        perfTimingsBuffer_.erase(requestId);
+  // All builds: Report PerformanceResourceTiming event
+  {
+    std::lock_guard<std::mutex> lock(perfTimingsMutex_);
+    auto it = perfTimingsBuffer_.find(requestId);
+    if (it != perfTimingsBuffer_.end()) {
+      auto& eventData = it->second;
+      PerformanceEntryReporter::getInstance()->reportResourceTiming(
+          eventData.url,
+          eventData.fetchStart,
+          eventData.requestStart,
+          eventData.connectStart.value_or(now),
+          eventData.connectEnd.value_or(now),
+          eventData.responseStart.value_or(now),
+          now,
+          eventData.responseStatus,
+          eventData.contentType,
+          eventData.encodedBodySize,
+          eventData.decodedBodySize);
+      // Read before the erase. -1 if the content length is unknown.
+      if (eventData.contentType.starts_with("image/")) {
+        decodedBodyLength = std::max(0, eventData.decodedBodySize);
       }
+      perfTimingsBuffer_.erase(requestId);
     }
   }
 
@@ -210,30 +235,86 @@ void NetworkReporter::reportResponseEnd(
       requestId, encodedDataLength);
 
   // Debugger enabled: Add trace event to Performance timeline
-  {
-    int decodedBodyLength = 0;
-
-    std::lock_guard<std::mutex> lock(perfTimingsMutex_);
-    auto it = perfTimingsBuffer_.find(requestId);
-    if (it != perfTimingsBuffer_.end() &&
-        it->second.contentType.starts_with("image/")) {
-      decodedBodyLength = it->second.decodedBodySize;
-    }
-
-    jsinspector_modern::tracing::PerformanceTracer::getInstance()
-        .reportResourceFinish(
-            requestId, now, encodedDataLength, decodedBodyLength);
-  }
+  jsinspector_modern::tracing::PerformanceTracer::getInstance()
+      .reportResourceFinish(
+          requestId, now, encodedDataLength, decodedBodyLength);
 #endif
 }
 
 void NetworkReporter::reportRequestFailed(
     const std::string& requestId,
-    bool cancelled) const {
+    bool cancelled) {
+  {
+    std::lock_guard<std::mutex> lock(perfTimingsMutex_);
+    perfTimingsBuffer_.erase(requestId);
+  }
+
 #ifdef REACT_NATIVE_DEBUGGER_ENABLED
   // Debugger enabled: CDP event handling
   jsinspector_modern::NetworkHandler::getInstance().onLoadingFailed(
       requestId, cancelled);
+#endif
+}
+
+void NetworkReporter::reportWebSocketCreated(
+    const std::string& requestId,
+    const std::string& url) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance().onWebSocketCreated(
+      requestId, url);
+#endif
+}
+
+void NetworkReporter::reportWebSocketWillSendHandshakeRequest(
+    const std::string& requestId,
+    const Headers& headers) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance()
+      .onWebSocketWillSendHandshakeRequest(requestId, headers);
+#endif
+}
+
+void NetworkReporter::reportWebSocketHandshakeResponseReceived(
+    const std::string& requestId,
+    uint16_t statusCode,
+    const Headers& headers) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance()
+      .onWebSocketHandshakeResponseReceived(requestId, statusCode, headers);
+#endif
+}
+
+void NetworkReporter::reportWebSocketMessageSent(
+    const std::string& requestId,
+    const std::string& payloadData,
+    bool isBinary) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance().onWebSocketFrameSent(
+      requestId, payloadData, isBinary);
+#endif
+}
+
+void NetworkReporter::reportWebSocketMessageReceived(
+    const std::string& requestId,
+    const std::string& payloadData,
+    bool isBinary) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance().onWebSocketFrameReceived(
+      requestId, payloadData, isBinary);
+#endif
+}
+
+void NetworkReporter::reportWebSocketClosed(
+    const std::string& requestId) const {
+#ifdef REACT_NATIVE_DEBUGGER_ENABLED
+  // Debugger enabled: CDP event handling
+  jsinspector_modern::NetworkHandler::getInstance().onWebSocketClosed(
+      requestId);
 #endif
 }
 

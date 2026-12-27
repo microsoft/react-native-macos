@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#import "RCTSurfacePointerHandler.h"
+#import "RCTSurfacePointerHandler+Internal.h"
 
 #import <React/RCTIdentifierPool.h>
 #import <React/RCTReactTaggedView.h>
@@ -14,6 +14,8 @@
 
 #import "RCTConversions.h"
 #import "RCTTouchableComponentViewProtocol.h"
+
+#if !TARGET_OS_TV
 
 using namespace facebook::react;
 
@@ -288,6 +290,7 @@ static PointerEvent CreatePointerEventFromActivePointer(
   PointerEvent event = {};
   event.pointerId = activePointer.identifier;
   event.pointerType = PointerTypeCStringFromUITouchType(activePointer.touchType);
+  event.timeStamp = RCTHighResTimeStampFromSeconds(activePointer.timestamp);
 
   if (eventType == RCTPointerEventTypeCancel) {
     event.clientPoint = RCTPointFromCGPoint(CGPointZero);
@@ -306,17 +309,21 @@ static PointerEvent CreatePointerEventFromActivePointer(
 
   event.pressure = activePointer.force;
 
-  if (activePointer.touchType == UITouchTypeIndirectPointer) {
-    // pointer events with a mouse button pressed should report a pressure of 0.5
-    // when the touch is down and 0.0 when it is lifted regardless of how it is reported by the OS
-    event.pressure = eventType != RCTPointerEventTypeEnd ? 0.5 : 0.0;
+  if (@available(iOS 13.4, tvOS 13.4, *)) {
+    if (activePointer.touchType == UITouchTypeIndirectPointer) {
+      // pointer events with a mouse button pressed should report a pressure of 0.5
+      // when the touch is down and 0.0 when it is lifted regardless of how it is reported by the OS
+      event.pressure = eventType != RCTPointerEventTypeEnd ? 0.5 : 0.0;
+    }
   }
 
   CGFloat pointerSize = activePointer.majorRadius * 2.0;
 
-  if (activePointer.touchType == UITouchTypeIndirectPointer) {
-    // mouse type pointers should always report a size of 1
-    pointerSize = 1.0;
+  if (@available(iOS 13.4, tvOS 13.4, *)) {
+    if (activePointer.touchType == UITouchTypeIndirectPointer) {
+      // mouse type pointers should always report a size of 1
+      pointerSize = 1.0;
+    }
   }
 
   event.width = pointerSize;
@@ -346,7 +353,8 @@ static PointerEvent CreatePointerEventFromIncompleteHoverData(
     CGPoint clientLocation,
     CGPoint screenLocation,
     CGPoint offsetLocation,
-    UIKeyModifierFlags modifierFlags)
+    UIKeyModifierFlags modifierFlags,
+    HighResTimeStamp timeStamp)
 {
   PointerEvent event = {};
   event.pointerId = pointerId;
@@ -366,6 +374,7 @@ static PointerEvent CreatePointerEventFromIncompleteHoverData(
   event.tangentialPressure = 0.0;
   event.twist = 0;
   event.isPrimary = true;
+  event.timeStamp = timeStamp;
 
   return event;
 }
@@ -468,6 +477,19 @@ struct PointerHasher {
 #else // [macOS
   std::unordered_map<NSInteger, ActivePointer> _activePointers;
 #endif // macOS]
+
+#if !TARGET_OS_OSX // [macOS]
+  /*
+   * The touches whose pointers `cancelPointersInView:` cancelled and that have not ended.
+   * UIKit keeps reporting them, and their events are dropped.
+   */
+  std::unordered_set<__unsafe_unretained UITouch *, PointerHasher<__unsafe_unretained UITouch *>> _cancelledTouches;
+
+  /*
+   * The view whose touches were cancelled last.
+   */
+  __weak UIView *_cancelledTouchesView;
+#endif // [macOS]
 
   /*
    * We hold the view weakly to prevent a retain cycle.
@@ -729,6 +751,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesBegan:touches withEvent:event];
 
+  touches = [self _touchesWithoutTouchesBeganInCancelledView:touches];
   [self _registerTouches:touches withEvent:event];
   [self _dispatchActivePointers:[self _activePointersFromTouches:touches] eventType:RCTPointerEventTypeStart];
 
@@ -743,6 +766,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesMoved:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:NO];
   [self _updateTouches:touches withEvent:event];
   [self _dispatchActivePointers:[self _activePointersFromTouches:touches] eventType:RCTPointerEventTypeMove];
 
@@ -753,6 +777,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesEnded:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:YES];
   [self _updateTouches:touches withEvent:event];
   [self _dispatchActivePointers:[self _activePointersFromTouches:touches] eventType:RCTPointerEventTypeEnd];
   [self _unregisterTouches:touches];
@@ -768,6 +793,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super touchesCancelled:touches withEvent:event];
 
+  touches = [self _touchesWithoutCancelledTouches:touches forgettingThem:YES];
   [self _updateTouches:touches withEvent:event];
   [self _dispatchActivePointers:[self _activePointersFromTouches:touches] eventType:RCTPointerEventTypeCancel];
   [self _unregisterTouches:touches];
@@ -871,6 +897,10 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super reset];
 
+#if !TARGET_OS_OSX // [macOS]
+  _cancelledTouches.clear();
+#endif // [macOS]
+
   if (!_activePointers.empty()) {
     std::vector<ActivePointer> activePointers;
     activePointers.reserve(_activePointers.size());
@@ -891,6 +921,67 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   return NO;
 }
+
+#if !TARGET_OS_OSX // [macOS]
+- (void)cancelPointersInView:(UIView *)view
+{
+  NSMutableSet<UITouch *> *touches = [NSMutableSet new];
+  for (const auto &pair : _activePointers) {
+    if ([pair.second.initialComponentView isDescendantOfView:view]) {
+      [touches addObject:pair.first];
+    }
+  }
+
+  if (touches.count > 0) {
+    [self _dispatchActivePointers:[self _activePointersFromTouches:touches] eventType:RCTPointerEventTypeCancel];
+    [self _unregisterTouches:touches];
+    for (UITouch *touch in touches) {
+      _cancelledTouches.insert(touch);
+    }
+    _cancelledTouchesView = view;
+  }
+}
+
+/*
+ * A touch that begins inside the view whose touches were cancelled, while one of those touches is still down,
+ * is part of the gesture that the view took. JavaScript is not told about it. Returns the other touches.
+ */
+- (NSSet<UITouch *> *)_touchesWithoutTouchesBeganInCancelledView:(NSSet<UITouch *> *)touches
+{
+  UIView *cancelledTouchesView = _cancelledTouchesView;
+  if (_cancelledTouches.empty() || cancelledTouchesView == nil) {
+    return touches;
+  }
+
+  NSMutableSet<UITouch *> *remainingTouches = [NSMutableSet setWithCapacity:touches.count];
+  for (UITouch *touch in touches) {
+    if ([touch.view isDescendantOfView:cancelledTouchesView]) {
+      _cancelledTouches.insert(touch);
+    } else {
+      [remainingTouches addObject:touch];
+    }
+  }
+  return remainingTouches;
+}
+
+- (NSSet<UITouch *> *)_touchesWithoutCancelledTouches:(NSSet<UITouch *> *)touches forgettingThem:(BOOL)forgettingThem
+{
+  if (_cancelledTouches.empty()) {
+    return touches;
+  }
+
+  NSMutableSet<UITouch *> *remainingTouches = [NSMutableSet setWithCapacity:touches.count];
+  for (UITouch *touch in touches) {
+    auto iterator = _cancelledTouches.find(touch);
+    if (iterator == _cancelledTouches.end()) {
+      [remainingTouches addObject:touch];
+    } else if (forgettingThem) {
+      _cancelledTouches.erase(iterator);
+    }
+  }
+  return remainingTouches;
+}
+#endif // [macOS]
 
 #pragma mark - Hover callbacks
 
@@ -926,8 +1017,11 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 
   modifierFlags = recognizer.modifierFlags;
 
+  // For hover events, use the current time as we don't have a precise timestamp
+  HighResTimeStamp eventTimestamp = HighResTimeStamp::now();
+
   PointerEvent event = CreatePointerEventFromIncompleteHoverData(
-      pointerId, pointerType, clientLocation, screenLocation, offsetLocation, modifierFlags);
+      pointerId, pointerType, clientLocation, screenLocation, offsetLocation, modifierFlags, eventTimestamp);
 
   SharedTouchEventEmitter eventEmitter = GetTouchEmitterFromView(targetView, offsetLocation);
   if (eventEmitter != nil) {
@@ -944,3 +1038,5 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 #endif // [macOS]
 
 @end
+
+#endif // !TARGET_OS_TV

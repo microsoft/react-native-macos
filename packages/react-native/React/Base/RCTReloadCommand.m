@@ -7,6 +7,8 @@
 
 #import "RCTReloadCommand.h"
 
+#import <os/lock.h>
+
 #import "RCTAssert.h"
 #if !TARGET_OS_OSX // [macOS]
 #import "RCTKeyCommands.h"
@@ -16,6 +18,7 @@
 static NSHashTable<id<RCTReloadListener>> *listeners;
 static NSLock *listenersLock;
 static NSURL *bundleURL;
+static os_unfair_lock bundleURLLock = OS_UNFAIR_LOCK_INIT; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 
 NSString *const RCTTriggerReloadCommandNotification = @"RCTTriggerReloadCommandNotification";
 NSString *const RCTTriggerReloadCommandReasonKey = @"reason";
@@ -48,12 +51,16 @@ void RCTRegisterReloadCommandListener(id<RCTReloadListener> listener)
 void RCTTriggerReloadCommandListeners(NSString *reason)
 {
   [listenersLock lock];
-  [[NSNotificationCenter defaultCenter] postNotificationName:RCTTriggerReloadCommandNotification
-                                                      object:nil
-                                                    userInfo:@{
-                                                      RCTTriggerReloadCommandReasonKey : RCTNullIfNil(reason),
-                                                      RCTTriggerReloadCommandBundleURLKey : RCTNullIfNil(bundleURL)
-                                                    }];
+  os_unfair_lock_lock(&bundleURLLock);
+  NSURL *currentBundleURL = bundleURL;
+  os_unfair_lock_unlock(&bundleURLLock);
+  [[NSNotificationCenter defaultCenter]
+      postNotificationName:RCTTriggerReloadCommandNotification
+                    object:nil
+                  userInfo:@{
+                    RCTTriggerReloadCommandReasonKey : RCTNullIfNil(reason),
+                    RCTTriggerReloadCommandBundleURLKey : RCTNullIfNil(currentBundleURL)
+                  }];
 
   for (id<RCTReloadListener> l in [listeners allObjects]) {
     [l didReceiveReloadCommand];
@@ -63,5 +70,7 @@ void RCTTriggerReloadCommandListeners(NSString *reason)
 
 void RCTReloadCommandSetBundleURL(NSURL *URL)
 {
+  os_unfair_lock_lock(&bundleURLLock);
   bundleURL = URL;
+  os_unfair_lock_unlock(&bundleURLLock);
 }

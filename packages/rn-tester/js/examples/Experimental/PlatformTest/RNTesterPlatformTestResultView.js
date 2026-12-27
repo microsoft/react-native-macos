@@ -12,8 +12,12 @@ import type {
   PlatformTestResult,
   PlatformTestResultStatus,
 } from './RNTesterPlatformTestTypes';
-import type {ListRenderItemInfo, TextStyle} from 'react-native';
-import type {ViewStyleProp} from 'react-native/Libraries/StyleSheet/StyleSheet';
+import type {
+  ListRenderItemInfo,
+  SafeAreaInsets,
+  SafeAreaInsetsChangeEvent,
+  TextStyle,
+} from 'react-native';
 
 import RNTesterPlatformTestMinimizedResultView from './RNTesterPlatformTestMinimizedResultView';
 import RNTesterPlatformTestResultsText from './RNTesterPlatformTestResultsText';
@@ -22,10 +26,10 @@ import {memo, useCallback, useMemo, useState} from 'react';
 import {
   Button,
   FlatList,
+  I18nManager,
   KeyboardAvoidingView,
   Modal,
   Platform,
-  SafeAreaView,
   StyleSheet,
   Switch,
   Text,
@@ -34,14 +38,16 @@ import {
   View,
 } from 'react-native';
 
-const DISPLAY_STATUS_MAPPING: {[PlatformTestResultStatus]: string} = {
+type ViewStyleProp = NonNullable<React.PropOf<View, 'style'>>;
+
+const DISPLAY_STATUS_MAPPING: Record<PlatformTestResultStatus, string> = {
   PASS: 'Pass',
   FAIL: 'Fail',
   ERROR: 'Error',
   SKIPPED: 'Skipped',
 };
 
-type FilterModalProps = $ReadOnly<{
+type FilterModalProps = Readonly<{
   filterText: string,
   setFilterText: (newFilterText: string) => void,
   filterFail: boolean,
@@ -86,7 +92,7 @@ function FilterModalButton(props: FilterModalProps) {
         animationType="fade"
         presentationStyle="overFullScreen"
         transparent={true}>
-        <SafeAreaView style={styles.filterModalRoot}>
+        <View style={styles.filterModalRoot}>
           <KeyboardAvoidingView
             style={styles.filterModalKeyboardAvoidingRoot}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -122,7 +128,7 @@ function FilterModalButton(props: FilterModalProps) {
               </View>
             </View>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </View>
       </Modal>
     </>
   );
@@ -176,10 +182,10 @@ function renderTableRow({item}: ListRenderItemInfo<PlatformTestResult>) {
   return <TableRow testResult={item} />;
 }
 
-type Props = $ReadOnly<{
+type Props = Readonly<{
   numPending: number,
   reset: () => void,
-  results: $ReadOnlyArray<PlatformTestResult>,
+  results: ReadonlyArray<PlatformTestResult>,
   style?: ?ViewStyleProp,
 }>;
 export default function RNTesterPlatformTestResultView(
@@ -229,6 +235,27 @@ export default function RNTesterPlatformTestResultView(
   );
 
   const [resultsExpanded, setResultsExpanded] = useState(false);
+  const [safeAreaInsets, setSafeAreaInsets] = useState<?SafeAreaInsets>(null);
+  const handleSafeAreaInsetsChange = useCallback(
+    (event: SafeAreaInsetsChangeEvent) => {
+      setSafeAreaInsets(event.nativeEvent.insets);
+    },
+    [],
+  );
+  const safeAreaPaddingStyle = useMemo(() => {
+    if (safeAreaInsets == null) {
+      return null;
+    }
+    // Insets are physical edges, but Yoga treats paddingLeft/paddingRight as
+    // start/end when swapLeftAndRightInRTL is on.
+    const swap = I18nManager.isRTL && I18nManager.doLeftAndRightSwapInRTL;
+    return {
+      paddingTop: safeAreaInsets.top,
+      paddingRight: swap ? safeAreaInsets.left : safeAreaInsets.right,
+      paddingBottom: safeAreaInsets.bottom,
+      paddingLeft: swap ? safeAreaInsets.right : safeAreaInsets.left,
+    };
+  }, [safeAreaInsets]);
 
   const handleReset = useCallback(() => {
     setFilterFailStatus(false);
@@ -265,17 +292,21 @@ export default function RNTesterPlatformTestResultView(
         animationType="slide"
         onRequestClose={handleMaximizedPress}
         visible={resultsExpanded}>
-        <SafeAreaView
-          style={{
-            width: '100%',
-            height: '100%',
-            flexDirection: 'column',
-          }}>
+        <View
+          experimental_onSafeAreaInsetsChange={handleSafeAreaInsetsChange}
+          style={[
+            {
+              width: '100%',
+              height: '100%',
+              flexDirection: 'column',
+            },
+            safeAreaPaddingStyle,
+          ]}>
           <View style={styles.resultsHeader}>
             <View style={styles.titleContainer}>
               <Text style={styles.title}>Results</Text>
               <Text style={styles.filteredText}>{filteredNotice}</Text>
-              <Text style={styles.summaryContainer}>
+              <View style={styles.summaryContainer}>
                 <RNTesterPlatformTestResultsText
                   numError={numError}
                   numFail={numFail}
@@ -283,7 +314,7 @@ export default function RNTesterPlatformTestResultView(
                   numPending={numPending}
                   numSkipped={numSkipped}
                 />
-              </Text>
+              </View>
             </View>
             <View style={styles.actionsContainer}>
               <FilterModalButton
@@ -307,7 +338,7 @@ export default function RNTesterPlatformTestResultView(
             <TableHeader />
             <FlatList data={filteredResults} renderItem={renderTableRow} />
           </View>
-        </SafeAreaView>
+        </View>
       </Modal>
     </>
   );
@@ -466,7 +497,7 @@ const styles = StyleSheet.create({
   },
 });
 
-const STATUS_TEXT_STYLE_MAPPING: {[PlatformTestResultStatus]: TextStyle} = {
+const STATUS_TEXT_STYLE_MAPPING: Record<PlatformTestResultStatus, TextStyle> = {
   PASS: styles.passText,
   FAIL: styles.failText,
   ERROR: styles.errorText,

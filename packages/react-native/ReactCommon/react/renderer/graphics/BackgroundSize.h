@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/graphics/ValueUnit.h>
 #include <variant>
 
@@ -28,7 +30,6 @@ struct BackgroundSizeLengthPercentage {
   }
 
   bool operator==(const BackgroundSizeLengthPercentage &other) const = default;
-  bool operator!=(const BackgroundSizeLengthPercentage &other) const = default;
 };
 
 enum class BackgroundSizeKeyword { Cover, Contain };

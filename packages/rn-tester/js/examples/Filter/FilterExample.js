@@ -11,17 +11,25 @@
 'use strict';
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {ViewStyleProp} from 'react-native/Libraries/StyleSheet/StyleSheet';
+import type {StyleProp, ViewStyle} from 'react-native';
 
-import React from 'react';
+import * as React from 'react';
 import {useState} from 'react';
-import {Animated, Button, Image, StyleSheet, Text, View} from 'react-native';
+import {
+  Animated,
+  Button,
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  useAnimatedValue,
+} from 'react-native';
 
 const alphaHotdog = require('../../assets/alpha-hotdog.png');
 const hotdog = require('../../assets/hotdog.jpg');
 
-type Props = $ReadOnly<{
-  style?: ViewStyleProp,
+type Props = Readonly<{
+  style?: StyleProp<ViewStyle>,
   testID?: string,
   imageSource?: number,
 }>;
@@ -101,6 +109,20 @@ const styles = StyleSheet.create({
   verticalContainer: {
     justifyContent: 'space-around',
   },
+  filterOrderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  filterOrderBox: {
+    width: 50,
+    height: 50,
+    backgroundColor: '#32a840',
+  },
+  filterOrderLabel: {
+    flex: 1,
+    marginLeft: 24,
+  },
 });
 
 exports.title = 'Filter';
@@ -127,7 +149,10 @@ exports.examples = [
     name: 'opacity',
     render(): React.Node {
       return (
-        <StaticViewAndImageComparison style={{filter: [{opacity: 0.5}]}} />
+        <StaticViewAndImageComparison
+          style={{filter: [{opacity: 0.5}]}}
+          testID="filter-test-opacity"
+        />
       );
     },
   },
@@ -137,7 +162,10 @@ exports.examples = [
     name: 'contrast',
     render(): React.Node {
       return (
-        <StaticViewAndImageComparison style={{filter: [{contrast: 0.5}]}} />
+        <StaticViewAndImageComparison
+          style={{filter: [{contrast: 0.5}]}}
+          testID="filter-test-contrast"
+        />
       );
     },
   },
@@ -147,7 +175,12 @@ exports.examples = [
     name: 'sepia',
     platform: 'android',
     render(): React.Node {
-      return <StaticViewAndImageComparison style={{filter: [{sepia: 0.5}]}} />;
+      return (
+        <StaticViewAndImageComparison
+          style={{filter: [{sepia: 0.5}]}}
+          testID="filter-test-sepia"
+        />
+      );
     },
   },
   {
@@ -156,7 +189,10 @@ exports.examples = [
     name: 'grayscale',
     render(): React.Node {
       return (
-        <StaticViewAndImageComparison style={{filter: [{grayscale: 0.5}]}} />
+        <StaticViewAndImageComparison
+          style={{filter: [{grayscale: 0.5}]}}
+          testID="filter-test-grayscale"
+        />
       );
     },
   },
@@ -165,7 +201,12 @@ exports.examples = [
     description: 'saturate(4)',
     name: 'saturate',
     render(): React.Node {
-      return <StaticViewAndImageComparison style={{filter: [{saturate: 4}]}} />;
+      return (
+        <StaticViewAndImageComparison
+          style={{filter: [{saturate: 4}]}}
+          testID="filter-test-saturate"
+        />
+      );
     },
   },
   {
@@ -176,6 +217,7 @@ exports.examples = [
       return (
         <StaticViewAndImageComparison
           style={{filter: [{hueRotate: '-90deg'}]}}
+          testID="filter-test-hue-rotate"
         />
       );
     },
@@ -186,7 +228,12 @@ exports.examples = [
     name: 'invert',
     platform: 'android',
     render(): React.Node {
-      return <StaticViewAndImageComparison style={{filter: [{invert: 0.7}]}} />;
+      return (
+        <StaticViewAndImageComparison
+          style={{filter: [{invert: 0.7}]}}
+          testID="filter-test-invert"
+        />
+      );
     },
   },
   {
@@ -253,6 +300,15 @@ exports.examples = [
     },
   },
   {
+    title: 'Filter order',
+    description:
+      'Filters apply in the order they are written, and a repeated filter applies again',
+    name: 'filter-order',
+    render(): React.Node {
+      return <FilterOrderExample />;
+    },
+  },
+  {
     title: 'Filters with state updates',
     description: 'Turn brightness(1.5) on and off every 5 seconds',
     render(): React.Node {
@@ -277,8 +333,28 @@ exports.examples = [
   },
 ] as Array<RNTesterModuleExample>;
 
+const FILTER_ORDER_CASES = [
+  'drop-shadow(8px 8px 0px red) grayscale(1)',
+  'grayscale(1) drop-shadow(8px 8px 0px red)',
+  'drop-shadow(8px 8px 0px red) drop-shadow(8px 8px 0px blue)',
+  'hue-rotate(90deg) saturate(1) contrast(1) blur(0.5px) drop-shadow(8px 8px 0px red) grayscale(1)',
+];
+
+function FilterOrderExample(): React.Node {
+  return (
+    <View testID="filter-test-order">
+      {FILTER_ORDER_CASES.map(filter => (
+        <View key={filter} style={styles.filterOrderRow}>
+          <View style={[styles.filterOrderBox, {filter}]} />
+          <Text style={styles.filterOrderLabel}>{filter}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const AnimatedBlurExample = () => {
-  const animatedValue = React.useRef(new Animated.Value(0)).current;
+  const animatedValue = useAnimatedValue(0);
   const [isBlurred, setIsBlurred] = React.useState(false);
 
   const onPress = () => {
@@ -294,8 +370,10 @@ const AnimatedBlurExample = () => {
       <Button
         onPress={onPress}
         title={isBlurred ? 'Remove Blur' : 'Animate Blur'}
+        testID="animated-blur-button"
       />
       <Animated.View
+        testID="animated-blur-view"
         style={[
           {
             filter: [{blur: animatedValue}],

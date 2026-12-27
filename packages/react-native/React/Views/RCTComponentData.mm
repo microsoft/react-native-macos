@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
+
 #import "RCTComponentData.h"
 
 #import <objc/message.h>
@@ -44,7 +46,6 @@ static SEL selectorForType(NSString *type)
 }
 
 @synthesize manager = _manager;
-@synthesize bridgelessViewManager = _bridgelessViewManager;
 
 - (instancetype)initWithManagerClass:(Class)managerClass
                               bridge:(RCTBridge *)bridge
@@ -62,21 +63,12 @@ static SEL selectorForType(NSString *type)
   return self;
 }
 
-- (BOOL)isBridgeMode
-{
-  // If we are in bridge mode, the bridge is RCTBridge
-  // If we are bridgeless, the bridge is RCTBridgeProxy
-  return [_bridge isKindOfClass:[RCTBridge class]];
-}
-
 - (RCTViewManager *)manager
 {
-  if ((_manager == nullptr) && [self isBridgeMode]) {
+  if (_manager == nullptr) {
     _manager = [_bridge moduleForClass:_managerClass];
-  } else if ((_manager == nullptr) && (_bridgelessViewManager == nullptr)) {
-    _bridgelessViewManager = [_bridge moduleForClass:_managerClass];
   }
-  return (_manager != nullptr) ? _manager : _bridgelessViewManager;
+  return _manager;
 }
 
 RCT_NOT_IMPLEMENTED(-(instancetype)init)
@@ -89,7 +81,9 @@ RCT_NOT_IMPLEMENTED(-(instancetype)init)
   view.reactTag = tag;
   view.rootTag = rootTag;
 #if !TARGET_OS_OSX // [macOS]
+#if !TARGET_OS_TV
   view.multipleTouchEnabled = YES;
+#endif
   view.userInteractionEnabled = YES; // required for touch handling
   view.layer.allowsGroupOpacity = YES; // required for touch handling
 #endif // [macOS]
@@ -272,8 +266,7 @@ static RCTPropBlock createNSInvocationSetter(NSMethodSignature *typeSignature, S
         type == NSSelectorFromString(@"RCTDirectEventBlock:") ||
         type == NSSelectorFromString(@"RCTCapturingEventBlock:")) {
       // Special case for event handlers
-      setterBlock = createEventSetter(
-          name, setter, self.eventInterceptor, [self isBridgeMode] ? _bridge.eventDispatcher : _eventDispatcher);
+      setterBlock = createEventSetter(name, setter, self.eventInterceptor, _eventDispatcher);
     } else {
       // Ordinary property handlers
       NSMethodSignature *typeSignature = [[RCTConvert class] methodSignatureForSelector:type];
@@ -544,7 +537,7 @@ NSString *RCTViewManagerModuleNameForClass(Class managerClass)
   // We want to get rid of RCT and RK prefixes, but a lot of JS code still references
   // view names by prefix. So, while RCTBridgeModuleNameForClass now drops these
   // prefixes by default, we'll still keep them around here.
-  NSString *name = [managerClass moduleName];
+  NSString *name = [managerClass respondsToSelector:@selector(moduleName)] ? [managerClass moduleName] : nil;
   if (name.length == 0) {
     name = NSStringFromClass(managerClass);
   }
@@ -561,3 +554,5 @@ NSString *RCTViewManagerModuleNameForClass(Class managerClass)
 }
 
 @end
+
+#endif // RCT_REMOVE_LEGACY_COMPONENT_INTEROP

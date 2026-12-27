@@ -8,14 +8,33 @@
  * @format
  */
 
+import type {CoverageMap} from '../runner/coverage/types.flow';
 import type {BenchmarkResult} from '../src/Benchmark';
-import type {SnapshotConfig, TestSnapshotResults} from './snapshotContext';
+import type {ScreenshotResult} from './ScreenshotContext';
+import type {
+  SnapshotConfig,
+  TestInlineSnapshotResults,
+  TestSnapshotResults,
+} from './snapshotContext';
 
 import {getConstants} from '../src/Constants';
 import expect from './expect';
-import {createMockFunction} from './mocks';
+import {
+  clearAllMocks,
+  createMockFunction,
+  isMockFunction,
+  replaceProperty,
+  resetAllMocks,
+  restoreAllMocks,
+  spyOn,
+} from './mocks';
 import patchWeakRef from './patchWeakRef';
-import {setupSnapshotConfig, snapshotContext} from './snapshotContext';
+import {screenshotContext} from './ScreenshotContext';
+import {
+  ScreenshotSnapshotError,
+  setupSnapshotConfig,
+  snapshotContext,
+} from './snapshotContext';
 
 export type TestCaseResult = {
   ancestorTitles: Array<string>,
@@ -24,9 +43,12 @@ export type TestCaseResult = {
   status: 'passed' | 'failed' | 'pending',
   duration: number,
   failureMessages: Array<string>,
-  failureDetails: Array<FailureDetail>,
+  screenshotFailureMessages?: Array<string | null>,
+  failureDetails: Array<?FailureDetail | null>,
   numPassingAsserts: number,
   snapshotResults: TestSnapshotResults,
+  inlineSnapshotResults: TestInlineSnapshotResults,
+  screenshotResults: Array<ScreenshotResult>,
   // location: string,
 };
 
@@ -35,8 +57,6 @@ export type FailureDetail = {
   stack?: string,
   cause?: FailureDetail,
 };
-
-export opaque type CoverageMap = mixed;
 
 export type TestSuiteResult =
   | {
@@ -56,7 +76,7 @@ type Spec = {
   ...FocusState,
   title: string,
   parentContext: Context,
-  implementation: () => mixed,
+  implementation: () => unknown,
 };
 
 type Suite = Spec | Context;
@@ -89,7 +109,7 @@ const globalModifiers: Array<'focused' | 'skipped'> = [];
 
 const globalDescribe = (global.describe = (
   title: string,
-  implementation: () => mixed,
+  implementation: () => unknown,
 ) => {
   const parentContext = currentContext;
   const {focused, skipped} = getFocusState();
@@ -139,7 +159,7 @@ function getFocusState(): {focused: boolean, skipped: boolean} {
 const globalIt =
   (global.it =
   global.test =
-    (title: string, implementation: () => mixed) => {
+    (title: string, implementation: () => unknown) => {
       const {focused, skipped} = getFocusState();
       currentContext.children.push({
         title,
@@ -153,7 +173,7 @@ const globalIt =
 // $FlowExpectedError[prop-missing]
 global.fdescribe = global.describe.only = (
   title: string,
-  implementation: () => mixed,
+  implementation: () => unknown,
 ) => {
   globalModifiers.push('focused');
   globalDescribe(title, implementation);
@@ -165,7 +185,7 @@ global.it.only =
   global.fit =
   // $FlowExpectedError[prop-missing]
   global.test.only =
-    (title: string, implementation: () => mixed) => {
+    (title: string, implementation: () => unknown) => {
       globalModifiers.push('focused');
       globalIt(title, implementation);
       globalModifiers.pop();
@@ -174,7 +194,7 @@ global.it.only =
 // $FlowExpectedError[prop-missing]
 global.xdescribe = global.describe.skip = (
   title: string,
-  implementation: () => mixed,
+  implementation: () => unknown,
 ) => {
   globalModifiers.push('skipped');
   globalDescribe(title, implementation);
@@ -187,7 +207,7 @@ global.it.skip =
   // $FlowExpectedError[prop-missing]
   global.test.skip =
   global.xtest =
-    (title: string, implementation: () => mixed) => {
+    (title: string, implementation: () => unknown) => {
       globalModifiers.push('skipped');
       globalIt(title, implementation);
       globalModifiers.pop();
@@ -195,6 +215,21 @@ global.it.skip =
 
 global.jest = {
   fn: createMockFunction,
+  isMockFunction,
+  replaceProperty,
+  spyOn,
+  clearAllMocks() {
+    clearAllMocks();
+    return global.jest;
+  },
+  resetAllMocks() {
+    resetAllMocks();
+    return global.jest;
+  },
+  restoreAllMocks() {
+    restoreAllMocks();
+    return global.jest;
+  },
 };
 
 global.expect = expect;
@@ -318,45 +353,58 @@ function runSpec(spec: Spec): TestCaseResult {
     failureDetails: [],
     numPassingAsserts: 0,
     snapshotResults: {},
+    inlineSnapshotResults: [],
+    screenshotResults: [],
   };
 
   if (!shouldRunSuite(spec)) {
     return result;
   }
 
-  let status: 'passed' | 'failed' | 'pending';
-  let error: mixed;
+  const errors: Array<unknown> = [];
 
   const start = Date.now();
   snapshotContext.setTargetTest(result.fullName);
+  screenshotContext.setTargetTest(result.fullName);
 
   try {
     invokeHooks(spec.parentContext, 'beforeEachHooks');
     spec.implementation();
-    invokeHooks(spec.parentContext, 'afterEachHooks');
-
-    status = 'passed';
-  } catch (e: mixed) {
-    error = e;
-    status = 'failed';
+  } catch (e: unknown) {
+    errors.push(e);
   }
 
-  result.status = status;
+  try {
+    invokeHooks(spec.parentContext, 'afterEachHooks');
+  } catch (e: unknown) {
+    errors.push(e);
+  }
+
+  result.status = errors.length === 0 ? 'passed' : 'failed';
   result.duration = Date.now() - start;
-  if (status === 'failed' && error != null) {
+  for (const error of errors) {
     if (error instanceof Error) {
-      result.failureMessages = [error.stack ?? error.message ?? String(error)];
-      result.failureDetails = [serializeError(error)];
+      result.failureMessages.push(
+        error.stack ?? error.message ?? String(error),
+      );
+      result.failureDetails.push(serializeError(error));
     } else {
-      result.failureMessages = [`Non-error value thrown: ${String(error)}`];
-      result.failureDetails = [];
+      result.failureMessages.push(`Non-error value thrown: ${String(error)}`);
+      result.failureDetails.push(null);
     }
-  } else {
-    result.failureMessages = [];
-    result.failureDetails = [];
+  }
+
+  if (errors.some(error => error instanceof ScreenshotSnapshotError)) {
+    result.screenshotFailureMessages = errors.map(error =>
+      error instanceof ScreenshotSnapshotError
+        ? error.getPreviewMessage()
+        : null,
+    );
   }
 
   result.snapshotResults = snapshotContext.getSnapshotResults();
+  result.inlineSnapshotResults = snapshotContext.getInlineSnapshotResults();
+  result.screenshotResults = screenshotContext.getResults();
   return result;
 }
 
@@ -394,7 +442,7 @@ function runSuite(suite: Suite): TestCaseResult[] {
 function reportTestSuiteResult(testSuiteResult: TestSuiteResult): void {
   // Force the import of the native module to be lazy
   const NativeFantom =
-    require('react-native/src/private/testing/fantom/specs/NativeFantom').default;
+    require('../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom').default;
 
   NativeFantom.reportTestSuiteResultsJSON(
     JSON.stringify({
@@ -407,14 +455,14 @@ function reportTestSuiteResult(testSuiteResult: TestSuiteResult): void {
 export function reportBenchmarkResult(result: BenchmarkResult): void {
   // Force the import of the native module to be lazy
   const NativeFantom =
-    require('react-native/src/private/testing/fantom/specs/NativeFantom').default;
+    require('../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom').default;
   NativeFantom.reportTestSuiteResultsJSON(JSON.stringify(result));
 }
 
 function validateEmptyMessageQueue(): void {
   // Force the import of the native module to be lazy
   const NativeFantom =
-    require('react-native/src/private/testing/fantom/specs/NativeFantom').default;
+    require('../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom').default;
 
   NativeFantom.validateEmptyMessageQueue();
 }
@@ -438,12 +486,13 @@ function runTest(): Array<TestCaseResult> {
 
   // Force the import of the native module to be lazy
   const NativeFantom =
-    require('react-native/src/private/testing/fantom/specs/NativeFantom').default;
+    require('../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom').default;
 
   try {
     NativeFantom.startJSSamplingProfiler();
   } catch (e) {
     console.error('Could not start JS sampling profiler', e);
+    throw e;
   }
 
   try {

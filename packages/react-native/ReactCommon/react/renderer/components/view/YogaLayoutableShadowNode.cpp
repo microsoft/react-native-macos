@@ -13,7 +13,6 @@
 #include <react/featureflags/ReactNativeFeatureFlags.h>
 #include <react/renderer/components/view/LayoutConformanceShadowNode.h>
 #include <react/renderer/components/view/ViewProps.h>
-#include <react/renderer/components/view/ViewShadowNode.h>
 #include <react/renderer/components/view/conversions.h>
 #include <react/renderer/core/ComponentDescriptor.h>
 #include <react/renderer/core/LayoutConstraints.h>
@@ -62,7 +61,7 @@ static int FabricDefaultYogaLog(
   return size_s;
 }
 
-thread_local LayoutContext threadLocalLayoutContext;
+constinit thread_local LayoutContext threadLocalLayoutContext;
 
 YogaLayoutableShadowNode::YogaLayoutableShadowNode(
     const ShadowNodeFragment& fragment,
@@ -100,38 +99,43 @@ YogaLayoutableShadowNode::YogaLayoutableShadowNode(
       yogaNode_(
           static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode)
               .yogaNode_) {
-// Note, cloned `yoga::Node` instance (copied using copy-constructor) inherits
-// dirty flag, measure function, and other properties being set originally in
-// the `YogaLayoutableShadowNode` constructor above.
-
-// There is a known race condition when background executor is enabled, where
-// a tree may be laid out on the Fabric background thread concurrently with
-// the ShadowTree being created on the JS thread. This assert can be
-// re-enabled after disabling background executor everywhere.
-#if 0
-  react_native_assert(YGNodeIsDirty(&static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode)
-              .yogaNode_) == YGNodeIsDirty(&yogaNode_) &&
+  // Note, cloned `yoga::Node` instance (copied using copy-constructor)
+  // inherits dirty flag, measure function, and other properties being set
+  // originally in the `YogaLayoutableShadowNode` constructor above.
+  react_native_assert(
+      YGNodeIsDirty(
+          &static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode)
+               .yogaNode_) == YGNodeIsDirty(&yogaNode_) &&
       "Yoga node must inherit dirty flag.");
-#endif
-  if (!getTraits().check(ShadowNodeTraits::Trait::LeafYogaNode)) {
-    for (auto& child : getChildren()) {
-      if (auto layoutableChild =
-              std::dynamic_pointer_cast<const YogaLayoutableShadowNode>(
-                  child)) {
-        yogaLayoutableChildren_.push_back(std::move(layoutableChild));
-      }
-    }
+  if (!getTraits().check(ShadowNodeTraits::Trait::LeafYogaNode) &&
+      !fragment.children) {
+    // Children unchanged: copy the filtered list directly from the source,
+    // skipping per-child dynamic_pointer_cast. When fragment.children is set,
+    // updateYogaChildren() below rebuilds the vector from the new children
+    // list — populating it here would be immediately discarded.
+    yogaLayoutableChildren_ =
+        static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode)
+            .yogaLayoutableChildren_;
   }
 
   YGConfigConstRef previousConfig =
       &static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode)
            .yogaConfig_;
 
+  // An unowned source can be appended and laid out again after this clone is
+  // committed (React does this when it shows a hidden subtree again), so it
+  // must not keep owning the children it now shares with this clone.
+  auto& sourceYogaNode =
+      static_cast<const YogaLayoutableShadowNode&>(sourceShadowNode).yogaNode_;
+  if (YGNodeGetOwner(&sourceYogaNode) == nullptr) {
+    updateYogaChildrenOwnersIfNeeded(sourceYogaNode);
+  }
+
   YGNodeSetContext(&yogaNode_, this);
   yogaNode_.setOwner(nullptr);
   YGNodeSetConfig(
       &yogaNode_, &initializeYogaConfig(yogaConfig_, previousConfig));
-  updateYogaChildrenOwnersIfNeeded();
+  updateYogaChildrenOwnersIfNeeded(yogaNode_);
 
   // We do not need to reconfigure this subtree before the next layout pass if
   // the previous node with the same props and children has already been
@@ -278,7 +282,7 @@ void YogaLayoutableShadowNode::replaceChild(
     return;
   }
 
-  bool suggestedIndexAccurate = suggestedIndex >= 0 &&
+  bool suggestedIndexAccurate =
       suggestedIndex < yogaLayoutableChildren_.size() &&
       yogaLayoutableChildren_[suggestedIndex].get() == layoutableOldChild;
 
@@ -325,13 +329,42 @@ bool YogaLayoutableShadowNode::shouldNewRevisionDirtyMeasurement(
   return true;
 }
 
-void YogaLayoutableShadowNode::updateYogaChildrenOwnersIfNeeded() {
-  for (auto& childYogaNode : yogaNode_.getChildren()) {
-    if (YGNodeGetOwner(childYogaNode) == &yogaNode_) {
-      childYogaNode->setOwner(
-          reinterpret_cast<yoga::Node*>(0xBADC0FFEE0DDF00D));
+// Detects the ABA scenario where a freshly-allocated `yogaNode_` happens
+// to land at the same address a previous parent occupied. After such a
+// realloc, any Yoga child whose owner pointer still equals `&yogaNode_`
+// is a stale match — yoga would mistake it for "owned by us" and skip the
+// clone-on-write check. We rewrite those spurious owner pointers to a
+// recognisable sentinel so the next `YGNodeGetOwner(child) == this` check
+// correctly returns false and yoga clones the child as it would for any
+// foreign tree.
+//
+// No-op in the common case: right after a clone, children's owner
+// pointers still reference the source node, not us.
+/*static*/ void YogaLayoutableShadowNode::updateYogaChildrenOwnersIfNeeded(
+    yoga::Node& yogaNode) {
+  // Magic constant intentionally recognisable in debuggers when the address
+  // pops up. `reinterpret_cast` is not constexpr, so this is a runtime-
+  // initialised function-local static.
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
+  static auto* const kDetachedYogaNodeOwnerSentinel =
+      reinterpret_cast<yoga::Node*>(0xBADC0FFEE0DDF000ULL);
+  // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+  for (auto& childYogaNode : yogaNode.getChildren()) {
+    if (YGNodeGetOwner(childYogaNode) == &yogaNode) {
+      childYogaNode->setOwner(kDetachedYogaNodeOwnerSentinel);
     }
   }
+}
+
+// Every clone gets its own Yoga config, and `setConfig()` re-aligns the
+// layout's `configVersion` with it, so that field says nothing about whether
+// two nodes carry the same layout. Everything else has to match.
+static bool hasSameLayoutResults(
+    const yoga::Node& yogaNode,
+    const yoga::Node& otherYogaNode) {
+  auto layout = yogaNode.getLayout();
+  layout.configVersion = otherYogaNode.getLayout().configVersion;
+  return layout == otherYogaNode.getLayout();
 }
 
 void YogaLayoutableShadowNode::updateYogaChildren() {
@@ -344,11 +377,21 @@ void YogaLayoutableShadowNode::updateYogaChildren() {
   bool isClean = !YGNodeIsDirty(&yogaNode_) &&
       getChildren().size() == YGNodeGetChildCount(&yogaNode_);
 
-  auto oldYogaChildren =
-      isClean ? yogaNode_.getChildren() : std::vector<yoga::Node*>{};
+  // A `display: none` node is laid out with zero size whatever its children
+  // are, so its children can't make its layout stale. Yoga never cleans the
+  // descendants of a hidden node either, so a child that was created or
+  // changed while the node was hidden stays dirty until the node is shown.
+  // Comparing children here would dirty the hidden node, and every ancestor
+  // up to the root, on every commit that clones it. Showing the node again
+  // changes its style, which dirties it in `updateYogaProps`.
+  bool isHidden = yogaNode_.style().display() == yoga::Display::None;
+
+  auto oldYogaChildren = isClean && !isHidden ? yogaNode_.getChildren()
+                                              : std::vector<yoga::Node*>{};
 
   yogaNode_.setChildren({});
   yogaLayoutableChildren_.clear();
+  yogaLayoutableChildren_.reserve(getChildren().size());
 
   for (size_t i = 0; i < getChildren().size(); i++) {
     if (auto yogaLayoutableChild =
@@ -357,14 +400,17 @@ void YogaLayoutableShadowNode::updateYogaChildren() {
       appendYogaChild(yogaLayoutableChild);
       adoptYogaChild(i);
 
-      if (isClean) {
+      if (isClean && !isHidden) {
         auto yogaChildIndex = yogaLayoutableChildren_.size() - 1;
         auto& oldYogaChildNode = *oldYogaChildren.at(yogaChildIndex);
         auto& newYogaChildNode =
             yogaLayoutableChildren_.at(yogaChildIndex)->yogaNode_;
 
+        // A clean child styled the same can still carry another layout, e.g. a
+        // revision zeroed out under a `display: none` clone of this node.
         isClean = isClean && !newYogaChildNode.isDirty() &&
-            (newYogaChildNode.style() == oldYogaChildNode.style());
+            (newYogaChildNode.style() == oldYogaChildNode.style()) &&
+            hasSameLayoutResults(newYogaChildNode, oldYogaChildNode);
       }
     }
   }
@@ -388,6 +434,10 @@ void YogaLayoutableShadowNode::updateYogaProps() {
   }
 
   yogaNode_.setStyle(styleResult);
+  // A style rebuilt from the props lacks what `configureYogaTree` applies to
+  // it, such as the left and right swap in RTL, so the node needs configuring
+  // again.
+  yogaTreeHasBeenConfigured_ = false;
   if (getTraits().check(ShadowNodeTraits::ViewKind)) {
     auto& viewProps = static_cast<const ViewProps&>(*props_);
     // https://developer.mozilla.org/en-US/docs/Web/CSS/Containing_block#identifying_the_containing_block
@@ -395,6 +445,17 @@ void YogaLayoutableShadowNode::updateYogaProps() {
         viewProps.transform != Transform::Identity() ||
         !viewProps.filter.empty();
     YGNodeSetAlwaysFormsContainingBlock(&yogaNode_, alwaysFormsContainingBlock);
+  }
+
+  switch (YGNodeStyleGetOverflow(&yogaNode_)) {
+    case YGOverflowVisible:
+      ShadowNode::traits_.unset(ShadowNodeTraits::Trait::FormsContentClip);
+      break;
+    case YGOverflowHidden:
+    case YGOverflowScroll:
+    case YGOverflowClip:
+      ShadowNode::traits_.set(ShadowNodeTraits::Trait::FormsContentClip);
+      break;
   }
 
   if (YGNodeStyleGetDisplay(&yogaNode_) == YGDisplayContents) {
@@ -440,6 +501,27 @@ void YogaLayoutableShadowNode::updateYogaProps() {
   if (props.paddingBlock.isDefined()) {
     result.setPadding(yoga::Edge::Vertical, props.paddingBlock);
   }
+  // Yoga has no block-start or block-end edge. Setting the physical edges
+  // makes these win over `paddingTop` and `paddingBottom`, as Yoga's `Start`
+  // and `End` win over `Left` and `Right`.
+  if (props.paddingBlockStart.isDefined()) {
+    result.setPadding(yoga::Edge::Top, props.paddingBlockStart);
+  }
+  if (props.paddingBlockEnd.isDefined()) {
+    result.setPadding(yoga::Edge::Bottom, props.paddingBlockEnd);
+  }
+  if (props.borderBlockWidth.isDefined()) {
+    result.setBorder(yoga::Edge::Vertical, props.borderBlockWidth);
+  }
+  if (props.borderInlineWidth.isDefined()) {
+    result.setBorder(yoga::Edge::Horizontal, props.borderInlineWidth);
+  }
+  if (props.borderInlineStartWidth.isDefined()) {
+    result.setBorder(yoga::Edge::Start, props.borderInlineStartWidth);
+  }
+  if (props.borderInlineEndWidth.isDefined()) {
+    result.setBorder(yoga::Edge::End, props.borderInlineEndWidth);
+  }
 
   // Aliases without precedence
   if (result.position(yoga::Edge::Bottom).isUndefined()) {
@@ -454,11 +536,11 @@ void YogaLayoutableShadowNode::updateYogaProps() {
   if (result.margin(yoga::Edge::Bottom).isUndefined()) {
     result.setMargin(yoga::Edge::Bottom, props.marginBlockEnd);
   }
-  if (result.padding(yoga::Edge::Top).isUndefined()) {
-    result.setPadding(yoga::Edge::Top, props.paddingBlockStart);
+  if (result.border(yoga::Edge::Top).isUndefined()) {
+    result.setBorder(yoga::Edge::Top, props.borderBlockStartWidth);
   }
-  if (result.padding(yoga::Edge::Bottom).isUndefined()) {
-    result.setPadding(yoga::Edge::Bottom, props.paddingBlockEnd);
+  if (result.border(yoga::Edge::Bottom).isUndefined()) {
+    result.setBorder(yoga::Edge::Bottom, props.borderBlockEndWidth);
   }
 
   return result;
@@ -466,6 +548,7 @@ void YogaLayoutableShadowNode::updateYogaProps() {
 
 void YogaLayoutableShadowNode::configureYogaTree(
     float pointScaleFactor,
+    Float fontSizeMultiplier,
     YGErrata defaultErrata,
     bool swapLeftAndRight) {
   ensureUnsealed();
@@ -474,6 +557,18 @@ void YogaLayoutableShadowNode::configureYogaTree(
   YGErrata errata = resolveErrata(defaultErrata);
   YGConfigSetErrata(&yogaConfig_, errata);
   YGConfigSetPointScaleFactor(&yogaConfig_, pointScaleFactor);
+
+  // A measurable node's measurement depends on `fontSizeMultiplier`, but unlike
+  // `pointScaleFactor` it is not part of the Yoga config, so a change does not
+  // invalidate Yoga's layout cache. Dirty the node when it changes to force
+  // re-measurement. We propagate up to the root so an unchanged, still-cached
+  // ancestor isn't skipped by `calculateLayoutInternal` before reaching us. An
+  // owner that is already dirty stops it; the child loop below covers that.
+  if (getTraits().check(ShadowNodeTraits::Trait::MeasurableYogaNode) &&
+      !floatEquality(
+          getLayoutMetrics().fontSizeMultiplier, fontSizeMultiplier)) {
+    yogaNode_.markDirtyAndPropagate();
+  }
 
   // TODO: `swapLeftAndRight` modified backing props and cannot be undone
   if (swapLeftAndRight) {
@@ -493,6 +588,8 @@ void YogaLayoutableShadowNode::configureYogaTree(
 
     if (child.yogaTreeHasBeenConfigured_ &&
         childLayoutMetrics.pointScaleFactor == pointScaleFactor &&
+        floatEquality(
+            childLayoutMetrics.fontSizeMultiplier, fontSizeMultiplier) &&
         childLayoutMetrics.wasLeftAndRightSwapped == swapLeftAndRight &&
         childErrata == child.resolveErrata(errata)) {
       continue;
@@ -501,20 +598,55 @@ void YogaLayoutableShadowNode::configureYogaTree(
     if (doesOwn(child)) {
       auto& mutableChild = const_cast<YogaLayoutableShadowNode&>(child);
       mutableChild.configureYogaTree(
-          pointScaleFactor, child.resolveErrata(errata), swapLeftAndRight);
+          pointScaleFactor,
+          fontSizeMultiplier,
+          child.resolveErrata(errata),
+          swapLeftAndRight);
     } else {
       cloneChildInPlace(i).configureYogaTree(
-          pointScaleFactor, errata, swapLeftAndRight);
+          pointScaleFactor, fontSizeMultiplier, errata, swapLeftAndRight);
+    }
+
+    // An in-place clone can come back dirty without dirtying this node, from
+    // `setSize()` in a descriptor's `adopt()` or from `completeClone()`.
+    // Apply the rule of `updateYogaChildren()` so Yoga doesn't skip it.
+    const auto& updatedYogaNode = yogaLayoutableChildren_[i]->yogaNode_;
+    if (updatedYogaNode.isDirty() && !yogaNode_.isDirty() &&
+        yogaNode_.style().display() != yoga::Display::None) {
+      yogaNode_.setDirty(true);
     }
   }
 }
 
 YGErrata YogaLayoutableShadowNode::resolveErrata(YGErrata defaultErrata) const {
-  if (auto layoutConformanceNode =
-          dynamic_cast<const LayoutConformanceShadowNode*>(this)) {
-    switch (layoutConformanceNode->getConcreteProps().mode) {
-      case LayoutConformance::Strict:
-        return YGErrataNone;
+  // This runs for every child on every layout, and almost no node is a
+  // LayoutConformance node, so a failing `dynamic_cast` would be the common
+  // case. The class is final and its component name is defined once, in
+  // LayoutConformanceShadowNode.cpp, so comparing component handles is
+  // equivalent.
+  if (getComponentHandle() == LayoutConformanceShadowNode::Handle()) {
+    const auto& layoutConformanceNode =
+        static_cast<const LayoutConformanceShadowNode&>(*this);
+    switch (layoutConformanceNode.getConcreteProps().mode) {
+      case LayoutConformance::Strict: {
+        auto errata = YGErrataNone;
+        // Automatic minimum sizing follows CSS Flexbox §4.5, but its probe
+        // invokes measure callbacks with `AtMost 0`, which can expose bugs in
+        // platform measurement overrides. Keep it opt-in independently of
+        // strict conformance and percentage-height resolution.
+        if (!ReactNativeFeatureFlags::enableFlexboxAutoMinSizeInStrictMode()) {
+          errata |= YGErrataMinSizeUndefinedInsteadOfAuto;
+        }
+        if (!ReactNativeFeatureFlags::
+                enablePercentHeightAgainstDefiniteOwnerInStrictMode()) {
+          errata |= YGErrataPercentHeightAgainstIndefiniteOwner;
+        }
+        if (!ReactNativeFeatureFlags::
+                enableFlexItemPercentMinMaxAgainstContainerInStrictMode()) {
+          errata |= YGErrataFlexItemPercentMinMaxAgainstContainerOwner;
+        }
+        return errata;
+      }
       case LayoutConformance::Compatibility:
         return YGErrataAll;
     }
@@ -543,11 +675,21 @@ YogaLayoutableShadowNode& YogaLayoutableShadowNode::cloneChildInPlace(
 void YogaLayoutableShadowNode::setSize(Size size) const {
   ensureUnsealed();
 
-  auto style = yogaNode_.style();
-  style.setDimension(
-      yoga::Dimension::Width, yoga::StyleSizeLength::points(size.width));
-  style.setDimension(
-      yoga::Dimension::Height, yoga::StyleSizeLength::points(size.height));
+  auto width = yoga::StyleSizeLength::points(size.width);
+  auto height = yoga::StyleSizeLength::points(size.height);
+
+  // Component descriptors call this from `adopt`, which runs on every clone.
+  // Dirtying the node when nothing changed would make every commit that clones
+  // it re-run layout over the whole tree.
+  const auto& currentStyle = yogaNode_.style();
+  if (width == currentStyle.dimension(yoga::Dimension::Width) &&
+      height == currentStyle.dimension(yoga::Dimension::Height)) {
+    return;
+  }
+
+  auto style = currentStyle;
+  style.setDimension(yoga::Dimension::Width, width);
+  style.setDimension(yoga::Dimension::Height, height);
   yogaNode_.setStyle(style);
   yogaNode_.setDirty(true);
 }
@@ -581,7 +723,12 @@ void YogaLayoutableShadowNode::setPositionType(
     YGPositionType positionType) const {
   ensureUnsealed();
 
-  auto style = yogaNode_.style();
+  const auto& currentStyle = yogaNode_.style();
+  if (currentStyle.positionType() == yoga::scopedEnum(positionType)) {
+    return;
+  }
+
+  auto style = currentStyle;
   style.setPositionType(yoga::scopedEnum(positionType));
   yogaNode_.setStyle(style);
   yogaNode_.setDirty(true);
@@ -601,6 +748,7 @@ void YogaLayoutableShadowNode::layoutTree(
     TraceSection s2("YogaLayoutableShadowNode::configureYogaTree");
     configureYogaTree(
         layoutContext.pointScaleFactor,
+        layoutContext.fontSizeMultiplier,
         YGErrataAll /*defaultErrata*/,
         swapLeftAndRight);
   }
@@ -666,6 +814,7 @@ void YogaLayoutableShadowNode::layoutTree(
   if (yogaNode_.getHasNewLayout()) {
     auto layoutMetrics = layoutMetricsFromYogaNode(yogaNode_);
     layoutMetrics.pointScaleFactor = layoutContext.pointScaleFactor;
+    layoutMetrics.fontSizeMultiplier = layoutContext.fontSizeMultiplier;
     layoutMetrics.wasLeftAndRightSwapped = swapLeftAndRight;
     setLayoutMetrics(layoutMetrics);
     yogaNode_.setHasNewLayout(false);
@@ -708,14 +857,18 @@ void YogaLayoutableShadowNode::layout(LayoutContext layoutContext) {
       // node exclusively ownes the child node).
       react_native_assert(YGNodeGetOwner(childYogaNode) == &yogaNode_);
 
-      // We are about to mutate layout metrics of the node.
-      childNode.ensureUnsealed();
+      // `setLayoutMetrics` below enforces the seal when the metrics change.
+      // Identical metrics on a node shared with a sealed tree are a no-op,
+      // not a mutation.
 
       auto newLayoutMetrics = layoutMetricsFromYogaNode(*childYogaNode);
       newLayoutMetrics.pointScaleFactor = layoutContext.pointScaleFactor;
+      newLayoutMetrics.fontSizeMultiplier = layoutContext.fontSizeMultiplier;
+      // Store the swap that `configureYogaTree` applied, which comes from the
+      // root, not this node's direction. Otherwise a `direction` override never
+      // matches the skip check there and is configured again on every pass.
       newLayoutMetrics.wasLeftAndRightSwapped =
-          layoutContext.swapLeftAndRightInRTL &&
-          newLayoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
+          layoutMetrics_.wasLeftAndRightSwapped;
 
       // Child node's layout has changed. When a node is added to
       // `affectedNodes`, onLayout event is called on the component. Comparing
@@ -762,9 +915,8 @@ Rect YogaLayoutableShadowNode::getContentBounds() const {
 
     auto layoutMetricsWithOverflowInset = childNode.getLayoutMetrics();
     if (layoutMetricsWithOverflowInset.displayType != DisplayType::None) {
-      auto viewChildNode = dynamic_cast<const ViewShadowNode*>(&childNode);
-      auto hitSlop = viewChildNode != nullptr
-          ? viewChildNode->getConcreteProps().hitSlop
+      auto hitSlop = childNode.getTraits().check(ShadowNodeTraits::ViewKind)
+          ? static_cast<const ViewProps&>(*childNode.getProps()).hitSlop
           : EdgeInsets{};
 
       // The contentBounds should always union with existing child node layout
@@ -814,6 +966,8 @@ YGSize YogaLayoutableShadowNode::yogaNodeMeasureCallbackConnector(
   TraceSection s("YogaLayoutableShadowNode::yogaNodeMeasureCallbackConnector");
 
   auto& shadowNode = shadowNodeFromContext(yogaNode);
+  // Measuring may write to the node, so it must not be a committed one.
+  shadowNode.ensureUnsealed();
 
   auto minimumSize = Size{.width = 0, .height = 0};
   auto maximumSize = Size{
@@ -884,8 +1038,8 @@ float YogaLayoutableShadowNode::yogaNodeBaselineCallbackConnector(
 
 YogaLayoutableShadowNode& YogaLayoutableShadowNode::shadowNodeFromContext(
     YGNodeConstRef yogaNode) {
-  return dynamic_cast<YogaLayoutableShadowNode&>(
-      *static_cast<ShadowNode*>(YGNodeGetContext(yogaNode)));
+  // The context is only set by the constructors of this class, to `this`.
+  return *static_cast<YogaLayoutableShadowNode*>(YGNodeGetContext(yogaNode));
 }
 
 yoga::Config& YogaLayoutableShadowNode::initializeYogaConfig(
@@ -897,6 +1051,11 @@ yoga::Config& YogaLayoutableShadowNode::initializeYogaConfig(
     YGConfigSetPointScaleFactor(
         &config, YGConfigGetPointScaleFactor(previousConfig));
     YGConfigSetErrata(&config, YGConfigGetErrata(previousConfig));
+  }
+
+  if (ReactNativeFeatureFlags::fixYogaFlexBasisFitContentInMainAxis()) {
+    YGConfigSetExperimentalFeatureEnabled(
+        &config, YGExperimentalFeatureFixFlexBasisFitContent, true);
   }
 
   return config;
@@ -963,10 +1122,10 @@ void YogaLayoutableShadowNode::swapLeftAndRightInYogaStyleProps() {
 }
 
 void YogaLayoutableShadowNode::swapLeftAndRightInViewProps() {
-  if (auto viewShadowNode = dynamic_cast<ViewShadowNode*>(this)) {
+  if (getTraits().check(ShadowNodeTraits::ViewKind)) {
     // TODO: Do not mutate props directly.
     auto& props =
-        const_cast<ViewShadowNodeProps&>(viewShadowNode->getConcreteProps());
+        const_cast<ViewProps&>(static_cast<const ViewProps&>(*props_));
 
     // Swap border node values, borderRadii, borderColors and borderStyles.
     if (props.borderRadii.topLeft.has_value()) {

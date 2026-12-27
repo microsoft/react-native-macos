@@ -9,6 +9,8 @@
  */
 
 import type {EventReporter} from '../types/EventReporter';
+import type {Experiments} from '../types/Experiments';
+import type {ReadonlyURL} from '../types/ReadonlyURL';
 import type {
   CDPClientMessage,
   CDPRequest,
@@ -29,6 +31,7 @@ import type {
 import CdpDebugLogging from './CdpDebugLogging';
 import DeviceEventReporter from './DeviceEventReporter';
 import invariant from 'invariant';
+import crypto from 'node:crypto';
 import WS from 'ws';
 
 const debug = require('debug')('Metro:InspectorProxy');
@@ -44,6 +47,8 @@ const WS_CLOSURE_CODE = {
 // https://github.com/facebook/react-native-devtools-frontend/blob/3d17e0fd462dc698db34586697cce2371b25e0d3/front_end/ui/legacy/components/utils/TargetDetachedDialog.ts#L50-L64
 export const WS_CLOSE_REASON = {
   PAGE_NOT_FOUND: '[PAGE_NOT_FOUND] Debugger page not found',
+  PAGE_REMOVED:
+    '[PAGE_REMOVED] The React Native instance being debugged no longer exists. Relaunch DevTools to debug a new instance.',
   CONNECTION_LOST: '[CONNECTION_LOST] Connection lost to corresponding device',
   RECREATING_DEVICE: '[RECREATING_DEVICE] Recreating device connection',
   NEW_DEBUGGER_OPENED:
@@ -54,8 +59,6 @@ export const WS_CLOSE_REASON = {
 // more details.
 const FILE_PREFIX = 'file://';
 
-let fuseboxConsoleNoticeLogged = false;
-
 type DebuggerConnection = {
   // Debugger web socket connection
   socket: WS,
@@ -63,21 +66,22 @@ type DebuggerConnection = {
   pageId: string,
   userAgent: string | null,
   customHandler: ?CustomMessageHandler,
-  debuggerRelativeBaseUrl: URL,
+  debuggerRelativeBaseUrl: ReadonlyURL,
+  // Session ID assigned by the proxy for multi-debugger support
+  sessionId: string,
 };
 
-const REACT_NATIVE_RELOADABLE_PAGE_ID = '-1';
-
-export type DeviceOptions = $ReadOnly<{
+export type DeviceOptions = Readonly<{
   id: string,
   name: string,
   app: string,
   socket: WS,
   eventReporter: ?EventReporter,
   createMessageMiddleware: ?CreateCustomMessageHandlerFn,
-  deviceRelativeBaseUrl: URL,
-  serverRelativeBaseUrl: URL,
+  deviceRelativeBaseUrl: ReadonlyURL,
+  serverRelativeBaseUrl: ReadonlyURL,
   isProfilingBuild: boolean,
+  experiments: Experiments,
 }>;
 
 /**
@@ -86,30 +90,26 @@ export type DeviceOptions = $ReadOnly<{
  */
 export default class Device {
   // ID of the device.
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #id: string;
 
   // Name of the device.
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #name: string;
 
   // Package name of the app.
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #app: string;
 
   // Stores socket connection between Inspector Proxy and device.
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #deviceSocket: WS;
 
   // Stores the most recent listing of device's pages, keyed by the `id` field.
-  #pages: $ReadOnlyMap<string, Page> = new Map();
+  #pages: ReadonlyMap<string, Page> = new Map();
 
-  // Stores information about currently connected debugger (if any).
-  #debuggerConnection: ?DebuggerConnection = null;
-
-  // Last known Page ID of the React Native page.
-  // This is used by debugger connections that don't have PageID specified
-  // (and will interact with the latest React Native page).
-  #lastConnectedLegacyReactNativePage: ?Page = null;
-
-  // Whether we are in the middle of a reload in the REACT_NATIVE_RELOADABLE_PAGE.
-  #isLegacyPageReloading: boolean = false;
+  // Stores information about currently connected debuggers, keyed by sessionId.
+  #debuggerConnections: Map<string, DebuggerConnection> = new Map();
 
   // The previous "GetPages" message, for deduplication in debug logs.
   #lastGetPagesMessage: string = '';
@@ -119,24 +119,29 @@ export default class Device {
 
   #deviceEventReporter: ?DeviceEventReporter;
 
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #pagesPollingIntervalId: ReturnType<typeof setInterval>;
 
   // The device message middleware factory function allowing implementers to handle unsupported CDP messages.
   #createCustomMessageHandler: ?CreateCustomMessageHandlerFn;
 
-  #connectedPageIds: Set<string> = new Set();
-
   // A base HTTP(S) URL to this server, reachable from the device. Derived from
   // the http request that created the connection.
-  #deviceRelativeBaseUrl: URL;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  #deviceRelativeBaseUrl: ReadonlyURL;
 
   // A base HTTP(S) URL to the server, relative to this server.
-  #serverRelativeBaseUrl: URL;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  #serverRelativeBaseUrl: ReadonlyURL;
 
   // Logging reporting batches of cdp messages
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   #cdpDebugLogging: CdpDebugLogging;
 
+  readonly #experiments: Experiments;
+
   constructor(deviceOptions: DeviceOptions) {
+    this.#experiments = deviceOptions.experiments;
     this.#dangerouslyConstruct(deviceOptions);
   }
 
@@ -220,14 +225,34 @@ export default class Device {
     });
   }
 
-  #terminateDebuggerConnection(code?: number, reason?: string) {
-    const debuggerConnection = this.#debuggerConnection;
-    if (debuggerConnection) {
-      this.#sendDisconnectEventToDevice(
-        this.#mapToDevicePageId(debuggerConnection.pageId),
-      );
-      debuggerConnection.socket.close(code, reason);
-      this.#debuggerConnection = null;
+  /**
+   * Terminates debugger connection(s).
+   * If sessionId is provided, terminates only that session.
+   * If sessionId is not provided, terminates all sessions.
+   */
+  #terminateDebuggerConnection(
+    code?: number,
+    reason?: string,
+    sessionId?: string,
+  ) {
+    if (sessionId != null) {
+      // Terminate specific session
+      const debuggerConnection = this.#debuggerConnections.get(sessionId);
+      if (debuggerConnection) {
+        // Delete from map first so #sendDisconnectEventToDevice can correctly
+        // check if there are other debuggers connected to this page
+        this.#debuggerConnections.delete(sessionId);
+        this.#sendDisconnectEventToDevice(debuggerConnection.pageId, sessionId);
+        debuggerConnection.socket.close(code, reason);
+      }
+    } else {
+      // Terminate all sessions - collect connections first, then process
+      const connections = Array.from(this.#debuggerConnections.entries());
+      this.#debuggerConnections.clear();
+      for (const [sid, debuggerConnection] of connections) {
+        this.#sendDisconnectEventToDevice(debuggerConnection.pageId, sid);
+        debuggerConnection.socket.close(code, reason);
+      }
     }
   }
 
@@ -246,9 +271,16 @@ export default class Device {
       'dangerouslyRecreateDevice() can only be used for the same device ID',
     );
 
-    const oldDebugger = this.#debuggerConnection;
+    // Debugger connections can only be handed off to the same app and device.
+    const canReuseDebuggerConnections =
+      this.#app === deviceOptions.app && this.#name === deviceOptions.name;
 
-    if (this.#app !== deviceOptions.app || this.#name !== deviceOptions.name) {
+    const oldDebuggerConnections: Map<string, DebuggerConnection> =
+      canReuseDebuggerConnections
+        ? new Map(this.#debuggerConnections)
+        : new Map();
+
+    if (!canReuseDebuggerConnections) {
       this.#deviceSocket.close(
         WS_CLOSURE_CODE.NORMAL,
         WS_CLOSE_REASON.RECREATING_DEVICE,
@@ -259,21 +291,29 @@ export default class Device {
       );
     }
 
-    this.#debuggerConnection = null;
+    this.#debuggerConnections.clear();
 
-    if (oldDebugger) {
-      oldDebugger.socket.removeAllListeners();
+    // Close the old device socket before reconstructing
+    if (oldDebuggerConnections.size > 0) {
       this.#deviceSocket.close(
         WS_CLOSURE_CODE.NORMAL,
         WS_CLOSE_REASON.RECREATING_DEVICE,
       );
+    }
+
+    // Stop polling the previous connection before its state is replaced.
+    clearInterval(this.#pagesPollingIntervalId);
+
+    this.#dangerouslyConstruct(deviceOptions);
+
+    // Restore all debugger connections, not just the first one
+    for (const oldDebugger of oldDebuggerConnections.values()) {
+      oldDebugger.socket.removeAllListeners();
       this.handleDebuggerConnection(oldDebugger.socket, oldDebugger.pageId, {
         debuggerRelativeBaseUrl: oldDebugger.debuggerRelativeBaseUrl,
         userAgent: oldDebugger.userAgent,
       });
     }
-
-    this.#dangerouslyConstruct(deviceOptions);
   }
 
   getName(): string {
@@ -284,12 +324,8 @@ export default class Device {
     return this.#app;
   }
 
-  getPagesList(): $ReadOnlyArray<Page> {
-    if (this.#lastConnectedLegacyReactNativePage) {
-      return [...this.#pages.values(), this.#createSyntheticPage()];
-    } else {
-      return [...this.#pages.values()];
-    }
+  getPagesList(): ReadonlyArray<Page> {
+    return [...this.#pages.values()];
   }
 
   // Handles new debugger connection to this device:
@@ -302,15 +338,12 @@ export default class Device {
     {
       debuggerRelativeBaseUrl,
       userAgent,
-    }: $ReadOnly<{
-      debuggerRelativeBaseUrl: URL,
+    }: Readonly<{
+      debuggerRelativeBaseUrl: ReadonlyURL,
       userAgent: string | null,
     }>,
   ) {
-    const page: ?Page =
-      pageId === REACT_NATIVE_RELOADABLE_PAGE_ID
-        ? this.#createSyntheticPage()
-        : this.#pages.get(pageId);
+    const page: ?Page = this.#pages.get(pageId);
 
     if (!page) {
       debug(
@@ -327,69 +360,79 @@ export default class Device {
     // Clear any commands we were waiting on.
     this.#deviceEventReporter?.logDisconnection('debugger');
 
-    // Disconnect current debugger if we already have debugger connected.
-    this.#terminateDebuggerConnection(
-      WS_CLOSURE_CODE.NORMAL,
-      WS_CLOSE_REASON.NEW_DEBUGGER_OPENED,
-    );
+    if (!this.#experiments.enableStandaloneFuseboxShell) {
+      for (const [sid, conn] of this.#debuggerConnections) {
+        if (conn.pageId === pageId) {
+          this.#terminateDebuggerConnection(
+            WS_CLOSURE_CODE.NORMAL,
+            WS_CLOSE_REASON.NEW_DEBUGGER_OPENED,
+            sid,
+          );
+        }
+      }
+    }
+
+    // Generate a unique session ID for this debugger connection using UUID
+    // to minimize collision likelihood across device reconnections
+    const sessionId = crypto.randomUUID();
 
     this.#deviceEventReporter?.logConnection('debugger', {
       pageId,
       frontendUserAgent: userAgent,
     });
 
-    const debuggerInfo: ?DebuggerConnection & DebuggerConnection = {
+    const debuggerInfo: DebuggerConnection = {
       socket,
       prependedFilePrefix: false,
       pageId,
       userAgent: userAgent,
       customHandler: null,
       debuggerRelativeBaseUrl,
+      sessionId,
     };
 
-    this.#debuggerConnection = debuggerInfo;
+    this.#debuggerConnections.set(sessionId, debuggerInfo);
 
     debug(
       `Got new debugger connection via ${debuggerRelativeBaseUrl.href} for ` +
-        `page ${pageId} of ${this.#name}`,
+        `page ${pageId} of ${this.#name} with sessionId ${sessionId}`,
     );
 
-    if (this.#debuggerConnection && this.#createCustomMessageHandler) {
-      this.#debuggerConnection.customHandler = this.#createCustomMessageHandler(
-        {
-          page,
-          debugger: {
-            userAgent: debuggerInfo.userAgent,
-            sendMessage: message => {
-              try {
-                const payload = JSON.stringify(message);
-                this.#cdpDebugLogging.log('ProxyToDebugger', payload);
-                socket.send(payload);
-              } catch {}
-            },
-          },
-          device: {
-            appId: this.#app,
-            id: this.#id,
-            name: this.#name,
-            sendMessage: message => {
-              try {
-                const payload = JSON.stringify({
-                  event: 'wrappedEvent',
-                  payload: {
-                    pageId: this.#mapToDevicePageId(pageId),
-                    wrappedEvent: JSON.stringify(message),
-                  },
-                });
-                this.#cdpDebugLogging.log('DebuggerToProxy', payload);
-                this.#deviceSocket.send(payload);
-              } catch {}
-            },
+    if (this.#createCustomMessageHandler) {
+      debuggerInfo.customHandler = this.#createCustomMessageHandler({
+        page,
+        debugger: {
+          userAgent: debuggerInfo.userAgent,
+          sendMessage: message => {
+            try {
+              const payload = JSON.stringify(message);
+              this.#cdpDebugLogging.log('ProxyToDebugger', payload);
+              socket.send(payload);
+            } catch {}
           },
         },
-      );
+        device: {
+          appId: this.#app,
+          id: this.#id,
+          name: this.#name,
+          sendMessage: message => {
+            try {
+              const payload = JSON.stringify({
+                event: 'wrappedEvent',
+                payload: {
+                  pageId,
+                  wrappedEvent: JSON.stringify(message),
+                  sessionId,
+                },
+              });
+              this.#cdpDebugLogging.log('DebuggerToProxy', payload);
+              this.#deviceSocket.send(payload);
+            } catch {}
+          },
+        },
+      });
 
-      if (this.#debuggerConnection.customHandler) {
+      if (debuggerInfo.customHandler) {
         debug('Created new custom message handler for debugger connection');
       } else {
         debug(
@@ -398,25 +441,21 @@ export default class Device {
       }
     }
 
-    this.#sendConnectEventToDevice(this.#mapToDevicePageId(pageId));
+    this.#sendConnectEventToDevice(pageId, sessionId);
 
     // $FlowFixMe[incompatible-type]
     socket.on('message', (message: string) => {
       this.#cdpDebugLogging.log('DebuggerToProxy', message);
       const debuggerRequest = JSON.parse(message);
       this.#deviceEventReporter?.logRequest(debuggerRequest, 'debugger', {
-        pageId: this.#debuggerConnection?.pageId ?? null,
+        pageId: debuggerInfo.pageId,
         frontendUserAgent: userAgent,
-        prefersFuseboxFrontend: this.#isPageFuseboxFrontend(
-          this.#debuggerConnection?.pageId,
-        ),
       });
       let processedReq = debuggerRequest;
 
       if (
-        this.#debuggerConnection?.customHandler?.handleDebuggerMessage(
-          debuggerRequest,
-        ) === true
+        debuggerInfo.customHandler?.handleDebuggerMessage(debuggerRequest) ===
+        true
       ) {
         return;
       }
@@ -433,70 +472,51 @@ export default class Device {
         this.#sendMessageToDevice({
           event: 'wrappedEvent',
           payload: {
-            pageId: this.#mapToDevicePageId(pageId),
+            pageId,
             wrappedEvent: JSON.stringify(processedReq),
+            sessionId,
           },
         });
       }
     });
     socket.on('close', () => {
-      debug(`Debugger for page ${pageId} and ${this.#name} disconnected.`);
+      debug(
+        `Debugger for page ${pageId} and ${this.#name} disconnected (sessionId: ${sessionId}).`,
+      );
       this.#deviceEventReporter?.logDisconnection('debugger');
-      if (this.#debuggerConnection?.socket === socket) {
-        this.#terminateDebuggerConnection();
-      }
+      this.#terminateDebuggerConnection(undefined, undefined, sessionId);
     });
 
     const cdpDebugLogging = this.#cdpDebugLogging;
-    // $FlowFixMe[method-unbinding]
     const sendFunc = socket.send;
     // $FlowFixMe[cannot-write]
     socket.send = function (message: string) {
       cdpDebugLogging.log('ProxyToDebugger', message);
+      /* $FlowFixMe[invalid-this-arg] Error exposed after fixing this typing
+       * unsoundness in flow */
       return sendFunc.call(socket, message);
     };
   }
 
-  #sendConnectEventToDevice(devicePageId: string) {
-    if (this.#connectedPageIds.has(devicePageId)) {
-      return;
-    }
-    this.#connectedPageIds.add(devicePageId);
+  #sendConnectEventToDevice(devicePageId: string, sessionId: string) {
     this.#sendMessageToDevice({
       event: 'connect',
-      payload: {pageId: devicePageId},
+      payload: {pageId: devicePageId, sessionId},
     });
   }
 
-  #sendDisconnectEventToDevice(devicePageId: string) {
-    if (!this.#connectedPageIds.has(devicePageId)) {
-      return;
-    }
-    this.#connectedPageIds.delete(devicePageId);
+  #sendDisconnectEventToDevice(devicePageId: string, sessionId: string) {
     this.#sendMessageToDevice({
       event: 'disconnect',
-      payload: {pageId: devicePageId},
+      payload: {pageId: devicePageId, sessionId},
     });
   }
 
   /**
    * Returns `true` if a page supports the given target capability flag.
    */
-  #pageHasCapability(page: Page, flag: $Keys<TargetCapabilityFlags>): boolean {
+  #pageHasCapability(page: Page, flag: keyof TargetCapabilityFlags): boolean {
     return page.capabilities[flag] === true;
-  }
-
-  /**
-   * Returns the synthetic "React Native Experimental (Improved Chrome Reloads)" page.
-   */
-  #createSyntheticPage(): Page {
-    return {
-      id: REACT_NATIVE_RELOADABLE_PAGE_ID,
-      title: 'React Native Experimental (Improved Chrome Reloads)',
-      vm: "don't use",
-      app: this.#app,
-      capabilities: {},
-    };
   }
 
   // Handles messages received from device:
@@ -512,12 +532,10 @@ export default class Device {
       this.#pages = new Map(
         message.payload.map(({capabilities, ...page}) => [
           page.id,
-          {
-            ...page,
-            capabilities: capabilities ?? {},
-          },
+          {...page, capabilities: capabilities ?? {}},
         ]),
       );
+
       if (message.payload.length !== this.#pages.size) {
         const duplicateIds = new Set<string>();
         const idsSeen = new Set<string>();
@@ -534,94 +552,55 @@ export default class Device {
           )}`,
         );
       }
-
-      // Check if device has a new legacy React Native page.
-      // There is usually no more than 2-3 pages per device so this operation
-      // is not expensive.
-      // TODO(hypuk): It is better for VM to send update event when new page is
-      // created instead of manually checking this on every getPages result.
-      for (const page of this.#pages.values()) {
-        if (this.#pageHasCapability(page, 'nativePageReloads')) {
-          this.#logFuseboxConsoleNotice();
-          continue;
-        }
-
-        if (page.title.includes('React')) {
-          if (page.id !== this.#lastConnectedLegacyReactNativePage?.id) {
-            this.#newLegacyReactNativePage(page);
-            break;
-          }
-        }
-      }
     } else if (message.event === 'disconnect') {
-      // Device sends disconnect events only when page is reloaded or
-      // if debugger socket was disconnected.
-      const pageId = message.payload.pageId;
-      // TODO(moti): Handle null case explicitly, e.g. swallow disconnect events
-      // for unknown pages.
-      const page: ?Page = this.#pages.get(pageId);
-
-      if (page != null && this.#pageHasCapability(page, 'nativePageReloads')) {
-        return;
-      }
-
-      const debuggerSocket = this.#debuggerConnection
-        ? this.#debuggerConnection.socket
-        : null;
-      if (debuggerSocket && debuggerSocket.readyState === WS.OPEN) {
-        if (
-          this.#debuggerConnection != null &&
-          this.#debuggerConnection.pageId !== REACT_NATIVE_RELOADABLE_PAGE_ID
-        ) {
-          debug(`Legacy page ${pageId} is reloading.`);
-          debuggerSocket.send(JSON.stringify({method: 'reload'}));
-        }
+      // Device sends disconnect events when it ends or rejects a debugger
+      // session (e.g. the page was removed).
+      const sessionId = message.payload.sessionId;
+      const debuggerConnection = this.#debuggerConnections.get(sessionId);
+      if (debuggerConnection != null) {
+        this.#debuggerConnections.delete(sessionId);
+        debuggerConnection.socket.close(
+          WS_CLOSURE_CODE.NORMAL,
+          WS_CLOSE_REASON.PAGE_REMOVED,
+        );
       }
     } else if (message.event === 'wrappedEvent') {
-      if (this.#debuggerConnection == null) {
+      const debuggerConnection = this.#debuggerConnections.get(
+        message.payload.sessionId,
+      );
+      if (debuggerConnection == null) {
         return;
       }
 
-      // FIXME: Is it possible that we received message for pageID that does not
-      // correspond to current debugger connection?
-      // TODO(moti): yes, fix multi-debugger case
-
-      const debuggerSocket = this.#debuggerConnection.socket;
+      const debuggerSocket = debuggerConnection.socket;
       if (debuggerSocket == null || debuggerSocket.readyState !== WS.OPEN) {
         // TODO(hypuk): Send error back to device?
         return;
       }
 
       const parsedPayload = JSON.parse(message.payload.wrappedEvent);
-      const pageId = this.#debuggerConnection?.pageId ?? null;
+      const pageId = debuggerConnection.pageId;
       if ('id' in parsedPayload) {
         this.#deviceEventReporter?.logResponse(parsedPayload, 'device', {
           pageId,
-          frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-          prefersFuseboxFrontend: this.#isPageFuseboxFrontend(pageId),
+          frontendUserAgent: debuggerConnection.userAgent ?? null,
         });
       }
 
-      const debuggerConnection = this.#debuggerConnection;
-      if (debuggerConnection != null) {
-        if (
-          debuggerConnection.customHandler?.handleDeviceMessage(
-            parsedPayload,
-          ) === true
-        ) {
-          return;
-        }
-
-        this.#processMessageFromDeviceLegacy(
-          parsedPayload,
-          debuggerConnection,
-          pageId,
-        );
-        const messageToSend = JSON.stringify(parsedPayload);
-        debuggerSocket.send(messageToSend);
-      } else {
-        debuggerSocket.send(message.payload.wrappedEvent);
+      if (
+        debuggerConnection.customHandler?.handleDeviceMessage(parsedPayload) ===
+        true
+      ) {
+        return;
       }
+
+      this.#processMessageFromDeviceLegacy(
+        parsedPayload,
+        debuggerConnection,
+        pageId,
+      );
+      const messageToSend = JSON.stringify(parsedPayload);
+      debuggerSocket.send(messageToSend);
     }
   }
 
@@ -634,56 +613,6 @@ export default class Device {
       }
       this.#deviceSocket.send(messageToSend);
     } catch (error) {}
-  }
-
-  // We received new React Native Page ID.
-  #newLegacyReactNativePage(page: Page) {
-    debug(`React Native page updated to ${page.id}`);
-    if (
-      this.#debuggerConnection == null ||
-      this.#debuggerConnection.pageId !== REACT_NATIVE_RELOADABLE_PAGE_ID
-    ) {
-      // We can just remember new page ID without any further actions if no
-      // debugger is currently attached or attached debugger is not
-      // "Reloadable React Native" connection.
-      this.#lastConnectedLegacyReactNativePage = page;
-      return;
-    }
-    const oldPageId = this.#lastConnectedLegacyReactNativePage?.id;
-    this.#lastConnectedLegacyReactNativePage = page;
-    this.#isLegacyPageReloading = true;
-
-    // We already had a debugger connected to React Native page and a
-    // new one appeared - in this case we need to emulate execution context
-    // detroy and resend Debugger.enable and Runtime.enable commands to new
-    // page.
-
-    if (oldPageId != null) {
-      this.#sendDisconnectEventToDevice(oldPageId);
-    }
-
-    this.#sendConnectEventToDevice(page.id);
-
-    const toSend = [
-      {method: 'Runtime.enable', id: 1e9},
-      {method: 'Debugger.enable', id: 1e9},
-    ];
-
-    for (const message of toSend) {
-      const pageId = this.#debuggerConnection?.pageId ?? null;
-      this.#deviceEventReporter?.logRequest(message, 'proxy', {
-        pageId,
-        frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-        prefersFuseboxFrontend: this.#isPageFuseboxFrontend(pageId),
-      });
-      this.#sendMessageToDevice({
-        event: 'wrappedEvent',
-        payload: {
-          pageId: this.#mapToDevicePageId(page.id),
-          wrappedEvent: JSON.stringify(message),
-        },
-      });
-    }
   }
 
   /**
@@ -800,45 +729,6 @@ export default class Device {
       }
     }
 
-    if (
-      /* $FlowFixMe[invalid-compare] Error discovered during Constant Condition
-       * roll out. See https://fburl.com/workplace/4oq3zi07. */
-      payload.method === 'Runtime.executionContextCreated' &&
-      this.#isLegacyPageReloading
-    ) {
-      // The new context is ready. First notify Chrome that we've reloaded so
-      // it'll resend its breakpoints. If we do this earlier, we may not be
-      // ready to receive them.
-      debuggerInfo.socket.send(
-        JSON.stringify({method: 'Runtime.executionContextsCleared'}),
-      );
-
-      // The VM starts in a paused mode. Ask it to resume.
-      // Note that if setting breakpoints in early initialization functions,
-      // there's a currently race condition between these functions executing
-      // and Chrome re-applying the breakpoints due to the message above.
-      //
-      // This is not an issue in VSCode/Nuclide where the IDE knows to resume
-      // at its convenience.
-      const resumeMessage = {method: 'Debugger.resume', id: 0};
-      this.#deviceEventReporter?.logRequest(resumeMessage, 'proxy', {
-        pageId: this.#debuggerConnection?.pageId ?? null,
-        frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-        prefersFuseboxFrontend: this.#isPageFuseboxFrontend(
-          this.#debuggerConnection?.pageId,
-        ),
-      });
-      this.#sendMessageToDevice({
-        event: 'wrappedEvent',
-        payload: {
-          pageId: this.#mapToDevicePageId(debuggerInfo.pageId),
-          wrappedEvent: JSON.stringify(resumeMessage),
-        },
-      });
-
-      this.#isLegacyPageReloading = false;
-    }
-
     if (payload.method === 'Runtime.consoleAPICalled') {
       const callFrames = payload.params?.stackTrace?.callFrames ?? [];
       for (const callFrame of callFrames) {
@@ -871,8 +761,14 @@ export default class Device {
       case 'Debugger.setBreakpointByUrl':
         return this.#processDebuggerSetBreakpointByUrl(req, debuggerInfo);
       case 'Debugger.getScriptSource':
+        if (!this.#hasFetchableScriptSource(req.params.scriptId)) {
+          // Forward to the target, which is the only one that can still have
+          // the source - for instance for code the user typed into the
+          // DevTools console, which the target compiled without a URL.
+          return req;
+        }
         // Sends response to debugger via side-effect
-        void this.#processDebuggerGetScriptSource(req, socket);
+        void this.#processDebuggerGetScriptSource(req, socket, debuggerInfo);
         return null;
       case 'Network.loadNetworkResource':
         // If we're rewriting URLs (to frontend-relative), we don't want to
@@ -892,11 +788,10 @@ export default class Device {
         };
         const response = {id: req.id, result};
         socket.send(JSON.stringify(response));
-        const pageId = this.#debuggerConnection?.pageId ?? null;
+        const pageId = debuggerInfo.pageId;
         this.#deviceEventReporter?.logResponse(response, 'proxy', {
           pageId,
-          frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-          prefersFuseboxFrontend: this.#isPageFuseboxFrontend(pageId),
+          frontendUserAgent: debuggerInfo.userAgent ?? null,
         });
         return null;
       default:
@@ -957,9 +852,19 @@ export default class Device {
     return processedReq;
   }
 
+  /**
+   * Whether the proxy recorded an HTTP(S) source URL for a script, and can
+   * therefore serve its source itself by fetching that URL.
+   */
+  #hasFetchableScriptSource(scriptId: string): boolean {
+    const pathToSource = this.#scriptIdToSourcePathMapping.get(scriptId);
+    return pathToSource != null && this.#tryParseHTTPURL(pathToSource) != null;
+  }
+
   async #processDebuggerGetScriptSource(
     req: CDPRequest<'Debugger.getScriptSource'>,
     socket: WS,
+    debuggerInfo: DebuggerConnection,
   ): Promise<void> {
     const sendSuccessResponse = (scriptSource: string) => {
       const result: {
@@ -971,11 +876,10 @@ export default class Device {
         result,
       };
       socket.send(JSON.stringify(response));
-      const pageId = this.#debuggerConnection?.pageId ?? null;
+      const pageId = debuggerInfo.pageId;
       this.#deviceEventReporter?.logResponse(response, 'proxy', {
         pageId,
-        frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-        prefersFuseboxFrontend: this.#isPageFuseboxFrontend(pageId),
+        frontendUserAgent: debuggerInfo.userAgent ?? null,
       });
     };
     const sendErrorResponse = (error: string) => {
@@ -985,28 +889,25 @@ export default class Device {
       socket.send(JSON.stringify(response));
 
       // Send to the console as well, so the user can see it
-      this.#sendErrorToDebugger(error);
-      const pageId = this.#debuggerConnection?.pageId ?? null;
+      this.#sendErrorToDebugger(error, debuggerInfo);
+      const pageId = debuggerInfo.pageId;
       this.#deviceEventReporter?.logResponse(response, 'proxy', {
         pageId,
-        frontendUserAgent: this.#debuggerConnection?.userAgent ?? null,
-        prefersFuseboxFrontend: this.#isPageFuseboxFrontend(pageId),
+        frontendUserAgent: debuggerInfo.userAgent ?? null,
       });
     };
 
     const pathToSource = this.#scriptIdToSourcePathMapping.get(
       req.params.scriptId,
     );
+    const httpURL =
+      pathToSource != null ? this.#tryParseHTTPURL(pathToSource) : null;
+    invariant(
+      httpURL != null,
+      'processDebuggerGetScriptSource called for non-fetchable script',
+    );
 
     try {
-      const httpURL =
-        pathToSource == null ? null : this.#tryParseHTTPURL(pathToSource);
-      if (!httpURL) {
-        throw new Error(
-          `Can't parse requested URL ${pathToSource === undefined ? 'undefined' : JSON.stringify(pathToSource)}`,
-        );
-      }
-
       const text = await this.#fetchText(httpURL);
 
       sendSuccessResponse(text);
@@ -1014,17 +915,6 @@ export default class Device {
       sendErrorResponse(
         `Failed to fetch source url ${pathToSource === undefined ? 'undefined' : JSON.stringify(pathToSource)} for scriptId ${req.params.scriptId}: ${err.message}`,
       );
-    }
-  }
-
-  #mapToDevicePageId(pageId: string): string {
-    if (
-      pageId === REACT_NATIVE_RELOADABLE_PAGE_ID &&
-      this.#lastConnectedLegacyReactNativePage != null
-    ) {
-      return this.#lastConnectedLegacyReactNativePage.id;
-    } else {
-      return pageId;
     }
   }
 
@@ -1045,7 +935,6 @@ export default class Device {
   // Fetch text, raising an exception if the text could not be fetched,
   // or is too large.
   async #fetchText(url: URL): Promise<string> {
-    // $FlowFixMe[incompatible-call] Suppress arvr node-fetch flow error
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error('HTTP ' + response.status + ' ' + response.statusText);
@@ -1059,8 +948,8 @@ export default class Device {
     return text;
   }
 
-  #sendErrorToDebugger(message: string) {
-    const debuggerSocket = this.#debuggerConnection?.socket;
+  #sendErrorToDebugger(message: string, debuggerInfo?: DebuggerConnection) {
+    const debuggerSocket = debuggerInfo?.socket;
     if (debuggerSocket && debuggerSocket.readyState === WS.OPEN) {
       debuggerSocket.send(
         JSON.stringify({
@@ -1080,26 +969,7 @@ export default class Device {
     }
   }
 
-  #isPageFuseboxFrontend(pageId: ?string): boolean | null {
-    const page = pageId == null ? null : this.#pages.get(pageId);
-    if (page == null) {
-      return null;
-    }
-
-    return this.#pageHasCapability(page, 'prefersFuseboxFrontend');
-  }
-
   dangerouslyGetSocket(): WS {
     return this.#deviceSocket;
-  }
-
-  // TODO(T214991636): Remove notice
-  #logFuseboxConsoleNotice() {
-    if (fuseboxConsoleNoticeLogged) {
-      return;
-    }
-
-    this.#deviceEventReporter?.logFuseboxConsoleNotice();
-    fuseboxConsoleNoticeLogged = true;
   }
 }

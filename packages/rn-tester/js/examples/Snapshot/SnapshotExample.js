@@ -32,6 +32,7 @@ class ScreenshotExample extends React.Component<{...}, $FlowFixMe> {
               style={[style.button, {color: theme.LabelColor}]}>
               Click to take a screenshot
             </Text>
+            {/* $FlowFixMe[incompatible-use] `void` is not `undefined` under experimental.ts_void */}
             <Image
               style={[style.image, {backgroundColor: theme.LabelColor}]}
               source={{uri: this.state.uri}}
@@ -44,7 +45,7 @@ class ScreenshotExample extends React.Component<{...}, $FlowFixMe> {
 
   // [macOS] alert needs two string arguments, passing an error results in crashing
   takeScreenshot = () => {
-    if (ScreenshotManager !== undefined) {
+    if (ScreenshotManager != null) {
       ScreenshotManager.takeScreenshot('window', {format: 'jpeg', quality: 0.8}) // See UIManager.js for options
         .then(uri => this.setState({uri}))
         .catch(error =>

@@ -9,6 +9,7 @@
 
 #import <React/RCTConvert.h>
 #import <React/RCTDefines.h>
+#import <React/RCTDevSupportHttpHeaders.h>
 
 #import <SocketRocket/SRWebSocket.h>
 
@@ -39,14 +40,21 @@
 
 - (void)send:(id)data
 {
-  [_socket sendData:data error:nil];
+  // SRWebSocket's sendData: calls -bytes, which NSString does not implement.
+  if ([data isKindOfClass:[NSString class]]) {
+    [_socket sendString:data error:nil];
+  } else {
+    [_socket sendData:data error:nil];
+  }
 }
 
 - (void)start
 {
   [self stop];
   _stopped = NO;
-  _socket = [[SRWebSocket alloc] initWithURL:_url];
+  NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:_url];
+  [[RCTDevSupportHttpHeaders sharedInstance] applyHeadersToRequest:request];
+  _socket = [[SRWebSocket alloc] initWithURLRequest:request];
   _socket.delegate = self;
   [_socket setDelegateDispatchQueue:_delegateDispatchQueue];
   [_socket open];

@@ -81,6 +81,64 @@ describe('Blob', function () {
     expect(sliceC.size).toBe(Math.min(blob.data.size, 34569) - 34543);
   });
 
+  it('should slice a blob with a negative start', () => {
+    const blob = new Blob();
+    blob.data.size = 34546;
+
+    // A negative start is relative to the end of the blob.
+    const slice = blob.slice(-100);
+
+    expect(slice.data.offset).toBe(34446);
+    expect(slice.size).toBe(100);
+  });
+
+  it.each([
+    [3, 3],
+    [0, 0],
+    [-2, 4],
+    [-10, 0],
+    [10, 6],
+    [undefined, 6],
+  ])('should use an end of %s when start is omitted', (end, expectedSize) => {
+    const blob = new Blob(['abcdef']);
+    const slice = blob.slice(undefined, end, 'text/plain');
+
+    expect(slice.data.offset).toBe(0);
+    expect(slice.size).toBe(expectedSize);
+    expect(slice.type).toBe('text/plain');
+    expect(slice.data.blobId).toBe(blob.data.blobId);
+  });
+
+  it('should preserve the source offset when start is omitted', () => {
+    const blob = new Blob(['abcdefgh']).slice(2, 7);
+    const slice = blob.slice(undefined, 2);
+
+    expect(slice.data.offset).toBe(2);
+    expect(slice.size).toBe(2);
+    expect(blob.size).toBe(5);
+  });
+
+  it('should slice a blob with a negative end', () => {
+    const blob = new Blob();
+    blob.data.size = 34546;
+
+    // A negative end is relative to the end of the blob.
+    const slice = blob.slice(0, -100);
+
+    expect(slice.data.offset).toBe(0);
+    expect(slice.size).toBe(34446);
+  });
+
+  it('should return an empty slice when end precedes start', () => {
+    const blob = new Blob();
+    blob.data.size = 34546;
+
+    const slice = blob.slice(200, 100);
+
+    expect(slice.data.offset).toBe(200);
+    expect(slice.size).toBe(0);
+  });
+
   it('should slice a blob and sets a contentType', () => {
     const blob = new Blob();
 

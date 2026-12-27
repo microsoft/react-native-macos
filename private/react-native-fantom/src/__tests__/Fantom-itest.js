@@ -13,14 +13,20 @@ import '@react-native/fantom/src/setUpDefaultReactNativeEnvironment';
 import type {Root} from '@react-native/fantom';
 import type {HostInstance} from 'react-native';
 
+import NativeFantom from '../../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom';
 import * as Fantom from '@react-native/fantom';
+import nullthrows from 'nullthrows';
 import * as React from 'react';
 import {createRef} from 'react';
 import {LogBox, Modal, ScrollView, Text, TextInput, View} from 'react-native';
-import ensureInstance from 'react-native/src/private/__tests__/utilities/ensureInstance';
-import NativeFantom from 'react-native/src/private/testing/fantom/specs/NativeFantom';
-import ReactNativeDocument from 'react-native/src/private/webapis/dom/nodes/ReactNativeDocument';
-import ReactNativeElement from 'react-native/src/private/webapis/dom/nodes/ReactNativeElement';
+
+function ensureHostInstance(value: HostInstance | null): HostInstance {
+  if (value == null) {
+    throw new Error(`Expected host instance but got ${String(value)}`);
+  }
+  expect(value).toBeInstanceOf(HTMLElement);
+  return value;
+}
 
 function getActualViewportDimensions(root: Root): {
   viewportWidth: number,
@@ -32,7 +38,9 @@ function getActualViewportDimensions(root: Root): {
     root.render(<View />);
   });
 
-  const rect = root.document.documentElement.getBoundingClientRect();
+  const rect = nullthrows(
+    root.document.documentElement,
+  ).getBoundingClientRect();
   return {
     viewportWidth: rect.width,
     viewportHeight: rect.height,
@@ -42,6 +50,71 @@ function getActualViewportDimensions(root: Root): {
 }
 
 describe('Fantom', () => {
+  describe('root.updateSurfaceConstraints', () => {
+    it('resizes the root and percentage-sized descendants without another React render', () => {
+      const root = Fantom.createRoot({viewportWidth: 100, viewportHeight: 80});
+      const nodeRef = createRef<HostInstance>();
+      Fantom.runTask(() => {
+        root.render(
+          <View ref={nodeRef} style={{width: '50%', height: '25%'}} />,
+        );
+      });
+      const node = nullthrows(nodeRef.current);
+      Fantom.runTask(() => {
+        const documentElement = nullthrows(root.document.documentElement);
+        expect(documentElement.getBoundingClientRect().width).toBe(100);
+        expect(node.getBoundingClientRect().width).toBe(50);
+      });
+
+      root.updateSurfaceConstraints(200, 160);
+      Fantom.runTask(() => {
+        const documentElement = nullthrows(root.document.documentElement);
+        expect(documentElement.getBoundingClientRect().width).toBe(200);
+        expect(documentElement.getBoundingClientRect().height).toBe(160);
+        expect(node.getBoundingClientRect().width).toBe(100);
+        expect(node.getBoundingClientRect().height).toBe(40);
+        expect(nodeRef.current).toBe(node);
+      });
+
+      root.updateSurfaceConstraints(80, 40);
+      Fantom.runTask(() => {
+        const documentElement = nullthrows(root.document.documentElement);
+        expect(documentElement.getBoundingClientRect().width).toBe(80);
+        expect(documentElement.getBoundingClientRect().height).toBe(40);
+        expect(node.getBoundingClientRect().width).toBe(40);
+        expect(node.getBoundingClientRect().height).toBe(10);
+      });
+      root.destroy();
+    });
+
+    it('does not flush pending JS work when updating native constraints', () => {
+      const root = Fantom.createRoot({viewportWidth: 100, viewportHeight: 80});
+      Fantom.runTask(() => root.render(<View style={{flex: 1}} />));
+      let didRunTask = false;
+      Fantom.scheduleTask(() => {
+        didRunTask = true;
+        expect(
+          nullthrows(root.document.documentElement).getBoundingClientRect()
+            .width,
+        ).toBe(200);
+      });
+
+      root.updateSurfaceConstraints(200, 160);
+      expect(didRunTask).toBe(false);
+      Fantom.runWorkLoop();
+      expect(didRunTask).toBe(true);
+      root.destroy();
+    });
+
+    it('rejects resizing a destroyed root', () => {
+      const root = Fantom.createRoot();
+      root.destroy();
+      expect(() => root.updateSurfaceConstraints(200, 160)).toThrow(
+        'Cannot resize a destroyed root.',
+      );
+    });
+  });
+
   describe('scheduleTask', () => {
     it('does not run task immediately', () => {
       let didRun = false;
@@ -116,37 +189,27 @@ describe('Fantom', () => {
         LogBox.uninstall();
       });
 
-      // TODO: T223804378 when error handling is fixed, this should verify using `toThrow`
       it('should throw when running a task inside another task', () => {
-        let threw = false;
-
-        Fantom.runTask(() => {
-          // TODO replace with expect(() => { ... }).toThrow() when error handling is fixed
-          try {
+        expect(() => {
+          Fantom.runTask(() => {
             Fantom.runTask(() => {});
-          } catch {
-            threw = true;
-          }
-        });
-        expect(threw).toBe(true);
-
-        threw = false;
-
-        Fantom.runTask(() => {
-          queueMicrotask(() => {
-            try {
-              Fantom.runTask(() => {});
-            } catch {
-              threw = true;
-            }
           });
-        });
-        expect(threw).toBe(true);
+        }).toThrow(
+          'Nested `runTask` calls are not allowed. If you want to schedule a task from inside another task, use `scheduleTask` instead.',
+        );
+
+        expect(() => {
+          Fantom.runTask(() => {
+            queueMicrotask(() => {
+              Fantom.runTask(() => {});
+            });
+          });
+        }).toThrow(
+          'Nested `runTask` calls are not allowed. If you want to schedule a task from inside another task, use `scheduleTask` instead.',
+        );
       });
 
-      // TODO: fix error handling and make this pass
-      // eslint-disable-next-line jest/no-disabled-tests
-      it.skip('should re-throw errors from the task synchronously', () => {
+      it('should re-throw errors from the task synchronously', () => {
         expect(() => {
           Fantom.runTask(() => {
             throw new Error('test error');
@@ -154,9 +217,7 @@ describe('Fantom', () => {
         }).toThrow('test error');
       });
 
-      // TODO: fix error handling and make this pass
-      // eslint-disable-next-line jest/no-disabled-tests
-      it.skip('should re-throw errors from microtasks synchronously', () => {
+      it('should re-throw errors from microtasks synchronously', () => {
         expect(() => {
           Fantom.runTask(() => {
             queueMicrotask(() => {
@@ -250,22 +311,18 @@ describe('Fantom', () => {
       });
 
       describe('when LogBox is installed', () => {
-        let originalConsoleError;
+        let consoleErrorSpy: JestMockFn<Array<unknown>, void>;
 
         beforeEach(() => {
           LogBox.install();
-
-          originalConsoleError = console.error;
-
-          // $FlowExpectedError[cannot-write]
-          console.error = jest.fn();
+          consoleErrorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
         });
 
         afterEach(() => {
+          jest.restoreAllMocks();
           LogBox.uninstall();
-
-          // $FlowExpectedError[cannot-write]
-          console.error = originalConsoleError;
         });
 
         it('should throw an error when running a task', () => {
@@ -277,10 +334,11 @@ describe('Fantom', () => {
             Fantom.runTask(() => {});
           }).toThrow(expectedErrorMessage);
 
-          expect(console.error).toHaveBeenCalledTimes(1);
-          expect(console.error).toHaveBeenCalledWith(expectedErrorMessage);
+          expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+          expect(consoleErrorSpy).toHaveBeenCalledWith(expectedErrorMessage);
 
           // We need to do this cleanup or Fantom will fail the test for us.
+          jest.restoreAllMocks();
           LogBox.uninstall();
           Fantom.runWorkLoop();
         });
@@ -292,7 +350,7 @@ describe('Fantom', () => {
             Fantom.runTask(() => {});
           }).not.toThrow();
 
-          expect(console.error).not.toHaveBeenCalled();
+          expect(consoleErrorSpy).not.toHaveBeenCalled();
         });
       });
     });
@@ -324,6 +382,8 @@ describe('Fantom', () => {
           viewportOffsetY: 102,
         },
       );
+      rootWithDefaults.destroy();
+      rootWithCustomWidthAndHeight.destroy();
     });
 
     it('throws when trying to render a root outside of a task', () => {
@@ -355,7 +415,7 @@ describe('Fantom', () => {
         root.render(<></>);
       });
 
-      expect(root.document).toBeInstanceOf(ReactNativeDocument);
+      expect(root.document).toBeInstanceOf(Document);
     });
   });
 
@@ -371,7 +431,7 @@ describe('Fantom', () => {
         });
 
         expect(root.getRenderedOutput().toJSX()).toEqual(
-          <rn-view height="100.000000" width="100.000000" />,
+          <rn-view height="100" width="100" />,
         );
       });
 
@@ -397,8 +457,8 @@ describe('Fantom', () => {
 
         expect(root.getRenderedOutput().toJSX()).toEqual(
           <>
-            <rn-view key="0" width="100.000000" height="100.000000" />
-            <rn-view key="1" width="100.000000" height="100.000000" />
+            <rn-view key="0" width="100" height="100" />
+            <rn-view key="1" width="100" height="100" />
           </>,
         );
       });
@@ -414,7 +474,7 @@ describe('Fantom', () => {
 
         expect(root.getRenderedOutput({includeRoot: true}).toJSX()).toEqual(
           <rn-rootView>
-            <rn-view width="100.000000" height="100.000000" />
+            <rn-view width="100" height="100" />
           </rn-rootView>,
         );
       });
@@ -432,7 +492,7 @@ describe('Fantom', () => {
           root.getRenderedOutput({includeLayoutMetrics: true}).toJSX(),
         ).toEqual(
           <rn-view
-            height="100.000000"
+            height="100"
             layoutMetrics-borderWidth="{top:0,right:0,bottom:0,left:0}"
             layoutMetrics-contentInsets="{top:0,right:0,bottom:0,left:0}"
             layoutMetrics-displayType="Flex"
@@ -440,7 +500,7 @@ describe('Fantom', () => {
             layoutMetrics-layoutDirection="LeftToRight"
             layoutMetrics-overflowInset="{top:0,right:-0,bottom:-0,left:0}"
             layoutMetrics-pointScaleFactor="3"
-            width="100.000000"
+            width="100"
           />,
         );
       });
@@ -460,7 +520,7 @@ describe('Fantom', () => {
               props: ['width'],
             })
             .toJSX(),
-        ).toEqual(<rn-view width="100.000000" />);
+        ).toEqual(<rn-view width="100" />);
       });
 
       it('skip props', () => {
@@ -478,7 +538,7 @@ describe('Fantom', () => {
               props: ['^(?!width$).*$'],
             })
             .toJSX(),
-        ).toEqual(<rn-view height="100.000000" />);
+        ).toEqual(<rn-view height="100" />);
       });
 
       it('filter out all props', () => {
@@ -568,7 +628,7 @@ describe('Fantom', () => {
         root.render(<TextInput onFocus={focusEvent} ref={ref} />);
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       expect(focusEvent).toHaveBeenCalledTimes(0);
 
@@ -625,7 +685,7 @@ describe('Fantom', () => {
         );
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       Fantom.runOnUIThread(() => {
         Fantom.enqueueNativeEvent(element, 'change', {
@@ -656,7 +716,7 @@ describe('Fantom', () => {
         );
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       Fantom.runOnUIThread(() => {
         Fantom.enqueueNativeEvent(
@@ -709,7 +769,7 @@ describe('Fantom', () => {
         root.render(<TextInput onFocus={focusEvent} ref={ref} />);
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       expect(focusEvent).toHaveBeenCalledTimes(0);
 
@@ -745,7 +805,7 @@ describe('Fantom', () => {
         root.render(<View ref={ref} />);
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       expect(() => {
         Fantom.runOnUIThread(() => {
@@ -777,10 +837,7 @@ describe('Fantom', () => {
         );
       });
 
-      const scrollViewElement = ensureInstance(
-        scrollViewRef.current,
-        ReactNativeElement,
-      );
+      const scrollViewElement = ensureHostInstance(scrollViewRef.current);
 
       Fantom.runOnUIThread(() => {
         Fantom.enqueueScrollEvent(scrollViewElement, {
@@ -793,7 +850,7 @@ describe('Fantom', () => {
 
       expect(onScroll).toHaveBeenCalledTimes(1);
 
-      const viewElement = ensureInstance(viewRef.current, ReactNativeElement);
+      const viewElement = ensureHostInstance(viewRef.current);
 
       let rect;
 
@@ -866,7 +923,7 @@ describe('Fantom', () => {
         root.render(<View ref={ref} />);
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       expect(() => {
         Fantom.scrollTo(element, {
@@ -896,10 +953,7 @@ describe('Fantom', () => {
         );
       });
 
-      const scrollViewElement = ensureInstance(
-        scrollViewRef.current,
-        ReactNativeElement,
-      );
+      const scrollViewElement = ensureHostInstance(scrollViewRef.current);
 
       expect(scrollViewElement.scrollTop).toBe(0);
 
@@ -912,7 +966,7 @@ describe('Fantom', () => {
 
       expect(onScroll).toHaveBeenCalledTimes(1);
 
-      const viewElement = ensureInstance(viewRef.current, ReactNativeElement);
+      const viewElement = ensureHostInstance(viewRef.current);
 
       let rect;
 
@@ -963,10 +1017,7 @@ describe('Fantom', () => {
         );
       });
 
-      const scrollViewElement = ensureInstance(
-        scrollViewRef.current,
-        ReactNativeElement,
-      );
+      const scrollViewElement = ensureHostInstance(scrollViewRef.current);
 
       expect(scrollViewElement.scrollTop).toBe(0);
 
@@ -1011,7 +1062,7 @@ describe('Fantom', () => {
         root.render(<View ref={ref} />);
       });
 
-      const element = ensureInstance(ref.current, ReactNativeElement);
+      const element = ensureHostInstance(ref.current);
 
       expect(() => {
         Fantom.runOnUIThread(() => {
@@ -1038,10 +1089,7 @@ describe('Fantom', () => {
         );
       });
 
-      const modalElement = ensureInstance(
-        modalNodeRef.current,
-        ReactNativeElement,
-      );
+      const modalElement = ensureHostInstance(modalNodeRef.current);
 
       Fantom.runOnUIThread(() => {
         Fantom.enqueueModalSizeUpdate(modalElement, {
@@ -1052,10 +1100,7 @@ describe('Fantom', () => {
 
       Fantom.runWorkLoop();
 
-      const viewElement = ensureInstance(
-        viewNodeRef.current,
-        ReactNativeElement,
-      );
+      const viewElement = ensureHostInstance(viewNodeRef.current);
 
       const boundingClientRect = viewElement.getBoundingClientRect();
       expect(boundingClientRect.height).toBe(25);
@@ -1084,10 +1129,7 @@ describe('Fantom', () => {
 
       Fantom.runWorkLoop();
 
-      const viewElement = ensureInstance(
-        viewNodeRef.current,
-        ReactNativeElement,
-      );
+      const viewElement = ensureHostInstance(viewNodeRef.current);
 
       const boundingClientRect = viewElement.getBoundingClientRect();
       expect(boundingClientRect.height).toBe(25);

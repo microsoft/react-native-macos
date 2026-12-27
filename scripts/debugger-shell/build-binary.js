@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
@@ -16,9 +17,10 @@ try {
   isMetaInternal = false;
 }
 
-let additionalConfig /*: $ReadOnly<{
-  appVersionHash: ?string,
-}> */ = {
+/** @type {Readonly<{
+ *   appVersionHash: string | null | undefined,
+ * }>} */
+let additionalConfig = {
   appVersionHash: null,
 };
 
@@ -28,10 +30,10 @@ if (isMetaInternal) {
 }
 
 const {packager} = require('@electron/packager');
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const util = require('node:util');
 const signedsource = require('signedsource');
-const util = require('util');
 
 const APP_NAME = 'React Native DevTools';
 const COMPANY_NAME = 'Meta Platforms Technologies LLC';
@@ -45,6 +47,32 @@ const PACKAGE_ROOT = path.join(
   'packages',
   'debugger-shell',
 );
+const ICON_BASE = path.join(PACKAGE_ROOT, 'src/electron/resources');
+
+const platformConfigs = [
+  {
+    platform: ['darwin'],
+    arch: ['x64', 'arm64'],
+    icon: [
+      path.join(ICON_BASE, 'AppIcon.icns'),
+      path.join(ICON_BASE, 'AppIcon.icon'),
+    ],
+  },
+  {
+    platform: ['win32'],
+    arch: ['x64', 'arm64'],
+    icon: path.join(ICON_BASE, 'icon.ico'),
+  },
+  {
+    platform: ['linux'],
+    arch: ['x64', 'arm64'],
+    icon: path.join(ICON_BASE, 'icon.png'),
+    // Chromium's Linux SUID sandbox launch splits the chrome-sandbox path on
+    // whitespace, so the Linux app directory and executable must not contain
+    // spaces. See https://github.com/react/react-native/issues/54906.
+    name: APP_NAME.toLowerCase().replaceAll(' ', '-'),
+  },
+];
 
 async function main() {
   const pkg = JSON.parse(
@@ -73,31 +101,37 @@ async function main() {
 
   await writeBuildInfo();
 
-  await packager({
-    dir: PACKAGE_ROOT,
-    icon: path.join(PACKAGE_ROOT, 'src/electron/resources/icon'),
-    platform: ['win32', 'darwin', 'linux'],
-    arch: ['x64', 'arm64'],
-    name: APP_NAME,
-    appVersion: pkg.version,
-    appCopyright: COPYRIGHT,
-    appCategoryType: 'public.app-category.developer-tools',
-    asar: true,
-    appBundleId: APP_BUNDLE_IDENTIFIER,
-    out: path.join(PACKAGE_ROOT, 'build'),
-    win32metadata: {
-      CompanyName: COMPANY_NAME,
-      ProductName: APP_NAME,
-      InternalName: APP_NAME,
-      FileDescription: `${APP_NAME}.exe`,
-      OriginalFilename: `${APP_NAME}.exe`,
-    },
-    overwrite: true,
-    ignore: [
-      ...IGNORE_PREFIXES.map(prefix => new RegExp('^' + escapeRegex(prefix))),
-      ...IGNORE_FILES.map(file => new RegExp('^' + escapeRegex(file) + '$')),
-    ],
-  });
+  await Promise.all(
+    platformConfigs.map(platformConfig =>
+      packager({
+        name: APP_NAME,
+        ...platformConfig,
+        dir: PACKAGE_ROOT,
+        appVersion: pkg.version,
+        appCopyright: COPYRIGHT,
+        appCategoryType: 'public.app-category.developer-tools',
+        asar: true,
+        appBundleId: APP_BUNDLE_IDENTIFIER,
+        out: path.join(PACKAGE_ROOT, 'build'),
+        win32metadata: {
+          CompanyName: COMPANY_NAME,
+          ProductName: APP_NAME,
+          InternalName: APP_NAME,
+          FileDescription: `${APP_NAME}.exe`,
+          OriginalFilename: `${APP_NAME}.exe`,
+        },
+        overwrite: true,
+        ignore: [
+          ...IGNORE_PREFIXES.map(
+            prefix => new RegExp('^' + escapeRegex(prefix)),
+          ),
+          ...IGNORE_FILES.map(
+            file => new RegExp('^' + escapeRegex(file) + '$'),
+          ),
+        ],
+      }),
+    ),
+  );
 }
 
 async function writeBuildInfo() {
@@ -126,6 +160,7 @@ if (require.main === module) {
   });
 }
 
-function escapeRegex(str /*: string */) /*: string */ {
+/** @type {(str: string) => string} */
+function escapeRegex(str) {
   return str.replace(/[-[\]\\/{}()*+?.^$|]/g, '\\$&');
 }

@@ -16,19 +16,18 @@ import type {RCTNetworkingEventDefinitions} from './RCTNetworkingEventDefinition
 import type {NativeResponseType} from './XMLHttpRequest';
 
 declare const RCTNetworking: interface {
-  addListener<K: $Keys<RCTNetworkingEventDefinitions>>(
+  addListener<K extends keyof RCTNetworkingEventDefinitions>(
     eventType: K,
-    // $FlowFixMe[invalid-computed-prop]
-    listener: (...RCTNetworkingEventDefinitions[K]) => mixed,
-    context?: mixed,
+    listener: (...rest: RCTNetworkingEventDefinitions[K]) => unknown,
+    context?: unknown,
   ): EventSubscription,
 
   sendRequest(
     method: string,
     trackingName: string | void,
     url: string,
-    headers: {...},
-    data: RequestBody,
+    headers: {[key: string]: string},
+    data: ?RequestBody,
     responseType: NativeResponseType,
     incrementalUpdates: boolean,
     timeout: number,

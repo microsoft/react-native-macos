@@ -5,9 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <algorithm>
+
 #include <yoga/Yoga.h>
 #include <yoga/debug/AssertFatal.h>
 #include <yoga/node/Node.h>
+#include <yoga/style/GridTrackSize.h>
 
 using namespace facebook;
 using namespace facebook::yoga;
@@ -39,8 +42,17 @@ void YGNodeCopyStyle(YGNodeRef dstNode, YGNodeConstRef srcNode) {
   auto src = resolveRef(srcNode);
 
   if (dst->style() != src->style()) {
+    const bool wasContents = dst->style().display() == Display::Contents;
     dst->setStyle(src->style());
     dst->markDirtyAndPropagate();
+
+    // Recount the owner's display: contents children when the copy switches
+    // this node to or from it, as YGNodeStyleSetDisplay does
+    auto owner = dst->getOwner();
+    if (owner != nullptr &&
+        wasContents != (dst->style().display() == Display::Contents)) {
+      owner->setChildren(owner->getChildren());
+    }
   }
 }
 
@@ -72,6 +84,24 @@ void YGNodeStyleSetJustifyContent(
 
 YGJustify YGNodeStyleGetJustifyContent(const YGNodeConstRef node) {
   return unscopedEnum(resolveRef(node)->style().justifyContent());
+}
+
+void YGNodeStyleSetJustifyItems(YGNodeRef node, const YGJustify justifyItems) {
+  updateStyle<&Style::justifyItems, &Style::setJustifyItems>(
+      node, scopedEnum(justifyItems));
+}
+
+YGJustify YGNodeStyleGetJustifyItems(const YGNodeConstRef node) {
+  return unscopedEnum(resolveRef(node)->style().justifyItems());
+}
+
+void YGNodeStyleSetJustifySelf(YGNodeRef node, const YGJustify justifySelf) {
+  updateStyle<&Style::justifySelf, &Style::setJustifySelf>(
+      node, scopedEnum(justifySelf));
+}
+
+YGJustify YGNodeStyleGetJustifySelf(const YGNodeConstRef node) {
+  return unscopedEnum(resolveRef(node)->style().justifySelf());
 }
 
 void YGNodeStyleSetAlignContent(
@@ -133,7 +163,16 @@ YGOverflow YGNodeStyleGetOverflow(const YGNodeConstRef node) {
 }
 
 void YGNodeStyleSetDisplay(const YGNodeRef node, const YGDisplay display) {
+  const bool wasContents =
+      resolveRef(node)->style().display() == Display::Contents;
   updateStyle<&Style::display, &Style::setDisplay>(node, scopedEnum(display));
+
+  // The owner caches how many of its children use display: contents, so it
+  // has to be recomputed when an attached child switches to or from it.
+  auto owner = resolveRef(node)->getOwner();
+  if (owner != nullptr && wasContents != (display == YGDisplayContents)) {
+    owner->setChildren(owner->getChildren());
+  }
 }
 
 YGDisplay YGNodeStyleGetDisplay(const YGNodeConstRef node) {
@@ -173,6 +212,14 @@ float YGNodeStyleGetFlexShrink(const YGNodeConstRef nodeRef) {
       ? (node->getConfig()->useWebDefaults() ? Style::WebDefaultFlexShrink
                                              : Style::DefaultFlexShrink)
       : node->style().flexShrink().unwrap();
+}
+
+void YGNodeStyleSetOrder(const YGNodeRef node, const int order) {
+  updateStyle<&Style::order, &Style::setOrder>(node, order);
+}
+
+int YGNodeStyleGetOrder(const YGNodeConstRef node) {
+  return resolveRef(node)->style().order();
 }
 
 void YGNodeStyleSetFlexBasis(const YGNodeRef node, const float flexBasis) {
@@ -502,4 +549,345 @@ void YGNodeStyleSetMaxHeightStretch(const YGNodeRef node) {
 
 YGValue YGNodeStyleGetMaxHeight(const YGNodeConstRef node) {
   return (YGValue)resolveRef(node)->style().maxDimension(Dimension::Height);
+}
+
+// Grid Item Placement Properties
+
+namespace {
+
+// Clamps a line number or span to the range that css-grid-1 §5.4 asks
+// implementations to support, so that one extreme value cannot overflow
+// placement arithmetic
+int32_t clampGridLine(int32_t value) {
+  return std::clamp(value, -10000, 10000);
+}
+
+} // namespace
+
+void YGNodeStyleSetGridColumnStart(YGNodeRef node, int32_t gridColumnStart) {
+  updateStyle<&Style::gridColumnStart, &Style::setGridColumnStart>(
+      node, GridLine::fromInteger(clampGridLine(gridColumnStart)));
+}
+
+void YGNodeStyleSetGridColumnStartAuto(YGNodeRef node) {
+  updateStyle<&Style::gridColumnStart, &Style::setGridColumnStart>(
+      node, GridLine::auto_());
+}
+
+void YGNodeStyleSetGridColumnStartSpan(YGNodeRef node, int32_t span) {
+  updateStyle<&Style::gridColumnStart, &Style::setGridColumnStart>(
+      node, GridLine::span(clampGridLine(span)));
+}
+
+int32_t YGNodeStyleGetGridColumnStart(YGNodeConstRef node) {
+  const auto& gridLine = resolveRef(node)->style().gridColumnStart();
+  return gridLine.isInteger() ? gridLine.integer : 0;
+}
+
+void YGNodeStyleSetGridColumnEnd(YGNodeRef node, int32_t gridColumnEnd) {
+  updateStyle<&Style::gridColumnEnd, &Style::setGridColumnEnd>(
+      node, GridLine::fromInteger(clampGridLine(gridColumnEnd)));
+}
+
+void YGNodeStyleSetGridColumnEndAuto(YGNodeRef node) {
+  updateStyle<&Style::gridColumnEnd, &Style::setGridColumnEnd>(
+      node, GridLine::auto_());
+}
+
+void YGNodeStyleSetGridColumnEndSpan(YGNodeRef node, int32_t span) {
+  updateStyle<&Style::gridColumnEnd, &Style::setGridColumnEnd>(
+      node, GridLine::span(clampGridLine(span)));
+}
+
+int32_t YGNodeStyleGetGridColumnEnd(YGNodeConstRef node) {
+  const auto& gridLine = resolveRef(node)->style().gridColumnEnd();
+  return gridLine.isInteger() ? gridLine.integer : 0;
+}
+
+void YGNodeStyleSetGridRowStart(YGNodeRef node, int32_t gridRowStart) {
+  updateStyle<&Style::gridRowStart, &Style::setGridRowStart>(
+      node, GridLine::fromInteger(clampGridLine(gridRowStart)));
+}
+
+void YGNodeStyleSetGridRowStartAuto(YGNodeRef node) {
+  updateStyle<&Style::gridRowStart, &Style::setGridRowStart>(
+      node, GridLine::auto_());
+}
+
+void YGNodeStyleSetGridRowStartSpan(YGNodeRef node, int32_t span) {
+  updateStyle<&Style::gridRowStart, &Style::setGridRowStart>(
+      node, GridLine::span(clampGridLine(span)));
+}
+
+int32_t YGNodeStyleGetGridRowStart(YGNodeConstRef node) {
+  const auto& gridLine = resolveRef(node)->style().gridRowStart();
+  return gridLine.isInteger() ? gridLine.integer : 0;
+}
+
+void YGNodeStyleSetGridRowEnd(YGNodeRef node, int32_t gridRowEnd) {
+  updateStyle<&Style::gridRowEnd, &Style::setGridRowEnd>(
+      node, GridLine::fromInteger(clampGridLine(gridRowEnd)));
+}
+
+void YGNodeStyleSetGridRowEndAuto(YGNodeRef node) {
+  updateStyle<&Style::gridRowEnd, &Style::setGridRowEnd>(
+      node, GridLine::auto_());
+}
+
+void YGNodeStyleSetGridRowEndSpan(YGNodeRef node, int32_t span) {
+  updateStyle<&Style::gridRowEnd, &Style::setGridRowEnd>(
+      node, GridLine::span(clampGridLine(span)));
+}
+
+int32_t YGNodeStyleGetGridRowEnd(YGNodeConstRef node) {
+  const auto& gridLine = resolveRef(node)->style().gridRowEnd();
+  return gridLine.isInteger() ? gridLine.integer : 0;
+}
+
+// Grid Container Properties
+
+namespace {
+
+GridTrackSize gridTrackSizeFromTypeAndValue(YGGridTrackType type, float value) {
+  switch (type) {
+    case YGGridTrackTypePoints:
+      return GridTrackSize::length(value);
+    case YGGridTrackTypePercent:
+      return GridTrackSize::percent(value);
+    case YGGridTrackTypeFr:
+      return GridTrackSize::fr(value);
+    case YGGridTrackTypeAuto:
+      return GridTrackSize::auto_();
+    case YGGridTrackTypeMinmax:
+      return GridTrackSize::auto_();
+    case YGGridTrackTypeMaxContent:
+      return GridTrackSize::maxContent();
+    case YGGridTrackTypeFitContent:
+      // A limit is a length of zero or more
+      return value >= 0.0f && !yoga::isinf(value)
+          ? GridTrackSize::fitContent(value)
+          : GridTrackSize::auto_();
+  }
+  fatalWithMessage("Unknown YGGridTrackType");
+}
+
+StyleSizeLength styleSizeLengthFromTypeAndValue(
+    YGGridTrackType type,
+    float value) {
+  switch (type) {
+    case YGGridTrackTypePoints:
+      return StyleSizeLength::points(value);
+    case YGGridTrackTypePercent:
+      return StyleSizeLength::percent(value);
+    case YGGridTrackTypeFr:
+      return StyleSizeLength::stretch(value);
+    case YGGridTrackTypeAuto:
+      return StyleSizeLength::ofAuto();
+    case YGGridTrackTypeMinmax:
+    case YGGridTrackTypeFitContent:
+      return StyleSizeLength::ofAuto();
+    case YGGridTrackTypeMaxContent:
+      return StyleSizeLength::ofMaxContent();
+  }
+  fatalWithMessage("Unknown YGGridTrackType");
+}
+
+} // namespace
+
+// GridTemplateColumns
+
+void YGNodeStyleSetGridTemplateColumnsCount(YGNodeRef node, size_t count) {
+  resolveRef(node)->style().resizeGridTemplateColumns(count);
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateColumn(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType type,
+    float value) {
+  resolveRef(node)->style().setGridTemplateColumnAt(
+      index, gridTrackSizeFromTypeAndValue(type, value));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateColumnMinMax(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType minType,
+    float minValue,
+    YGGridTrackType maxType,
+    float maxValue) {
+  resolveRef(node)->style().setGridTemplateColumnAt(
+      index,
+      GridTrackSize::minmax(
+          styleSizeLengthFromTypeAndValue(minType, minValue),
+          styleSizeLengthFromTypeAndValue(maxType, maxValue)));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateColumnsAutoRepeat(
+    YGNodeRef node,
+    YGGridAutoRepeat autoRepeat,
+    size_t startIndex,
+    size_t trackCount) {
+  resolveRef(node)->style().setGridTemplateColumnsRepeat(
+      {scopedEnum(autoRepeat), startIndex, trackCount});
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+// GridTemplateRows
+
+void YGNodeStyleSetGridTemplateRowsCount(YGNodeRef node, size_t count) {
+  resolveRef(node)->style().resizeGridTemplateRows(count);
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateRow(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType type,
+    float value) {
+  resolveRef(node)->style().setGridTemplateRowAt(
+      index, gridTrackSizeFromTypeAndValue(type, value));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateRowMinMax(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType minType,
+    float minValue,
+    YGGridTrackType maxType,
+    float maxValue) {
+  resolveRef(node)->style().setGridTemplateRowAt(
+      index,
+      GridTrackSize::minmax(
+          styleSizeLengthFromTypeAndValue(minType, minValue),
+          styleSizeLengthFromTypeAndValue(maxType, maxValue)));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateRowsAutoRepeat(
+    YGNodeRef node,
+    YGGridAutoRepeat autoRepeat,
+    size_t startIndex,
+    size_t trackCount) {
+  resolveRef(node)->style().setGridTemplateRowsRepeat(
+      {scopedEnum(autoRepeat), startIndex, trackCount});
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+// GridAutoColumns
+
+void YGNodeStyleSetGridAutoColumnsCount(YGNodeRef node, size_t count) {
+  resolveRef(node)->style().resizeGridAutoColumns(count);
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridAutoColumn(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType type,
+    float value) {
+  resolveRef(node)->style().setGridAutoColumnAt(
+      index, gridTrackSizeFromTypeAndValue(type, value));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridAutoColumnMinMax(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType minType,
+    float minValue,
+    YGGridTrackType maxType,
+    float maxValue) {
+  resolveRef(node)->style().setGridAutoColumnAt(
+      index,
+      GridTrackSize::minmax(
+          styleSizeLengthFromTypeAndValue(minType, minValue),
+          styleSizeLengthFromTypeAndValue(maxType, maxValue)));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+// GridAutoRows
+
+void YGNodeStyleSetGridAutoRowsCount(YGNodeRef node, size_t count) {
+  resolveRef(node)->style().resizeGridAutoRows(count);
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridAutoRow(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType type,
+    float value) {
+  resolveRef(node)->style().setGridAutoRowAt(
+      index, gridTrackSizeFromTypeAndValue(type, value));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridAutoRowMinMax(
+    YGNodeRef node,
+    size_t index,
+    YGGridTrackType minType,
+    float minValue,
+    YGGridTrackType maxType,
+    float maxValue) {
+  resolveRef(node)->style().setGridAutoRowAt(
+      index,
+      GridTrackSize::minmax(
+          styleSizeLengthFromTypeAndValue(minType, minValue),
+          styleSizeLengthFromTypeAndValue(maxType, maxValue)));
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+// GridAutoFlow
+
+void YGNodeStyleSetGridAutoFlow(YGNodeRef node, YGGridAutoFlow gridAutoFlow) {
+  updateStyle<&Style::gridAutoFlow, &Style::setGridAutoFlow>(
+      node, scopedEnum(gridAutoFlow));
+}
+
+YGGridAutoFlow YGNodeStyleGetGridAutoFlow(YGNodeConstRef node) {
+  return unscopedEnum(resolveRef(node)->style().gridAutoFlow());
+}
+
+// GridTemplateAreas
+
+void YGNodeStyleSetGridTemplateAreasCount(
+    YGNodeRef node,
+    size_t rowCount,
+    size_t columnCount,
+    size_t areaCount) {
+  auto& areas = resolveRef(node)->style().mutableGridTemplateAreas();
+  areas.rowCount = rowCount;
+  areas.columnCount = columnCount;
+  areas.areas.resize(areaCount);
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+void YGNodeStyleSetGridTemplateArea(
+    YGNodeRef node,
+    size_t index,
+    const char* name,
+    int rowStart,
+    int rowEnd,
+    int columnStart,
+    int columnEnd) {
+  auto& areas = resolveRef(node)->style().mutableGridTemplateAreas().areas;
+  yoga::assertFatalWithNode(
+      resolveRef(node),
+      index < areas.size() && name != nullptr,
+      "Grid template area needs a name and an index below the count set with "
+      "YGNodeStyleSetGridTemplateAreasCount");
+  areas[index] = GridNamedArea{name, rowStart, rowEnd, columnStart, columnEnd};
+  resolveRef(node)->markDirtyAndPropagate();
+}
+
+// GridArea
+
+void YGNodeStyleSetGridArea(YGNodeRef node, const char* name) {
+  resolveRef(node)->style().setGridArea(name == nullptr ? "" : name);
+  resolveRef(node)->markDirtyAndPropagate();
 }

@@ -26,7 +26,7 @@ export type {____TransformStyle_Internal};
 
 declare export opaque type NativeColorValue;
 export type ____ColorValue_Internal = null | string | number | NativeColorValue;
-export type ColorArrayValue = null | $ReadOnlyArray<____ColorValue_Internal>;
+export type ColorArrayValue = null | ReadonlyArray<____ColorValue_Internal>;
 export type PointValue = {
   x: number,
   y: number,
@@ -94,7 +94,7 @@ export type CursorValue =
  * These properties are a subset of our styles that are consumed by the layout
  * algorithm and affect the positioning and sizing of views.
  */
-type ____LayoutStyle_Internal = $ReadOnly<{
+type ____LayoutStyle_Internal = Readonly<{
   /** `display` sets the display type of this component.
    *
    *  It works similarly to `display` in CSS, but only support 'flex' and 'none'.
@@ -476,6 +476,24 @@ type ____LayoutStyle_Internal = $ReadOnly<{
    */
   borderWidth?: number,
 
+  /** `borderBlockEndWidth` works like `border-block-end-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-block-end-width
+   * for more details.
+   */
+  borderBlockEndWidth?: number,
+
+  /** `borderBlockStartWidth` works like `border-block-start-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-block-start-width
+   * for more details.
+   */
+  borderBlockStartWidth?: number,
+
+  /** `borderBlockWidth` works like `border-block-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-block-width
+   * for more details.
+   */
+  borderBlockWidth?: number,
+
   /** `borderBottomWidth` works like `border-bottom-width` in CSS.
    * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-bottom-width
    * for more details.
@@ -487,6 +505,24 @@ type ____LayoutStyle_Internal = $ReadOnly<{
    * When direction is `rtl`, `borderEndWidth` is equivalent to `borderLeftWidth`.
    */
   borderEndWidth?: number,
+
+  /** `borderInlineEndWidth` works like `border-inline-end-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-inline-end-width
+   * for more details.
+   */
+  borderInlineEndWidth?: number,
+
+  /** `borderInlineStartWidth` works like `border-inline-start-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-inline-start-width
+   * for more details.
+   */
+  borderInlineStartWidth?: number,
+
+  /** `borderInlineWidth` works like `border-inline-width` in CSS.
+   * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-inline-width
+   * for more details.
+   */
+  borderInlineWidth?: number,
 
   /** `borderLeftWidth` works like `border-left-width` in CSS.
    * See https://developer.mozilla.org/en-US/docs/Web/CSS/border-left-width
@@ -579,12 +615,7 @@ type ____LayoutStyle_Internal = $ReadOnly<{
    *  for more details.
    */
   alignSelf?:
-    | 'auto'
-    | 'flex-start'
-    | 'flex-end'
-    | 'center'
-    | 'stretch'
-    | 'baseline',
+    'auto' | 'flex-start' | 'flex-end' | 'center' | 'stretch' | 'baseline',
 
   /** `alignContent` controls how rows align in the cross direction,
    *  overriding the `alignContent` of the parent.
@@ -714,7 +745,7 @@ type ____LayoutStyle_Internal = $ReadOnly<{
  * To add a drop shadow to a view use the [`elevation` property](docs/viewstyleproptypes.html#elevation) (Android 5.0+).
  * To customize the color use the [`shadowColor` property](docs/shadow-props.html#shadowColor) (Android 9.0+).
  */
-export type ____ShadowStyle_InternalCore = $ReadOnly<{
+export type ____ShadowStyle_InternalCore = Readonly<{
   /**
    * Sets the drop shadow color
    * @platform ios
@@ -724,7 +755,7 @@ export type ____ShadowStyle_InternalCore = $ReadOnly<{
    * Sets the drop shadow offset
    * @platform ios
    */
-  shadowOffset?: $ReadOnly<{
+  shadowOffset?: Readonly<{
     width?: number,
     height?: number,
   }>,
@@ -740,7 +771,7 @@ export type ____ShadowStyle_InternalCore = $ReadOnly<{
   shadowRadius?: number,
 }>;
 
-export type ____ShadowStyle_Internal = $ReadOnly<{
+export type ____ShadowStyle_Internal = Readonly<{
   ...____ShadowStyle_InternalCore,
   ...____ShadowStyle_InternalOverrides,
 }>;
@@ -768,17 +799,14 @@ type LinearGradientValue = {
   type: 'linear-gradient',
   // Angle or direction enums
   direction?: string,
-  colorStops: $ReadOnlyArray<{
+  colorStops: ReadonlyArray<{
     color: ____ColorValue_Internal,
-    positions?: $ReadOnlyArray<string>,
+    positions?: ReadonlyArray<string>,
   }>,
 };
 
 type RadialExtent =
-  | 'closest-corner'
-  | 'closest-side'
-  | 'farthest-corner'
-  | 'farthest-side';
+  'closest-corner' | 'closest-side' | 'farthest-corner' | 'farthest-side';
 export type RadialGradientPosition =
   | {
       top: number | string,
@@ -810,27 +838,46 @@ type RadialGradientValue = {
   shape: RadialGradientShape,
   size: RadialGradientSize,
   position: RadialGradientPosition,
-  colorStops: $ReadOnlyArray<{
+  colorStops: ReadonlyArray<{
     color: ____ColorValue_Internal,
-    positions?: $ReadOnlyArray<string>,
+    positions?: ReadonlyArray<string>,
   }>,
 };
 
-export type BackgroundImageValue = LinearGradientValue | RadialGradientValue;
+type ConicGradientValue = {
+  type: 'conic-gradient',
+  from?: string,
+  position?: RadialGradientPosition,
+  colorStops: ReadonlyArray<
+    | {
+        color: ____ColorValue_Internal,
+        positions?: ReadonlyArray<string>,
+      }
+    | {
+        color?: null,
+        positions: Readonly<[string]>,
+      },
+  >,
+};
 
-export type BackgroundSizeValue =
-  | {
-      x: string | number,
-      y: string | number,
-    }
-  | 'cover'
-  | 'contain';
+type URLBackgroundImageValue = {
+  type: 'url',
+  uri: string | number,
+};
+
+export type GradientBackgroundImageValue =
+  LinearGradientValue | RadialGradientValue | ConicGradientValue;
+
+export type BackgroundImageValue =
+  GradientBackgroundImageValue | URLBackgroundImageValue;
+
+export type BackgroundSizeValue = {
+  x: string | number,
+  y: string | number,
+};
 
 export type BackgroundRepeatKeyword =
-  | 'repeat'
-  | 'space'
-  | 'round'
-  | 'no-repeat';
+  'repeat' | 'space' | 'round' | 'no-repeat';
 
 export type BackgroundPositionValue =
   | {
@@ -880,12 +927,17 @@ type ____BlendMode_Internal =
   | 'hue'
   | 'saturation'
   | 'color'
-  | 'luminosity';
+  | 'luminosity'
+  | 'plus-lighter';
 
-export type ____ViewStyle_InternalBase = $ReadOnly<{
+export type ____ViewStyle_InternalBase = Readonly<{
   backfaceVisibility?: 'visible' | 'hidden',
   backgroundColor?: ____ColorValue_Internal,
   borderColor?: ____ColorValue_Internal,
+  /**
+   * On iOS 13+, it is possible to change the corner curve of borders.
+   * @platform ios
+   */
   borderCurve?: 'circular' | 'continuous',
   borderBottomColor?: ____ColorValue_Internal,
   borderEndColor?: ____ColorValue_Internal,
@@ -896,6 +948,9 @@ export type ____ViewStyle_InternalBase = $ReadOnly<{
   borderBlockColor?: ____ColorValue_Internal,
   borderBlockEndColor?: ____ColorValue_Internal,
   borderBlockStartColor?: ____ColorValue_Internal,
+  borderInlineColor?: ____ColorValue_Internal,
+  borderInlineEndColor?: ____ColorValue_Internal,
+  borderInlineStartColor?: ____ColorValue_Internal,
   borderRadius?: number | string,
   borderBottomEndRadius?: number | string,
   borderBottomLeftRadius?: number | string,
@@ -917,36 +972,55 @@ export type ____ViewStyle_InternalBase = $ReadOnly<{
   borderRightWidth?: number,
   borderStartWidth?: number,
   borderTopWidth?: number,
+  borderBlockWidth?: number,
+  borderBlockEndWidth?: number,
+  borderBlockStartWidth?: number,
+  borderInlineWidth?: number,
+  borderInlineEndWidth?: number,
+  borderInlineStartWidth?: number,
   opacity?: number,
   outlineColor?: ____ColorValue_Internal,
   outlineOffset?: number,
   outlineStyle?: 'solid' | 'dotted' | 'dashed',
   outlineWidth?: number,
+  /**
+   * Sets the elevation of a view, using Android's underlying
+   * [elevation API](https://developer.android.com/training/material/shadows-clipping.html#Elevation).
+   * This adds a drop shadow to the item and affects z-order for overlapping views.
+   * Only supported on Android 5.0+, has no effect on earlier versions.
+   *
+   * @platform android
+   */
   elevation?: number,
+  /**
+   * Controls whether the View can be the target of touch events.
+   */
   pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only',
   cursor?: CursorValue,
-  boxShadow?: $ReadOnlyArray<BoxShadowValue> | string,
-  filter?: $ReadOnlyArray<FilterFunction> | string,
+  boxShadow?: ReadonlyArray<BoxShadowValue> | string,
+  filter?: ReadonlyArray<FilterFunction> | string,
   mixBlendMode?: ____BlendMode_Internal,
-  experimental_backgroundImage?: $ReadOnlyArray<BackgroundImageValue> | string,
-  experimental_backgroundSize?: $ReadOnlyArray<BackgroundSizeValue> | string,
+  backgroundImage?: ReadonlyArray<BackgroundImageValue> | string,
+  experimental_backgroundImage?: ReadonlyArray<BackgroundImageValue> | string,
+  backgroundSize?: ReadonlyArray<BackgroundSizeValue> | string,
+  experimental_backgroundSize?: ReadonlyArray<BackgroundSizeValue> | string,
+  backgroundPosition?: ReadonlyArray<BackgroundPositionValue> | string,
   experimental_backgroundPosition?:
-    | $ReadOnlyArray<BackgroundPositionValue>
-    | string,
-  experimental_backgroundRepeat?:
-    | $ReadOnlyArray<BackgroundRepeatValue>
-    | string,
+    ReadonlyArray<BackgroundPositionValue> | string,
+  backgroundRepeat?: ReadonlyArray<BackgroundRepeatValue> | string,
+  experimental_backgroundRepeat?: ReadonlyArray<BackgroundRepeatValue> | string,
   isolation?: 'auto' | 'isolate',
 }>;
 
-export type ____ViewStyle_InternalCore = $ReadOnly<{
+export type ____ViewStyle_InternalCore = Readonly<{
   ...$Exact<____LayoutStyle_Internal>,
   ...$Exact<____ShadowStyle_Internal>,
   ...$Exact<____TransformStyle_Internal>,
   ...____ViewStyle_InternalBase,
 }>;
 
-export type ____ViewStyle_Internal = $ReadOnly<{
+/** @build-types emit-as-interface react-native-web compatibility */
+export type ViewStyle = Readonly<{
   ...____ViewStyle_InternalCore,
   ...____ViewStyle_InternalOverrides,
 }>;
@@ -1036,16 +1110,39 @@ export type ____FontVariant_Internal =
   | 'stylistic-twenty';
 
 export type ____FontVariantArray_Internal =
-  $ReadOnlyArray<____FontVariant_Internal>;
+  ReadonlyArray<____FontVariant_Internal>;
 
-type ____TextStyle_InternalBase = $ReadOnly<{
+export type ____FontVariationSettings_Internal =
+  string | Readonly<{[axis: string]: number}>;
+
+type ____TextStyle_InternalBase = Readonly<{
   color?: ____ColorValue_Internal,
+  /**
+   * Controls how wrapped text contributes its width to layout. `longest-line`
+   * uses the width of the longest rendered line instead of the wrapping
+   * constraint.
+   *
+   * @default `'auto'`
+   */
+  experimental_textWidthMode?: 'auto' | 'longest-line',
   fontFamily?: string,
   fontSize?: number,
   fontStyle?: 'normal' | 'italic',
+  /**
+   * Specifies font weight. The values 'normal' and 'bold' are supported
+   * for most fonts. Not all fonts have a variant for each of the numeric
+   * values, in that case the closest one is chosen.
+   */
   fontWeight?: ____FontWeight_Internal,
   fontVariant?: ____FontVariantArray_Internal | string,
-  textShadowOffset?: $ReadOnly<{
+  /**
+   * Specifies OpenType font variation axis values using CSS syntax or an
+   * object keyed by four-character axis tags. An empty string or object resets
+   * inherited variation settings. On Android, this requires API level 26 or
+   * later.
+   */
+  fontVariationSettings?: ____FontVariationSettings_Internal,
+  textShadowOffset?: Readonly<{
     width: number,
     height: number,
   }>,
@@ -1053,15 +1150,13 @@ type ____TextStyle_InternalBase = $ReadOnly<{
   textShadowColor?: ____ColorValue_Internal,
   letterSpacing?: number,
   lineHeight?: number,
-  textAlign?: 'auto' | 'left' | 'right' | 'center' | 'justify',
+  textAlign?:
+    'auto' | 'left' | 'right' | 'center' | 'justify' | 'start' | 'end',
   textAlignVertical?: 'auto' | 'top' | 'bottom' | 'center',
   includeFontPadding?: boolean,
   textDecorationLine?:
-    | 'none'
-    | 'underline'
-    | 'line-through'
-    | 'underline line-through',
-  textDecorationStyle?: 'solid' | 'double' | 'dotted' | 'dashed',
+    'none' | 'underline' | 'line-through' | 'underline line-through',
+  textDecorationStyle?: 'solid' | 'double' | 'dotted' | 'dashed' | 'wavy',
   textDecorationColor?: ____ColorValue_Internal,
   textTransform?: 'none' | 'capitalize' | 'uppercase' | 'lowercase',
   userSelect?: 'auto' | 'text' | 'none' | 'contain' | 'all',
@@ -1070,18 +1165,19 @@ type ____TextStyle_InternalBase = $ReadOnly<{
   cursor?: CursorValue, // [macOS]
 }>;
 
-export type ____TextStyle_InternalCore = $ReadOnly<{
-  ...$Exact<____ViewStyle_Internal>,
+export type ____TextStyle_InternalCore = Readonly<{
+  ...$Exact<ViewStyle>,
   ...____TextStyle_InternalBase,
 }>;
 
-export type ____TextStyle_Internal = $ReadOnly<{
+/** @build-types emit-as-interface react-native-web compatibility */
+export type TextStyle = Readonly<{
   ...____TextStyle_InternalCore,
   ...____TextStyle_InternalOverrides,
 }>;
 
-export type ____ImageStyle_InternalCore = $ReadOnly<{
-  ...$Exact<____ViewStyle_Internal>,
+export type ____ImageStyle_InternalCore = Readonly<{
+  ...$Exact<ViewStyle>,
   resizeMode?: ImageResizeMode,
   objectFit?: 'cover' | 'contain' | 'fill' | 'scale-down' | 'none',
   tintColor?: ____ColorValue_Internal,
@@ -1089,32 +1185,28 @@ export type ____ImageStyle_InternalCore = $ReadOnly<{
   overflow?: 'visible' | 'hidden',
 }>;
 
-export type ____ImageStyle_Internal = $ReadOnly<{
+/** @build-types emit-as-interface react-native-web compatibility */
+export type ImageStyle = Readonly<{
   ...____ImageStyle_InternalCore,
   ...____ImageStyle_InternalOverrides,
 }>;
 
-export type ____DangerouslyImpreciseStyle_InternalCore = $ReadOnly<{
-  ...$Exact<____TextStyle_Internal>,
+export type ____DangerouslyImpreciseStyle_InternalCore = Readonly<{
+  ...$Exact<TextStyle>,
   resizeMode?: ImageResizeMode,
   objectFit?: 'cover' | 'contain' | 'fill' | 'scale-down' | 'none',
   tintColor?: ____ColorValue_Internal,
   overlayColor?: ColorValue,
 }>;
 
-export type ____DangerouslyImpreciseStyle_Internal = $ReadOnly<{
+export type ____DangerouslyImpreciseStyle_Internal = Readonly<{
   ...____DangerouslyImpreciseStyle_InternalCore,
   ...____DangerouslyImpreciseStyle_InternalOverrides,
   ...
 }>;
 
-export type StyleProp<+T> =
-  | null
-  | void
-  | T
-  | false
-  | ''
-  | $ReadOnlyArray<StyleProp<T>>;
+export type StyleProp<out T> =
+  null | void | T | false | '' | ReadonlyArray<StyleProp<T>>;
 
 export type ____DangerouslyImpreciseStyleProp_Internal = StyleProp<
   Partial<____DangerouslyImpreciseStyle_Internal>,
@@ -1124,19 +1216,17 @@ export type ____DangerouslyImpreciseAnimatedStyleProp_Internal =
   WithAnimatedValue<StyleProp<Partial<____DangerouslyImpreciseStyle_Internal>>>;
 
 export type ____ViewStyleProp_Internal = StyleProp<
-  $ReadOnly<Partial<____ViewStyle_Internal>>,
+  Readonly<Partial<ViewStyle>>,
 >;
 export type ____TextStyleProp_Internal = StyleProp<
-  $ReadOnly<Partial<____TextStyle_Internal>>,
+  Readonly<Partial<TextStyle>>,
 >;
 export type ____ImageStyleProp_Internal = StyleProp<
-  $ReadOnly<Partial<____ImageStyle_Internal>>,
+  Readonly<Partial<ImageStyle>>,
 >;
 
 export type ____Styles_Internal = {
-  // $FlowFixMe[incompatible-exact]
-  // $FlowFixMe[incompatible-type]
-  +[key: string]: Partial<____DangerouslyImpreciseStyle_Internal>,
+  readonly [key: string]: Partial<____DangerouslyImpreciseStyle_Internal>,
   ...
 };
 
@@ -1144,22 +1234,23 @@ export type ____Styles_Internal = {
 // ____FlattenStyleProp_Helper should be considered internal.
 type FlattenDepthLimiter = [void, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 type ____FlattenStyleProp_Helper<
-  +TStyleProp: StyleProp<mixed>,
-  Depth: $Values<FlattenDepthLimiter> = 9,
+  out TStyleProp extends StyleProp<unknown>,
+  Depth extends Values<FlattenDepthLimiter> = 9,
 > = Depth extends 0
   ? empty
   : TStyleProp extends null | void | false | ''
-    ? empty
-    : // When TStyleProp is an array, recurse with decremented Depth
-      TStyleProp extends $ReadOnlyArray<infer V>
+    ? empty // When TStyleProp is an array, recurse with decremented Depth
+    : TStyleProp extends ReadonlyArray<infer V>
       ? ____FlattenStyleProp_Helper<
           V,
+          // $FlowFixMe[incompatible-use]
           Depth extends number ? FlattenDepthLimiter[Depth] : 0,
         >
       : TStyleProp;
 
-export type ____FlattenStyleProp_Internal<+TStyleProp: StyleProp<mixed>> =
-  ____FlattenStyleProp_Helper<TStyleProp> extends empty
-    ? // $FlowFixMe[unclear-type]
-      any
+export type ____FlattenStyleProp_Internal<
+  out TStyleProp extends StyleProp<unknown>,
+> =
+  ____FlattenStyleProp_Helper<TStyleProp> extends empty // $FlowFixMe[unclear-type]
+    ? any
     : ____FlattenStyleProp_Helper<TStyleProp>;

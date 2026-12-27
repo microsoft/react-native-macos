@@ -14,10 +14,10 @@ import type {BuildSchemaFN, Parser} from '../../parser';
 import type {ASTNode, PropAST, TypeDeclarationMap} from '../../utils';
 
 const {verifyPropNotAlreadyDefined} = require('../../parsers-commons');
+const {getTypeArguments} = require('../../utils');
 const {getValueFromTypes} = require('../utils.js');
 
-// $FlowFixMe[unsupported-variance-annotation]
-function getTypeAnnotationForArray<+T>(
+function getTypeAnnotationForArray<T>(
   name: string,
   typeAnnotation: $FlowFixMe,
   defaultValue: $FlowFixMe | null,
@@ -45,11 +45,14 @@ function getTypeAnnotationForArray<+T>(
     // Resolve the type alias if it's not defined inline
     const objectType = getValueFromTypes(extractedTypeAnnotation, types);
 
-    if (objectType.id.name === '$ReadOnly') {
+    if (
+      objectType.id.name === '$ReadOnly' ||
+      objectType.id.name === 'Readonly'
+    ) {
       return {
         type: 'ObjectTypeAnnotation',
         properties: flattenProperties(
-          objectType.typeParameters.params[0].properties,
+          getTypeArguments(objectType).params[0].properties,
           types,
           parser,
         )
@@ -58,11 +61,14 @@ function getTypeAnnotationForArray<+T>(
       };
     }
 
-    if (objectType.id.name === '$ReadOnlyArray') {
+    if (
+      objectType.id.name === '$ReadOnlyArray' ||
+      objectType.id.name === 'ReadonlyArray'
+    ) {
       // We need to go yet another level deeper to resolve
       // types that may be defined in a type alias
       const nestedObjectType = getValueFromTypes(
-        objectType.typeParameters.params[0],
+        getTypeArguments(objectType).params[0],
         types,
       );
 
@@ -71,7 +77,7 @@ function getTypeAnnotationForArray<+T>(
         elementType: {
           type: 'ObjectTypeAnnotation',
           properties: flattenProperties(
-            nestedObjectType.typeParameters.params[0].properties,
+            getTypeArguments(nestedObjectType).params[0].properties,
             types,
             parser,
           )
@@ -163,7 +169,7 @@ function getTypeAnnotationForArray<+T>(
       if (unionType === 'StringLiteralTypeAnnotation') {
         return {
           type: 'StringEnumTypeAnnotation',
-          default: (defaultValue: string),
+          default: defaultValue as string,
           options: typeAnnotation.types.map(option => option.value),
         };
       } else if (unionType === 'NumberLiteralTypeAnnotation') {
@@ -181,10 +187,10 @@ function getTypeAnnotationForArray<+T>(
 }
 
 function flattenProperties(
-  typeDefinition: $ReadOnlyArray<PropAST>,
+  typeDefinition: ReadonlyArray<PropAST>,
   types: TypeDeclarationMap,
   parser: Parser,
-): $ReadOnlyArray<PropAST> {
+): ReadonlyArray<PropAST> {
   return typeDefinition
     .map(property => {
       if (property.type === 'ObjectTypeProperty') {
@@ -212,8 +218,7 @@ function flattenProperties(
     .filter(Boolean);
 }
 
-// $FlowFixMe[unsupported-variance-annotation]
-function getTypeAnnotation<+T>(
+function getTypeAnnotation<T>(
   name: string,
   annotation: $FlowFixMe | ASTNode,
   defaultValue: $FlowFixMe | null,
@@ -226,13 +231,14 @@ function getTypeAnnotation<+T>(
 
   if (
     typeAnnotation.type === 'GenericTypeAnnotation' &&
-    parser.getTypeAnnotationName(typeAnnotation) === '$ReadOnlyArray'
+    (parser.getTypeAnnotationName(typeAnnotation) === '$ReadOnlyArray' ||
+      parser.getTypeAnnotationName(typeAnnotation) === 'ReadonlyArray')
   ) {
     return {
       type: 'ArrayTypeAnnotation',
       elementType: getTypeAnnotationForArray(
         name,
-        typeAnnotation.typeParameters.params[0],
+        getTypeArguments(typeAnnotation).params[0],
         defaultValue,
         types,
         parser,
@@ -243,12 +249,13 @@ function getTypeAnnotation<+T>(
 
   if (
     typeAnnotation.type === 'GenericTypeAnnotation' &&
-    parser.getTypeAnnotationName(typeAnnotation) === '$ReadOnly'
+    (parser.getTypeAnnotationName(typeAnnotation) === '$ReadOnly' ||
+      parser.getTypeAnnotationName(typeAnnotation) === 'Readonly')
   ) {
     return {
       type: 'ObjectTypeAnnotation',
       properties: flattenProperties(
-        typeAnnotation.typeParameters.params[0].properties,
+        getTypeArguments(typeAnnotation).params[0].properties,
         types,
         parser,
       )
@@ -305,32 +312,32 @@ function getTypeAnnotation<+T>(
     case 'Int32':
       return {
         type: 'Int32TypeAnnotation',
-        default: ((defaultValue ? defaultValue : 0): number),
+        default: (defaultValue ? defaultValue : 0) as number,
       };
     case 'Double':
       return {
         type: 'DoubleTypeAnnotation',
-        default: ((defaultValue ? defaultValue : 0): number),
+        default: (defaultValue ? defaultValue : 0) as number,
       };
     case 'Float':
       return {
         type: 'FloatTypeAnnotation',
         default: withNullDefault
-          ? (defaultValue: number | null)
-          : ((defaultValue ? defaultValue : 0): number),
+          ? (defaultValue as number | null)
+          : ((defaultValue ? defaultValue : 0) as number),
       };
     case 'BooleanTypeAnnotation':
       return {
         type: 'BooleanTypeAnnotation',
         default: withNullDefault
-          ? (defaultValue: boolean | null)
-          : ((defaultValue == null ? false : defaultValue): boolean),
+          ? (defaultValue as boolean | null)
+          : ((defaultValue == null ? false : defaultValue) as boolean),
       };
     case 'StringTypeAnnotation':
       if (typeof defaultValue !== 'undefined') {
         return {
           type: 'StringTypeAnnotation',
-          default: (defaultValue: string | null),
+          default: defaultValue as string | null,
         };
       }
       throw new Error(`A default string (or null) is required for "${name}"`);
@@ -338,7 +345,7 @@ function getTypeAnnotation<+T>(
       if (typeof defaultValue !== 'undefined') {
         return {
           type: 'StringTypeAnnotation',
-          default: (defaultValue: string | null),
+          default: defaultValue as string | null,
         };
       }
       throw new Error(`A default string (or null) is required for "${name}"`);
@@ -358,13 +365,13 @@ function getTypeAnnotation<+T>(
       if (unionType === 'StringLiteralTypeAnnotation') {
         return {
           type: 'StringEnumTypeAnnotation',
-          default: (defaultValue: string),
+          default: defaultValue as string,
           options: typeAnnotation.types.map(option => option.value),
         };
       } else if (unionType === 'NumberLiteralTypeAnnotation') {
         return {
           type: 'Int32EnumTypeAnnotation',
-          default: (defaultValue: number),
+          default: defaultValue as number,
           options: typeAnnotation.types.map(option => option.value),
         };
       } else {
@@ -459,16 +466,16 @@ function getSchemaInfo(
     type === 'GenericTypeAnnotation' &&
     typeAnnotationName === 'WithDefault'
   ) {
-    if (typeAnnotation.typeParameters.params.length === 1) {
+    if (getTypeArguments(typeAnnotation).params.length === 1) {
       throw new Error(
         `WithDefault requires two parameters, did you forget to provide a default value for "${name}"?`,
       );
     }
 
-    defaultValue = typeAnnotation.typeParameters.params[1].value;
-    const defaultValueType = typeAnnotation.typeParameters.params[1].type;
+    defaultValue = getTypeArguments(typeAnnotation).params[1].value;
+    const defaultValueType = getTypeArguments(typeAnnotation).params[1].type;
 
-    typeAnnotation = typeAnnotation.typeParameters.params[0];
+    typeAnnotation = getTypeArguments(typeAnnotation).params[0];
     type =
       typeAnnotation.type === 'GenericTypeAnnotation'
         ? typeAnnotationName

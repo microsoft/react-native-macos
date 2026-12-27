@@ -13,13 +13,25 @@
 #include <react/debug/react_native_assert.h>
 #include <react/renderer/components/view/PointerEvent.h>
 #include <react/renderer/core/LayoutableShadowNode.h>
+#include <react/renderer/core/ShadowNode.h>
 #include <react/renderer/dom/DOM.h>
 #include <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
+#include <react/renderer/uimanager/consistency/ShadowTreeRevisionProvider.h>
 #include <react/renderer/uimanager/primitives.h>
 
 #include <utility>
 
 namespace facebook::react {
+
+namespace {
+
+// Native memory that the JS object returned by `createNode` keeps alive: the
+// shadow node with its props, family and event emitter. A View with a few
+// style props takes about 2.4 KB on Android (measured with heapprofd), a bit
+// less on iOS, which doesn't keep the props as `folly::dynamic`.
+constexpr size_t kCreatedShadowNodeNativeMemory = 2048;
+
+} // namespace
 
 void UIManagerBinding::createAndInstallIfNeeded(
     jsi::Runtime& runtime,
@@ -35,6 +47,12 @@ void UIManagerBinding::createAndInstallIfNeeded(
     auto object = jsi::Object::createFromHostObject(runtime, uiManagerBinding);
     runtime.global().setProperty(
         runtime, uiManagerModuleName, std::move(object));
+
+    // Tag this thread (the JS runtime thread) as the one allowed to propagate
+    // runtime shadow-node reference updates during Fabric commit. The flag is
+    // thread_local, so it must be set on the JS thread; installing the binding
+    // is guaranteed to run there and to happen before any JS-driven commit.
+    ShadowNode::setUseRuntimeShadowNodeReferenceUpdateOnThread(true);
   }
 }
 
@@ -62,15 +80,16 @@ UIManagerBinding::~UIManagerBinding() {
 
 void UIManagerBinding::dispatchEvent(
     jsi::Runtime& runtime,
-    const EventTarget* eventTarget,
+    EventTarget* eventTarget,
     const std::string& type,
     ReactEventPriority priority,
-    const EventPayload& eventPayload) const {
+    const EventPayload& eventPayload,
+    HighResTimeStamp eventTimestamp) const {
   TraceSection s("UIManagerBinding::dispatchEvent", "type", type);
 
   if (eventPayload.getType() == EventPayloadType::PointerEvent) {
     auto pointerEvent = static_cast<const PointerEvent&>(eventPayload);
-    auto dispatchCallback = [this, &runtime](
+    auto dispatchCallback = [this, &runtime, eventTimestamp](
                                 const ShadowNode& targetNode,
                                 const std::string& type,
                                 ReactEventPriority priority,
@@ -79,7 +98,12 @@ void UIManagerBinding::dispatchEvent(
       if (eventTarget != nullptr) {
         eventTarget->retain(runtime);
         this->dispatchEventToJS(
-            runtime, eventTarget.get(), type, priority, eventPayload);
+            runtime,
+            eventTarget.get(),
+            type,
+            priority,
+            eventPayload,
+            eventTimestamp);
         eventTarget->release(runtime);
       }
     };
@@ -95,16 +119,18 @@ void UIManagerBinding::dispatchEvent(
           *uiManager_);
     }
   } else {
-    dispatchEventToJS(runtime, eventTarget, type, priority, eventPayload);
+    dispatchEventToJS(
+        runtime, eventTarget, type, priority, eventPayload, eventTimestamp);
   }
 }
 
 void UIManagerBinding::dispatchEventToJS(
     jsi::Runtime& runtime,
-    const EventTarget* eventTarget,
+    EventTarget* eventTarget,
     const std::string& type,
     ReactEventPriority priority,
-    const EventPayload& eventPayload) const {
+    const EventPayload& eventPayload,
+    HighResTimeStamp eventTimestamp) const {
   auto payload = eventPayload.asJSIValue(runtime);
 
   // If a payload is null, the factory has decided to cancel the event
@@ -134,6 +160,15 @@ void UIManagerBinding::dispatchEventToJS(
     // Do not log all missing instanceHandles to avoid log spam
     LOG_EVERY_N(INFO, 10) << "instanceHandle is null, event of type " << type
                           << " will be dropped";
+  }
+
+  // Add timestamp to payload if not already set
+  if (payload.isObject()) {
+    auto payloadObject = payload.asObject(runtime);
+    if (!payloadObject.hasProperty(runtime, "timeStamp")) {
+      payloadObject.setProperty(
+          runtime, "timeStamp", eventTimestamp.toDOMHighResTimeStamp());
+    }
   }
 
   currentEventPriority_ = priority;
@@ -220,7 +255,7 @@ jsi::Value UIManagerBinding::get(
               return jsi::Value::undefined();
             }
 
-            return valueFromShadowNode(
+            auto node = objectFromShadowNode(
                 runtime,
                 uiManager->createNode(
                     tagFromValue(arguments[0]),
@@ -229,6 +264,13 @@ jsi::Value UIManagerBinding::get(
                     RawProps(runtime, arguments[3]),
                     std::move(instanceHandle)),
                 true);
+            // The shadow node is freed only when the GC collects this object,
+            // so tell the GC about the native memory it keeps alive. Without
+            // this, unmounted shadow trees can pile up until the JS heap
+            // itself grows enough for a full collection.
+            node.setExternalMemoryPressure(
+                runtime, kCreatedShadowNodeNativeMemory);
+            return node;
           } catch (const std::logic_error& ex) {
             LOG(FATAL) << "logic_error in createNode: " << ex.what();
           }
@@ -314,7 +356,7 @@ jsi::Value UIManagerBinding::get(
           // rolled out
           // validateArgumentCount(runtime, methodName, paramCount, count);
 
-          return valueFromShadowNode(
+          return objectFromShadowNode(
               runtime,
               uiManager->cloneNode(
                   *Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
@@ -340,7 +382,7 @@ jsi::Value UIManagerBinding::get(
             size_t count) -> jsi::Value {
           validateArgumentCount(runtime, methodName, paramCount, count);
 
-          return valueFromShadowNode(
+          return objectFromShadowNode(
               runtime,
               uiManager->cloneNode(
                   *Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
@@ -368,7 +410,7 @@ jsi::Value UIManagerBinding::get(
           // validateArgumentCount(runtime, methodName, paramCount, count);
 
           bool hasChildrenArg = count == 3;
-          return valueFromShadowNode(
+          return objectFromShadowNode(
               runtime,
               uiManager->cloneNode(
                   *Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
@@ -648,7 +690,10 @@ jsi::Value UIManagerBinding::get(
             return jsi::Value::undefined();
           }
 
-          auto measureRect = dom::measure(currentRevision, *shadowNode);
+          auto measureRect = dom::measure(
+              currentRevision,
+              *shadowNode,
+              uiManager->getTransformOverrideProvider());
 
           callbackFunction.call(
               runtime,
@@ -689,7 +734,10 @@ jsi::Value UIManagerBinding::get(
             return jsi::Value::undefined();
           }
 
-          auto rect = dom::measureInWindow(currentRevision, *shadowNode);
+          auto rect = dom::measureInWindow(
+              currentRevision,
+              *shadowNode,
+              uiManager->getTransformOverrideProvider());
           callbackFunction.call(
               runtime,
               {jsi::Value{runtime, rect.x},
@@ -795,7 +843,7 @@ jsi::Value UIManagerBinding::get(
             return jsi::Value::null();
           }
 
-          return valueFromShadowNode(runtime, shadowNode);
+          return objectFromShadowNode(runtime, shadowNode);
         });
   }
 
@@ -828,7 +876,10 @@ jsi::Value UIManagerBinding::get(
           }
 
           auto domRect = dom::getBoundingClientRect(
-              currentRevision, *shadowNode, includeTransform);
+              currentRevision,
+              *shadowNode,
+              includeTransform,
+              uiManager->getTransformOverrideProvider());
 
           return jsi::Array::createWithElements(
               runtime,
@@ -873,6 +924,334 @@ jsi::Value UIManagerBinding::get(
           }
 
           return {documentPosition};
+        });
+  }
+
+  if (methodName == "measureInstance") {
+    auto paramCount = 1;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          if (!arguments[0].isObject()) {
+            auto result = jsi::Object(runtime);
+            result.setProperty(runtime, "x", 0);
+            result.setProperty(runtime, "y", 0);
+            result.setProperty(runtime, "width", 0);
+            result.setProperty(runtime, "height", 0);
+            return result;
+          }
+
+          auto shadowNode = Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
+              runtime, arguments[0]);
+
+          auto currentRevision =
+              uiManager->getShadowTreeRevisionProvider()->getCurrentRevision(
+                  shadowNode->getSurfaceId());
+
+          if (currentRevision == nullptr) {
+            auto result = jsi::Object(runtime);
+            result.setProperty(runtime, "x", 0);
+            result.setProperty(runtime, "y", 0);
+            result.setProperty(runtime, "width", 0);
+            result.setProperty(runtime, "height", 0);
+            return result;
+          }
+
+          auto domRect = dom::getBoundingClientRect(
+              currentRevision,
+              *shadowNode,
+              true /* includeTransform */,
+              uiManager->getTransformOverrideProvider());
+
+          auto result = jsi::Object(runtime);
+          result.setProperty(runtime, "x", domRect.x);
+          result.setProperty(runtime, "y", domRect.y);
+          result.setProperty(runtime, "width", domRect.width);
+          result.setProperty(runtime, "height", domRect.height);
+
+          return result;
+        });
+  }
+
+  if (methodName == "applyViewTransitionName") {
+    auto paramCount = 3;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          if (arguments[0].isObject()) {
+            auto shadowNode =
+                Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
+                    runtime, arguments[0]);
+            auto transitionName = arguments[1].isString()
+                ? stringFromValue(runtime, arguments[1])
+                : "";
+            auto className = arguments[2].isString()
+                ? stringFromValue(runtime, arguments[2])
+                : "";
+            if (!transitionName.empty()) {
+              auto* viewTransitionDelegate =
+                  uiManager->getViewTransitionDelegate();
+              if (viewTransitionDelegate != nullptr) {
+                viewTransitionDelegate->applyViewTransitionName(
+                    *shadowNode, transitionName, className);
+              }
+            }
+          }
+
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "createViewTransitionInstance") {
+    auto paramCount = 2;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          auto transitionName = arguments[0].isString()
+              ? stringFromValue(runtime, arguments[0])
+              : "";
+          auto pseudoElementTag = tagFromValue(arguments[1]);
+
+          if (!transitionName.empty()) {
+            auto* viewTransitionDelegate =
+                uiManager->getViewTransitionDelegate();
+            if (viewTransitionDelegate != nullptr) {
+              viewTransitionDelegate->createViewTransitionInstance(
+                  transitionName, pseudoElementTag);
+            }
+          }
+
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "cancelViewTransitionName") {
+    auto paramCount = 2;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          if (arguments[0].isObject()) {
+            auto shadowNode =
+                Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
+                    runtime, arguments[0]);
+            auto transitionName = arguments[1].isString()
+                ? stringFromValue(runtime, arguments[1])
+                : "";
+            if (!transitionName.empty()) {
+              auto* viewTransitionDelegate =
+                  uiManager->getViewTransitionDelegate();
+              if (viewTransitionDelegate != nullptr) {
+                viewTransitionDelegate->cancelViewTransitionName(
+                    *shadowNode, transitionName);
+              }
+            }
+          }
+
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "restoreViewTransitionName") {
+    auto paramCount = 1;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          if (arguments[0].isObject()) {
+            auto shadowNode =
+                Bridging<std::shared_ptr<const ShadowNode>>::fromJs(
+                    runtime, arguments[0]);
+            auto* viewTransitionDelegate =
+                uiManager->getViewTransitionDelegate();
+            if (viewTransitionDelegate != nullptr) {
+              viewTransitionDelegate->restoreViewTransitionName(*shadowNode);
+            }
+          }
+
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "suspendOnActiveViewTransition") {
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        0,
+        [uiManager](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* /*arguments*/,
+            size_t /*count*/) -> jsi::Value {
+          auto* viewTransitionDelegate = uiManager->getViewTransitionDelegate();
+          if (viewTransitionDelegate != nullptr) {
+            viewTransitionDelegate->suspendOnActiveViewTransition();
+          }
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "startViewTransitionReadyFinished") {
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        0,
+        [uiManager](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* /*arguments*/,
+            size_t /*count*/) -> jsi::Value {
+          auto* viewTransitionDelegate = uiManager->getViewTransitionDelegate();
+          if (viewTransitionDelegate != nullptr) {
+            viewTransitionDelegate->startViewTransitionReadyFinished();
+          }
+          return jsi::Value::undefined();
+        });
+  }
+
+  if (methodName == "startViewTransition") {
+    auto paramCount = 1;
+    return jsi::Function::createFromHostFunction(
+        runtime,
+        name,
+        paramCount,
+        [uiManager, methodName, paramCount](
+            jsi::Runtime& runtime,
+            const jsi::Value& /*thisValue*/,
+            const jsi::Value* arguments,
+            size_t count) -> jsi::Value {
+          validateArgumentCount(runtime, methodName, paramCount, count);
+
+          auto* viewTransitionDelegate = uiManager->getViewTransitionDelegate();
+          if (viewTransitionDelegate == nullptr) {
+            return jsi::Value::undefined();
+          }
+
+          auto promiseConstructor =
+              runtime.global().getPropertyAsFunction(runtime, "Promise");
+
+          std::shared_ptr<jsi::Function> readyResolveFunc;
+          std::shared_ptr<jsi::Function> finishedResolveFunc;
+
+          auto mutationFunc = std::make_shared<jsi::Function>(
+              arguments[0].asObject(runtime).asFunction(runtime));
+
+          auto readyPromise = promiseConstructor.callAsConstructor(
+              runtime,
+              jsi::Function::createFromHostFunction(
+                  runtime,
+                  jsi::PropNameID::forAscii(runtime, "readyExecutor"),
+                  2,
+                  [&readyResolveFunc](
+                      jsi::Runtime& runtime,
+                      const jsi::Value& /*thisValue*/,
+                      const jsi::Value* args,
+                      size_t /*count*/) -> jsi::Value {
+                    readyResolveFunc = std::make_shared<jsi::Function>(
+                        args[0].asObject(runtime).asFunction(runtime));
+                    return jsi::Value::undefined();
+                  }));
+
+          auto finishedPromise = promiseConstructor.callAsConstructor(
+              runtime,
+              jsi::Function::createFromHostFunction(
+                  runtime,
+                  jsi::PropNameID::forAscii(runtime, "finishedExecutor"),
+                  2,
+                  [&finishedResolveFunc, viewTransitionDelegate](
+                      jsi::Runtime& rt,
+                      const jsi::Value& /*thisValue*/,
+                      const jsi::Value* args,
+                      size_t /*count*/) mutable -> jsi::Value {
+                    auto onCompleteFunc = std::make_shared<jsi::Function>(
+                        args[0].asObject(rt).asFunction(rt));
+                    finishedResolveFunc = std::make_shared<jsi::Function>(
+                        jsi::Function::createFromHostFunction(
+                            rt,
+                            jsi::PropNameID::forAscii(rt, "finishedResolve"),
+                            0,
+                            [onCompleteFunc = std::move(onCompleteFunc),
+                             viewTransitionDelegate =
+                                 std::move(viewTransitionDelegate)](
+                                jsi::Runtime& runtime,
+                                const jsi::Value& /*thisValue*/,
+                                const jsi::Value* /*args*/,
+                                size_t /*count*/) -> jsi::Value {
+                              onCompleteFunc->call(runtime);
+                              viewTransitionDelegate->startViewTransitionEnd();
+                              return jsi::Value::undefined();
+                            }));
+                    return jsi::Value::undefined();
+                  }));
+
+          auto result = jsi::Object(runtime);
+          result.setProperty(runtime, "ready", std::move(readyPromise));
+          result.setProperty(runtime, "finished", std::move(finishedPromise));
+
+          viewTransitionDelegate->startViewTransition(
+              [&runtime, mutationFunc = std::move(mutationFunc)]() {
+                // mutationCallback is called synchronously by the
+                // delegate during startViewTransition, so &runtime is
+                // valid (it comes from the enclosing host function).
+                mutationFunc->call(runtime);
+              },
+              [readyResolveFunc = std::move(readyResolveFunc), &runtime]() {
+                // onReadyCallback is called synchronously on the JS
+                // thread by the delegate, so &runtime is valid.
+                if (readyResolveFunc) {
+                  readyResolveFunc->call(runtime);
+                }
+              },
+              [finishedResolveFunc = std::move(finishedResolveFunc),
+               runtimeExecutor = uiManager->runtimeExecutor_]() {
+                runtimeExecutor(
+                    [finishedResolveFunc = std::move(finishedResolveFunc)](
+                        jsi::Runtime& rt) mutable {
+                      if (finishedResolveFunc) {
+                        finishedResolveFunc->call(rt);
+                      }
+                    });
+              });
+
+          return jsi::Value(runtime, result);
         });
   }
 

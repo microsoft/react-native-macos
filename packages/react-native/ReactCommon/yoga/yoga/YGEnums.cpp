@@ -29,6 +29,10 @@ const char* YGAlignToString(const YGAlign value) {
       return "space-around";
     case YGAlignSpaceEvenly:
       return "space-evenly";
+    case YGAlignStart:
+      return "start";
+    case YGAlignEnd:
+      return "end";
   }
   return "unknown";
 }
@@ -73,6 +77,10 @@ const char* YGDisplayToString(const YGDisplay value) {
       return "none";
     case YGDisplayContents:
       return "contents";
+    case YGDisplayGrid:
+      return "grid";
+    case YGDisplayGridLanes:
+      return "grid-lanes";
   }
   return "unknown";
 }
@@ -111,6 +119,26 @@ const char* YGErrataToString(const YGErrata value) {
       return "absolute-position-without-insets-excludes-padding";
     case YGErrataAbsolutePercentAgainstInnerSize:
       return "absolute-percent-against-inner-size";
+    case YGErrataMinSizeUndefinedInsteadOfAuto:
+      return "min-size-undefined-instead-of-auto";
+    case YGErrataFlexFirstPassUsesRunningTotals:
+      return "flex-first-pass-uses-running-totals";
+    case YGErrataFitContentRowKeepsMaxContentWidth:
+      return "fit-content-row-keeps-max-content-width";
+    case YGErrataPercentHeightAgainstIndefiniteOwner:
+      return "percent-height-against-indefinite-owner";
+    case YGErrataFlexFromClampedFlexBasis:
+      return "flex-from-clamped-flex-basis";
+    case YGErrataContentSizedPercentWidthUnresolved:
+      return "content-sized-percent-width-unresolved";
+    case YGErrataFlexItemPercentMinMaxAgainstContainerOwner:
+      return "flex-item-percent-min-max-against-container-owner";
+    case YGErrataFlexAspectRatioUsesBorderBox:
+      return "flex-aspect-ratio-uses-border-box";
+    case YGErrataFlexAspectRatioOverridesCrossSize:
+      return "flex-aspect-ratio-overrides-cross-size";
+    case YGErrataFlexFactorSumBelowOneIgnored:
+      return "flex-factor-sum-below-one-ignored";
     case YGErrataAll:
       return "all";
     case YGErrataClassic:
@@ -123,6 +151,10 @@ const char* YGExperimentalFeatureToString(const YGExperimentalFeature value) {
   switch (value) {
     case YGExperimentalFeatureWebFlexBasis:
       return "web-flex-basis";
+    case YGExperimentalFeatureFixFlexBasisFitContent:
+      return "fix-flex-basis-fit-content";
+    case YGExperimentalFeatureGridLanes:
+      return "grid-lanes";
   }
   return "unknown";
 }
@@ -141,6 +173,52 @@ const char* YGFlexDirectionToString(const YGFlexDirection value) {
   return "unknown";
 }
 
+const char* YGGridAutoFlowToString(const YGGridAutoFlow value) {
+  switch (value) {
+    case YGGridAutoFlowRow:
+      return "row";
+    case YGGridAutoFlowRowDense:
+      return "row-dense";
+    case YGGridAutoFlowColumn:
+      return "column";
+    case YGGridAutoFlowColumnDense:
+      return "column-dense";
+  }
+  return "unknown";
+}
+
+const char* YGGridAutoRepeatToString(const YGGridAutoRepeat value) {
+  switch (value) {
+    case YGGridAutoRepeatNone:
+      return "none";
+    case YGGridAutoRepeatAutoFill:
+      return "auto-fill";
+    case YGGridAutoRepeatAutoFit:
+      return "auto-fit";
+  }
+  return "unknown";
+}
+
+const char* YGGridTrackTypeToString(const YGGridTrackType value) {
+  switch (value) {
+    case YGGridTrackTypeAuto:
+      return "auto";
+    case YGGridTrackTypePoints:
+      return "points";
+    case YGGridTrackTypePercent:
+      return "percent";
+    case YGGridTrackTypeFr:
+      return "fr";
+    case YGGridTrackTypeMinmax:
+      return "minmax";
+    case YGGridTrackTypeMaxContent:
+      return "max-content";
+    case YGGridTrackTypeFitContent:
+      return "fit-content";
+  }
+  return "unknown";
+}
+
 const char* YGGutterToString(const YGGutter value) {
   switch (value) {
     case YGGutterColumn:
@@ -155,6 +233,8 @@ const char* YGGutterToString(const YGGutter value) {
 
 const char* YGJustifyToString(const YGJustify value) {
   switch (value) {
+    case YGJustifyAuto:
+      return "auto";
     case YGJustifyFlexStart:
       return "flex-start";
     case YGJustifyCenter:
@@ -167,6 +247,12 @@ const char* YGJustifyToString(const YGJustify value) {
       return "space-around";
     case YGJustifySpaceEvenly:
       return "space-evenly";
+    case YGJustifyStretch:
+      return "stretch";
+    case YGJustifyStart:
+      return "start";
+    case YGJustifyEnd:
+      return "end";
   }
   return "unknown";
 }
@@ -219,6 +305,8 @@ const char* YGOverflowToString(const YGOverflow value) {
       return "hidden";
     case YGOverflowScroll:
       return "scroll";
+    case YGOverflowClip:
+      return "clip";
   }
   return "unknown";
 }

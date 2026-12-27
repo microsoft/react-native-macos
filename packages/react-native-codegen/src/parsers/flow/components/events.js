@@ -39,10 +39,9 @@ const {
   emitStringProp,
   emitUnionProp,
 } = require('../../parsers-primitives');
+const {getTypeArguments} = require('../../utils');
 
 function getPropertyType(
-  /* $FlowFixMe[missing-local-annot] The type annotation(s) required by Flow's
-   * LTI update could not be added via codemod */
   name: string,
   optional: boolean,
   typeAnnotation: $FlowFixMe,
@@ -62,10 +61,11 @@ function getPropertyType(
     case 'Float':
       return emitFloatProp(name, optional);
     case '$ReadOnly':
+    case 'Readonly':
       return getPropertyType(
         name,
         optional,
-        typeAnnotation.typeParameters.params[0],
+        getTypeArguments(typeAnnotation).params[0],
         parser,
       );
     case 'ObjectTypeAnnotation':
@@ -82,6 +82,7 @@ function getPropertyType(
       return emitMixedProp(name, optional);
     case 'ArrayTypeAnnotation':
     case '$ReadOnlyArray':
+    case 'ReadonlyArray':
       return {
         name,
         optional,
@@ -115,7 +116,7 @@ function extractArrayElementType(
       };
     case 'UnionTypeAnnotation':
       return {
-        type: 'StringLiteralUnionTypeAnnotation',
+        type: 'UnionTypeAnnotation',
         types: typeAnnotation.types.map(option => ({
           type: 'StringLiteralTypeAnnotation',
           value: parser.getLiteralValue(option),
@@ -142,7 +143,8 @@ function extractArrayElementType(
         ),
       };
     case '$ReadOnlyArray':
-      const genericParams = typeAnnotation.typeParameters.params;
+    case 'ReadonlyArray':
+      const genericParams = getTypeArguments(typeAnnotation).params;
       if (genericParams.length !== 1) {
         throw new Error(
           `Events only supports arrays with 1 Generic type. Found ${
@@ -180,14 +182,14 @@ function findEventArgumentsAndType(
   parser: Parser,
   typeAnnotation: $FlowFixMe,
   types: TypeMap,
-  bubblingType: void | 'direct' | 'bubble',
+  bubblingType: ?('direct' | 'bubble'),
   paperName: ?$FlowFixMe,
 ): EventArgumentReturnType {
   throwIfEventHasNoName(typeAnnotation, parser);
   const name = parser.getTypeAnnotationName(typeAnnotation);
-  if (name === '$ReadOnly') {
+  if (name === '$ReadOnly' || name === 'Readonly') {
     return {
-      argumentProps: typeAnnotation.typeParameters.params[0].properties,
+      argumentProps: getTypeArguments(typeAnnotation).params[0].properties,
       paperTopLevelNameDeprecated: paperName,
       bubblingType,
     };
@@ -263,19 +265,19 @@ function buildEventSchema(
 }
 
 // $FlowFixMe[unclear-type] there's no flowtype for ASTs
-type EventTypeAST = Object;
+type EventTypeAST = any;
 
 type TypeMap = {
   // $FlowFixMe[unclear-type] there's no flowtype for ASTs
-  [string]: Object,
+  [key: string]: any,
   ...
 };
 
 function getEvents(
-  eventTypeAST: $ReadOnlyArray<EventTypeAST>,
+  eventTypeAST: ReadonlyArray<EventTypeAST>,
   types: TypeMap,
   parser: Parser,
-): $ReadOnlyArray<EventTypeShape> {
+): ReadonlyArray<EventTypeShape> {
   return eventTypeAST
     .filter(property => property.type === 'ObjectTypeProperty')
     .map(property => buildEventSchema(types, property, parser))

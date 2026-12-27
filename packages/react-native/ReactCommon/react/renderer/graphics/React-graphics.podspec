@@ -17,9 +17,10 @@ else
 end
 
 Pod::Spec.new do |s|
-  source_files = ["*.{m,mm,cpp,h}", "platform/ios/**/*.{m,mm,cpp,h}"]
+  source_files = ["*.{m,mm,cpp,h}", "platform/ios/**/*.{m,mm,cpp,h}", "platform/apple/**/*.h"]
   header_search_paths = [
     "\"$(PODS_TARGET_SRCROOT)/../../../\"",
+    "\"$(PODS_TARGET_SRCROOT)/platform/apple\"",
   ]
 
   s.name                   = "React-graphics"
@@ -31,6 +32,7 @@ Pod::Spec.new do |s|
   s.platforms              = min_supported_versions
   s.source                 = source
   s.source_files           = podspec_sources(source_files, ["*.h", "platform/ios/**/*.h"])
+  s.private_header_files   = "platform/apple/**/*.h"
   s.header_dir             = "react/renderer/graphics"
   s.frameworks             = "CoreGraphics" # [macOS]
   # [macOS Restrict UIKit to iOS and visionOS
@@ -43,6 +45,12 @@ Pod::Spec.new do |s|
     header_search_paths = header_search_paths + ["\"$(PODS_TARGET_SRCROOT)/platform/ios\""]
   end
 
+  s.subspec "graphicsUmbrella" do |ss|
+    ss.source_files        = "React/*.h"
+    ss.header_dir          = ""
+    ss.header_mappings_dir = "."
+  end
+
   resolve_use_frameworks(s, header_mappings_dir: "../../..", module_name: "React_graphics")
 
   s.pod_target_xcconfig  = { "USE_HEADERMAP" => "NO",
@@ -52,9 +60,16 @@ Pod::Spec.new do |s|
 
   s.dependency "React-jsi"
   s.dependency "React-jsiexecutor"
+  s.dependency "React-featureflags"
   s.dependency "React-utils"
   s.dependency "React-Core" # [macOS] Needed for RCTUIKit
+  s.dependency "React-rendererdebug"
+  s.dependency "React-cxxstableapi"
+  s.dependency "React-renderercss"
+
   depend_on_js_engine(s)
   add_rn_third_party_dependencies(s)
   add_rncore_dependency(s)
+
+  mark_as_react_native_build(s)
 end

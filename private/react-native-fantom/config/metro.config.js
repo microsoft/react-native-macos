@@ -4,19 +4,16 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
 
 'use strict';
 
-/*::
-import type {ConfigT, InputConfigT} from 'metro-config';
-*/
-
 const {getDefaultConfig} = require('@react-native/metro-config');
 const {mergeConfig} = require('metro-config');
-const path = require('path');
+const path = require('node:path');
 
 const rnTesterConfig = getDefaultConfig(
   path.resolve('../../../packages/rn-tester'),
@@ -27,7 +24,8 @@ const JS_DIR =
   process.env.JS_DIR != null ? path.resolve(cwd, process.env.JS_DIR) : null;
 const NODE_MODULES = path.sep + 'node_modules' + path.sep;
 
-const config /*: InputConfigT */ = {
+/** @type {import('metro-config').InputConfigT} */
+const config = {
   projectRoot: path.resolve(__dirname, '../../..'),
   reporter: {
     update: () => {},
@@ -55,6 +53,7 @@ const config /*: InputConfigT */ = {
         : null,
   },
   transformer: {
+    assetPlugins: [require.resolve('./assetPlugin')],
     // We need to wrap the default transformer so we can run it from source
     // using babel-register.
     babelTransformerPath: path.resolve(__dirname, 'metro-babel-transformer.js'),
@@ -74,4 +73,7 @@ const config /*: InputConfigT */ = {
       : [],
 };
 
-module.exports = mergeConfig(rnTesterConfig, config) /*:: as ConfigT */;
+/** @type {import('metro-config').ConfigT} */
+const mergedConfig = mergeConfig(rnTesterConfig, config);
+
+module.exports = mergedConfig;

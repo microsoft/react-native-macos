@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<dffc5db0f80501f6246f9d6087c6fb4a>>
+ * @generated SignedSource<<d5a27cf5db5bc3d3a0dd8b40d0fbe9a7>>
  */
 
 /**
@@ -23,9 +23,11 @@ public open class ReactNativeFeatureFlagsOverrides_RNOSS_Experimental_Android : 
   // We could use JNI to get the defaults from C++,
   // but that is more expensive than just duplicating the defaults here.
 
-  override fun enableAccessibilityOrder(): Boolean = true
+  override fun disableIdleEventDispatchFrameCallbackRearmAndroid(): Boolean = true
 
-  override fun enableSwiftUIBasedFilters(): Boolean = true
+  override fun disableIdleMountItemFrameCallbackRearmAndroid(): Boolean = true
+
+  override fun enableFlexboxAutoMinSizeInStrictMode(): Boolean = true
 
   override fun preventShadowTreeCommitExhaustion(): Boolean = true
 }

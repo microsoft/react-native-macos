@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/graphics/Float.h>
 #include <react/utils/hash_combine.h>
 
@@ -64,8 +66,6 @@ struct Point {
   }
 
   inline bool operator==(const Point &rhs) const = default;
-
-  inline bool operator!=(const Point &rhs) const = default;
 };
 
 } // namespace facebook::react

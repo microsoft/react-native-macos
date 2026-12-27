@@ -8,16 +8,20 @@
  * @format
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type NodeList from '../oldstylecollections/NodeList';
 import type {InstanceHandle} from './internals/NodeInternals';
 import type ReactNativeDocument from './ReactNativeDocument';
 import type ReadOnlyElement from './ReadOnlyElement';
 
 import {setPlatformObject} from '../../webidl/PlatformObjects';
+import setWebInterfaceToStringTag from '../../webidl/setWebInterfaceToStringTag';
+import withIllegalConstructor from '../../webidl/withIllegalConstructor';
+import EventTarget from '../events/EventTarget';
+import {EVENT_TARGET_GET_THE_PARENT_KEY} from '../events/internals/EventTargetInternals';
 import {createNodeList} from '../oldstylecollections/NodeList';
 import {
+  INSTANCE_HANDLE_KEY,
+  OWNER_DOCUMENT_KEY,
   getNativeNodeReference,
   getOwnerDocument,
   getPublicInstanceFromInstanceHandle,
@@ -26,23 +30,43 @@ import {
 } from './internals/NodeInternals';
 import NativeDOM from './specs/NativeDOM';
 
-export default class ReadOnlyNode {
+// Ideally, this class would be exported as-is, but calling super() in a
+// subclass is a very slow operation the way that Babel transforms it at
+// the moment.
+//
+// This is a very hot code path (ReadOnlyNode is a base class for all
+// ReactNativeElement instances, which are instantiated once per rendered
+// host component in the tree) and we can't regress performance here.
+//
+// The optimization we're doing is using an old-style function constructor,
+// where we're not required to use `super()`, and we make that constructor
+// extend this class so it inherits all the methods and it sets the class
+// hierarchy correctly.
+
+/** @build-types protected-constructor */
+class ReadOnlyNode extends EventTarget {
+  [INSTANCE_HANDLE_KEY]: InstanceHandle;
+  [OWNER_DOCUMENT_KEY]: ReactNativeDocument | null;
+
   constructor(
     instanceHandle: InstanceHandle,
     // This will be null for the document node itself.
     ownerDocument: ReactNativeDocument | null,
   ) {
+    super();
     // This constructor is inlined in `ReactNativeElement` so if you modify
     // this make sure that their implementation stays in sync.
     setOwnerDocument(this, ownerDocument);
     setInstanceHandle(this, instanceHandle);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get childNodes(): NodeList<ReadOnlyNode> {
     const childNodes = getChildNodes(this);
     return createNodeList(childNodes);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get firstChild(): ReadOnlyNode | null {
     const childNodes = getChildNodes(this);
 
@@ -53,6 +77,7 @@ export default class ReadOnlyNode {
     return childNodes[0];
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get isConnected(): boolean {
     const shadowNode = getNativeNodeReference(this);
 
@@ -63,6 +88,7 @@ export default class ReadOnlyNode {
     return NativeDOM.isConnected(shadowNode);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get lastChild(): ReadOnlyNode | null {
     const childNodes = getChildNodes(this);
 
@@ -73,6 +99,7 @@ export default class ReadOnlyNode {
     return childNodes[childNodes.length - 1];
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get nextSibling(): ReadOnlyNode | null {
     const [siblings, position] = getNodeSiblingsAndPosition(this);
 
@@ -87,6 +114,7 @@ export default class ReadOnlyNode {
   /**
    * @abstract
    */
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeName(): string {
     throw new TypeError(
       '`nodeName` is abstract and must be implemented in a subclass of `ReadOnlyNode`',
@@ -96,6 +124,7 @@ export default class ReadOnlyNode {
   /**
    * @abstract
    */
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeType(): number {
     throw new TypeError(
       '`nodeType` is abstract and must be implemented in a subclass of `ReadOnlyNode`',
@@ -105,16 +134,19 @@ export default class ReadOnlyNode {
   /**
    * @abstract
    */
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeValue(): string | null {
     throw new TypeError(
       '`nodeValue` is abstract and must be implemented in a subclass of `ReadOnlyNode`',
     );
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get ownerDocument(): ReactNativeDocument | null {
     return getOwnerDocument(this);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get parentElement(): ReadOnlyElement | null {
     const parentNode = this.parentNode;
 
@@ -129,6 +161,7 @@ export default class ReadOnlyNode {
     return null;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get parentNode(): ReadOnlyNode | null {
     const shadowNode = getNativeNodeReference(this);
 
@@ -145,6 +178,7 @@ export default class ReadOnlyNode {
     return getPublicInstanceFromInstanceHandle(parentInstanceHandle) ?? null;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get previousSibling(): ReadOnlyNode | null {
     const [siblings, position] = getNodeSiblingsAndPosition(this);
 
@@ -159,6 +193,7 @@ export default class ReadOnlyNode {
   /**
    * @abstract
    */
+  // $FlowFixMe[unsafe-getters-setters]
   get textContent(): string {
     throw new TypeError(
       '`textContent` is abstract and must be implemented in a subclass of `ReadOnlyNode`',
@@ -294,10 +329,84 @@ export default class ReadOnlyNode {
 
 setPlatformObject(ReadOnlyNode);
 
+// Implement the "get the parent" algorithm for EventTarget by aliasing
+// `[EVENT_TARGET_GET_THE_PARENT_KEY]` directly to the `parentNode` getter
+// function on the prototype. This enables event propagation (capture/bubble)
+// through the node tree and avoids the extra function call that a
+// trampoline method (e.g. `() { return this.parentNode; }`) would add per
+// ancestor on the hot event-dispatch path.
+{
+  const parentNodeGetter = Object.getOwnPropertyDescriptor(
+    ReadOnlyNode.prototype,
+    'parentNode',
+  )?.get;
+  if (parentNodeGetter != null) {
+    Object.defineProperty(
+      ReadOnlyNode.prototype,
+      EVENT_TARGET_GET_THE_PARENT_KEY,
+      {
+        value: parentNodeGetter,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      },
+    );
+  }
+}
+
+type ReadOnlyNodeT = ReadOnlyNode;
+
+function replaceConstructorWithoutSuper(
+  ReadOnlyNodeClass: Class<ReadOnlyNodeT>,
+): Class<ReadOnlyNodeT> {
+  // Alternative constructor just implemented to provide a better performance than
+  // calling super() in the original class.
+  // eslint-disable-next-line no-shadow
+  function ReadOnlyNode(
+    this: ReadOnlyNodeT,
+    instanceHandle: InstanceHandle,
+    ownerDocument: ReactNativeDocument | null,
+  ) {
+    setOwnerDocument(this, ownerDocument);
+    setInstanceHandle(this, instanceHandle);
+  }
+
+  ReadOnlyNode.prototype = ReadOnlyNodeClass.prototype;
+
+  // Copy static properties (ELEMENT_NODE, DOCUMENT_NODE, TEXT_NODE,
+  // DOCUMENT_POSITION_*, etc.) so that external callers that import this
+  // constructor can still access them.
+  // $FlowFixMe[unsafe-object-assign]
+  // $FlowFixMe[not-an-object]
+  Object.assign(ReadOnlyNode, ReadOnlyNodeClass);
+
+  // $FlowExpectedError[incompatible-type]
+  return ReadOnlyNode;
+}
+
+const ReadOnlyNodeConstructor = replaceConstructorWithoutSuper(
+  ReadOnlyNode,
+) as typeof ReadOnlyNode;
+
+export function createReadOnlyNode(
+  instanceHandle: InstanceHandle,
+  ownerDocument: ReactNativeDocument | null,
+): ReadOnlyNode {
+  return new ReadOnlyNodeConstructor(instanceHandle, ownerDocument);
+}
+
+export default withIllegalConstructor(
+  ReadOnlyNodeConstructor,
+  'Node',
+) as typeof ReadOnlyNode;
+
+// Temporary type until we ship ReadOnlyNode extending EventTarget ungated.
+export type ReadOnlyNodeWithEventTarget = ReadOnlyNode & EventTarget;
+
 export function getChildNodes(
   node: ReadOnlyNode,
   filter?: (node: ReadOnlyNode) => boolean,
-): $ReadOnlyArray<ReadOnlyNode> {
+): ReadonlyArray<ReadOnlyNode> {
   const shadowNode = getNativeNodeReference(node);
 
   if (shadowNode == null) {
@@ -319,7 +428,7 @@ export function getChildNodes(
 
 function getNodeSiblingsAndPosition(
   node: ReadOnlyNode,
-): [$ReadOnlyArray<ReadOnlyNode>, number] {
+): [ReadonlyArray<ReadOnlyNode>, number] {
   const parent = node.parentNode;
   if (parent == null) {
     // This node is the root or it's disconnected.
@@ -335,3 +444,5 @@ function getNodeSiblingsAndPosition(
 
   return [siblings, position];
 }
+
+setWebInterfaceToStringTag(ReadOnlyNode.prototype, 'Node');

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include <yoga/debug/AssertFatal.h>
 #include <yoga/enums/MeasureMode.h>
 
@@ -18,7 +20,7 @@ namespace facebook::yoga {
  * https://www.w3.org/TR/css-sizing-3/#auto-box-sizes
  * https://www.w3.org/TR/css-flexbox-1/#min-size-auto
  */
-enum class SizingMode {
+enum class SizingMode : uint8_t {
   /**
    * The size a box would take if its outer size filled the available space in
    * the given axis; in other words, the stretch fit into the available space,
@@ -52,9 +54,9 @@ inline MeasureMode measureMode(SizingMode mode) {
       return MeasureMode::Undefined;
     case SizingMode::FitContent:
       return MeasureMode::AtMost;
+    default:
+      fatalWithMessage("Invalid SizingMode");
   }
-
-  fatalWithMessage("Invalid SizingMode");
 }
 
 inline SizingMode sizingMode(MeasureMode mode) {
@@ -65,9 +67,9 @@ inline SizingMode sizingMode(MeasureMode mode) {
       return SizingMode::MaxContent;
     case MeasureMode::AtMost:
       return SizingMode::FitContent;
+    default:
+      fatalWithMessage("Invalid MeasureMode");
   }
-
-  fatalWithMessage("Invalid MeasureMode");
 }
 
 } // namespace facebook::yoga

@@ -10,11 +10,20 @@
 #include <jsinspector-modern/cdp/CdpJson.h>
 
 #include <glog/logging.h>
+#include <algorithm>
 #include <chrono>
 
 namespace facebook::react::jsinspector_modern {
 
 namespace {
+
+/**
+ * WebSocket frame opcodes for data messages (RFC 6455).
+ */
+constexpr int kWebSocketOpcodeText = 1;
+constexpr int kWebSocketOpcodeBinary = 2;
+
+constexpr size_t kMaxRequestInitiatorsByUrl = 1000;
 
 /**
  * Get the current Unix timestamp in seconds (µs precision, CDP format).
@@ -37,27 +46,39 @@ NetworkHandler& NetworkHandler::getInstance() {
   return instance;
 }
 
-void NetworkHandler::setFrontendChannel(FrontendChannel frontendChannel) {
-  frontendChannel_ = std::move(frontendChannel);
-}
-
-bool NetworkHandler::enable() {
-  if (enabled_.load(std::memory_order_acquire)) {
-    return false;
-  }
-
+size_t NetworkHandler::enableAgent(FrontendChannel frontendChannel) {
+  std::lock_guard<std::mutex> lock(agentsMutex_);
+  size_t id = nextAgentId_++;
+  agents_.push_back({id, std::move(frontendChannel)});
   enabled_.store(true, std::memory_order_release);
-  return true;
+  return id;
 }
 
-bool NetworkHandler::disable() {
-  if (!enabled_.load(std::memory_order_acquire)) {
-    return false;
-  }
+void NetworkHandler::disableAgent(size_t agentId) {
+  std::lock_guard<std::mutex> lock(agentsMutex_);
+  agents_.remove_if(
+      [agentId](const AgentRecord& r) { return r.id == agentId; });
+  if (agents_.empty()) {
+    enabled_.store(false, std::memory_order_release);
 
-  enabled_.store(false, std::memory_order_release);
-  responseBodyBuffer_.clear();
-  return true;
+    {
+      std::lock_guard<std::mutex> metadataLock(requestMetadataMutex_);
+      resourceTypeMap_.clear();
+      requestInitiatorById_.clear();
+      requestInitiatorsByUrl_.clear();
+    }
+    {
+      std::lock_guard<std::mutex> bodyLock(requestBodyMutex_);
+      responseBodyBuffer_.clear();
+    }
+  }
+}
+
+void NetworkHandler::sendToAllAgents(std::string_view message) {
+  std::lock_guard<std::mutex> lock(agentsMutex_);
+  for (auto& agent : agents_) {
+    agent.channel(message);
+  }
 }
 
 void NetworkHandler::onRequestWillBeSent(
@@ -71,6 +92,9 @@ void NetworkHandler::onRequestWillBeSent(
   double timestamp = getCurrentUnixTimestampSeconds();
   std::optional<folly::dynamic> initiator;
   initiator = consumeStoredRequestInitiator(requestId);
+  if (!initiator.has_value()) {
+    initiator = consumeStoredRequestInitiatorForUrl(request.url);
+  }
   auto params = cdp::network::RequestWillBeSentParams{
       .requestId = requestId,
       .loaderId = "",
@@ -88,8 +112,22 @@ void NetworkHandler::onRequestWillBeSent(
       .redirectResponse = redirectResponse,
   };
 
-  frontendChannel_(
+  sendToAllAgents(
       cdp::jsonNotification("Network.requestWillBeSent", params.toDynamic()));
+}
+
+void NetworkHandler::onRequestServedFromCache(const std::string& requestId) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  auto params = cdp::network::RequestServedFromCacheParams{
+      .requestId = requestId,
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification(
+          "Network.requestServedFromCache", params.toDynamic()));
 }
 
 void NetworkHandler::onRequestWillBeSentExtraInfo(
@@ -105,7 +143,7 @@ void NetworkHandler::onRequestWillBeSentExtraInfo(
       .connectTiming = {.requestTime = getCurrentUnixTimestampSeconds()},
   };
 
-  frontendChannel_(
+  sendToAllAgents(
       cdp::jsonNotification(
           "Network.requestWillBeSentExtraInfo", params.toDynamic()));
 }
@@ -132,7 +170,7 @@ void NetworkHandler::onResponseReceived(
       .hasExtraInfo = false,
   };
 
-  frontendChannel_(
+  sendToAllAgents(
       cdp::jsonNotification("Network.responseReceived", params.toDynamic()));
 }
 
@@ -151,7 +189,7 @@ void NetworkHandler::onDataReceived(
       .encodedDataLength = encodedDataLength,
   };
 
-  frontendChannel_(
+  sendToAllAgents(
       cdp::jsonNotification("Network.dataReceived", params.toDynamic()));
 }
 
@@ -162,13 +200,18 @@ void NetworkHandler::onLoadingFinished(
     return;
   }
 
+  {
+    std::lock_guard<std::mutex> lock(requestMetadataMutex_);
+    resourceTypeMap_.erase(requestId);
+  }
+
   auto params = cdp::network::LoadingFinishedParams{
       .requestId = requestId,
       .timestamp = getCurrentUnixTimestampSeconds(),
       .encodedDataLength = encodedDataLength,
   };
 
-  frontendChannel_(
+  sendToAllAgents(
       cdp::jsonNotification("Network.loadingFinished", params.toDynamic()));
 }
 
@@ -179,21 +222,156 @@ void NetworkHandler::onLoadingFailed(
     return;
   }
 
+  std::string resourceType = "Other";
   {
     std::lock_guard<std::mutex> lock(requestMetadataMutex_);
-    auto params = cdp::network::LoadingFailedParams{
-        .requestId = requestId,
-        .timestamp = getCurrentUnixTimestampSeconds(),
-        .type = resourceTypeMap_.find(requestId) != resourceTypeMap_.end()
-            ? resourceTypeMap_.at(requestId)
-            : "Other",
-        .errorText = cancelled ? "net::ERR_ABORTED" : "net::ERR_FAILED",
-        .canceled = cancelled,
-    };
-
-    frontendChannel_(
-        cdp::jsonNotification("Network.loadingFailed", params.toDynamic()));
+    if (auto it = resourceTypeMap_.find(requestId);
+        it != resourceTypeMap_.end()) {
+      resourceType = std::move(it->second);
+      resourceTypeMap_.erase(it);
+    }
+    requestInitiatorById_.erase(requestId);
   }
+
+  auto params = cdp::network::LoadingFailedParams{
+      .requestId = requestId,
+      .timestamp = getCurrentUnixTimestampSeconds(),
+      .type = std::move(resourceType),
+      .errorText = cancelled ? "net::ERR_ABORTED" : "net::ERR_FAILED",
+      .canceled = cancelled,
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification("Network.loadingFailed", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketCreated(
+    const std::string& requestId,
+    const std::string& url) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  std::optional<folly::dynamic> initiator =
+      consumeStoredRequestInitiator(requestId);
+  auto params = cdp::network::WebSocketCreatedParams{
+      .requestId = requestId,
+      .url = url,
+      .initiator = initiator.has_value()
+          ? std::move(initiator.value())
+          : folly::dynamic::object("type", "script"),
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification("Network.webSocketCreated", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketWillSendHandshakeRequest(
+    const std::string& requestId,
+    const Headers& headers) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  double timestamp = getCurrentUnixTimestampSeconds();
+  auto params = cdp::network::WebSocketWillSendHandshakeRequestParams{
+      .requestId = requestId,
+      // NOTE: Both timestamp and wallTime use the same unit, however wallTime
+      // is relative to an "arbitrary epoch". In our implementation, use the
+      // Unix epoch for both.
+      .timestamp = timestamp,
+      .wallTime = timestamp,
+      .headers = headers,
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification(
+          "Network.webSocketWillSendHandshakeRequest", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketHandshakeResponseReceived(
+    const std::string& requestId,
+    uint16_t status,
+    const Headers& headers) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  auto params = cdp::network::WebSocketHandshakeResponseReceivedParams{
+      .requestId = requestId,
+      .timestamp = getCurrentUnixTimestampSeconds(),
+      .response =
+          cdp::network::WebSocketResponse::fromInputParams(status, headers),
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification(
+          "Network.webSocketHandshakeResponseReceived", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketFrameSent(
+    const std::string& requestId,
+    const std::string& payloadData,
+    bool isBinary) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  auto params = cdp::network::WebSocketFrameParams{
+      .requestId = requestId,
+      .timestamp = getCurrentUnixTimestampSeconds(),
+      .response =
+          {
+              .opcode =
+                  isBinary ? kWebSocketOpcodeBinary : kWebSocketOpcodeText,
+              // Client-to-server messages are always masked (RFC 6455).
+              .mask = true,
+              .payloadData = payloadData,
+          },
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification("Network.webSocketFrameSent", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketFrameReceived(
+    const std::string& requestId,
+    const std::string& payloadData,
+    bool isBinary) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  auto params = cdp::network::WebSocketFrameParams{
+      .requestId = requestId,
+      .timestamp = getCurrentUnixTimestampSeconds(),
+      .response =
+          {
+              .opcode =
+                  isBinary ? kWebSocketOpcodeBinary : kWebSocketOpcodeText,
+              // Server-to-client messages are never masked (RFC 6455).
+              .mask = false,
+              .payloadData = payloadData,
+          },
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification(
+          "Network.webSocketFrameReceived", params.toDynamic()));
+}
+
+void NetworkHandler::onWebSocketClosed(const std::string& requestId) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  auto params = cdp::network::WebSocketClosedParams{
+      .requestId = requestId,
+      .timestamp = getCurrentUnixTimestampSeconds(),
+  };
+
+  sendToAllAgents(
+      cdp::jsonNotification("Network.webSocketClosed", params.toDynamic()));
 }
 
 void NetworkHandler::storeResponseBody(
@@ -241,6 +419,43 @@ std::optional<folly::dynamic> NetworkHandler::consumeStoredRequestInitiator(
   auto result = std::move(it->second);
   requestInitiatorById_.erase(it);
   return result;
+}
+
+void NetworkHandler::recordRequestInitiatorStackForUrl(
+    const std::string& url,
+    folly::dynamic stackTrace) {
+  if (!isEnabledNoSync()) {
+    return;
+  }
+
+  std::lock_guard<std::mutex> lock(requestMetadataMutex_);
+  requestInitiatorsByUrl_.emplace_back(
+      url,
+      folly::dynamic::object("type", "script")("stack", std::move(stackTrace)));
+  if (requestInitiatorsByUrl_.size() > kMaxRequestInitiatorsByUrl) {
+    requestInitiatorsByUrl_.pop_front();
+  }
+}
+
+std::optional<folly::dynamic>
+NetworkHandler::consumeStoredRequestInitiatorForUrl(const std::string& url) {
+  std::lock_guard<std::mutex> lock(requestMetadataMutex_);
+  auto it = std::find_if(
+      requestInitiatorsByUrl_.rbegin(),
+      requestInitiatorsByUrl_.rend(),
+      [&url](const auto& entry) { return entry.first == url; });
+  if (it == requestInitiatorsByUrl_.rend()) {
+    return std::nullopt;
+  }
+  auto result = std::move(it->second);
+  requestInitiatorsByUrl_.erase(std::next(it).base());
+  return result;
+}
+
+void NetworkHandler::clearRequestInitiators() {
+  std::lock_guard<std::mutex> lock(requestMetadataMutex_);
+  requestInitiatorById_.clear();
+  requestInitiatorsByUrl_.clear();
 }
 
 } // namespace facebook::react::jsinspector_modern

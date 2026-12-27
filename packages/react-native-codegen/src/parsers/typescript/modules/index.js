@@ -29,11 +29,13 @@ const {
   UnsupportedEnumDeclarationParserError,
   UnsupportedGenericParserError,
   UnsupportedObjectPropertyWithIndexerTypeAnnotationParserError,
+  UnsupportedRecordTypeParserError,
   UnsupportedTypeAnnotationParserError,
 } = require('../../errors');
 const {parseObjectProperty} = require('../../parsers-commons');
 const {
   emitArrayType,
+  emitBooleanLiteral,
   emitCommonTypes,
   emitDictionary,
   emitFunction,
@@ -46,6 +48,7 @@ const {
   typeAliasResolution,
   typeEnumResolution,
 } = require('../../parsers-primitives');
+const {getTypeArguments} = require('../../utils');
 const {flattenProperties} = require('../components/componentsUtils');
 const {flattenIntersectionType} = require('../parseTopLevelType');
 
@@ -56,9 +59,9 @@ function translateObjectTypeAnnotation(
    */
   typeScriptTypeAnnotation: $FlowFixMe,
   nullable: boolean,
-  objectMembers: $ReadOnlyArray<$FlowFixMe>,
+  objectMembers: ReadonlyArray<$FlowFixMe>,
   typeResolutionStatus: TypeResolutionStatus,
-  baseTypes: $ReadOnlyArray<string>,
+  baseTypes: ReadonlyArray<string>,
   types: TypeDeclarationMap,
   aliasMap: {...NativeModuleAliasMap},
   enumMap: {...NativeModuleEnumMap},
@@ -154,6 +157,30 @@ function translateTypeReferenceAnnotation(
         nullable,
         translateTypeAnnotation,
       );
+    }
+    case 'Record': {
+      // Record<string, T> is a dictionary, like {[key: string]: T}
+      const typeArguments = getTypeArguments(typeAnnotation)?.params ?? [];
+      if (
+        typeArguments.length !== 2 ||
+        typeArguments[0].type !== 'TSStringKeyword'
+      ) {
+        throw new UnsupportedRecordTypeParserError(
+          hasteModuleName,
+          typeAnnotation,
+        );
+      }
+      const valueType = translateTypeAnnotation(
+        hasteModuleName,
+        typeArguments[1],
+        types,
+        aliasMap,
+        enumMap,
+        tryParse,
+        cxxOnly,
+        parser,
+      );
+      return emitDictionary(nullable, valueType);
     }
     default: {
       const commonType = emitCommonTypes(
@@ -398,7 +425,18 @@ function translateTypeAnnotation(
       );
     }
     case 'TSUnionType': {
-      return emitUnion(nullable, hasteModuleName, typeAnnotation, parser);
+      return emitUnion(
+        nullable,
+        hasteModuleName,
+        typeAnnotation,
+        types,
+        aliasMap,
+        enumMap,
+        tryParse,
+        cxxOnly,
+        translateTypeAnnotation,
+        parser,
+      );
     }
     case 'TSLiteralType': {
       const literal = typeAnnotation.literal;
@@ -408,6 +446,9 @@ function translateTypeAnnotation(
         }
         case 'NumericLiteral': {
           return emitNumberLiteral(nullable, literal.value);
+        }
+        case 'BooleanLiteral': {
+          return emitBooleanLiteral(nullable, literal.value);
         }
         default: {
           throw new UnsupportedTypeAnnotationParserError(

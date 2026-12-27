@@ -11,9 +11,9 @@
 import type {PluginObj} from '@babel/core';
 
 import * as babel from '@babel/core';
-import path from 'path';
+import path from 'node:path';
 
-type PackageConfig = $ReadOnlyArray<{
+type PackageConfig = ReadonlyArray<{
   directory: string,
   name: string,
 }>;
@@ -23,7 +23,7 @@ function getReplacementInfo(
   rootPath: string,
   filePath: string,
   packages: PackageConfig,
-) {
+): [{directory: string, name: string} | undefined, string] {
   const sourceDirectory = filePath.split('/').slice(0, -1).join('/');
   const pathToRoot = path.relative(sourceDirectory, rootPath);
 

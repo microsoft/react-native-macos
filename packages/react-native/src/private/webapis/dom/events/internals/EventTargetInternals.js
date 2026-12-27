@@ -23,30 +23,72 @@ import {setIsTrusted} from './EventInternals';
  * Use this symbol as key for a method to implement the "get the parent"
  * algorithm in an `EventTarget` subclass.
  */
-export const EVENT_TARGET_GET_THE_PARENT_KEY: symbol = Symbol(
+export const EVENT_TARGET_GET_THE_PARENT_KEY = Symbol(
   'EventTarget[get the parent]',
+);
+
+/**
+ * Use this symbol as key for a method to provide an additional event listener
+ * from props in an `EventTarget` subclass.
+ *
+ * During event dispatch, this method is called before processing explicitly
+ * registered `addEventListener` listeners. If it returns a non-null callback,
+ * that callback is invoked as an event listener.
+ */
+export const EVENT_TARGET_GET_DECLARATIVE_LISTENER_KEY: symbol = Symbol(
+  'EventTarget[get listener from props]',
 );
 
 /**
  * This is only exposed to implement the method in `EventTarget`.
  * Do NOT use this directly (use the `dispatchTrustedEvent` method instead).
  */
-export const INTERNAL_DISPATCH_METHOD_KEY: symbol = Symbol(
-  'EventTarget[dispatch]',
+export const INTERNAL_DISPATCH_METHOD_KEY = Symbol('EventTarget[dispatch]');
+
+const EVENT_DISPATCH_PARENT_CACHE_KEY = Symbol(
+  'EventTarget[dispatch parent cache]',
 );
 
+export function getEventTargetParent(target: EventTarget): EventTarget | null {
+  // The slot is `undefined` until populated; a populated slot may hold
+  // `null` (no parent), so check against `undefined` rather than nullishness.
+  const cached: EventTarget | null | void =
+    // $FlowExpectedError[prop-missing] symbol-keyed slot
+    target[EVENT_DISPATCH_PARENT_CACHE_KEY];
+  if (cached !== undefined) {
+    return cached;
+  }
+  const parent: EventTarget | null = target[EVENT_TARGET_GET_THE_PARENT_KEY]();
+  // $FlowExpectedError[prop-missing] symbol-keyed slot
+  target[EVENT_DISPATCH_PARENT_CACHE_KEY] = parent;
+  return parent;
+}
+
 /**
- * Dispatches a trusted event to the given event target.
+ * Dispatches a trusted event to the given event target. Mirrors the
+ * `dispatchEvent` method on `EventTarget`: returns `false` if the event
+ * was canceled (i.e. `event.defaultPrevented`), otherwise `true`.
  *
  * This should only be used by the runtime to dispatch native events to
  * JavaScript.
+ *
+ * When `rethrowListenerErrors` is `true`, the first error thrown by a listener
+ * is rethrown synchronously once dispatch completes (matching the legacy
+ * plugin system's `rethrowCaughtError` behavior). This is used by the renderer
+ * for native UI events so listener errors stay catchable by React error
+ * boundaries and the native event call. When omitted/`false`, listener errors
+ * are reported to the global error handler per the DOM spec (used by XHR and
+ * other web API event targets).
  */
 export function dispatchTrustedEvent(
   eventTarget: EventTarget,
   event: Event,
-): void {
+  rethrowListenerErrors?: boolean,
+): boolean {
   setIsTrusted(event, true);
 
-  // $FlowExpectedError[prop-missing]
-  return eventTarget[INTERNAL_DISPATCH_METHOD_KEY](event);
+  return eventTarget[INTERNAL_DISPATCH_METHOD_KEY](
+    event,
+    rethrowListenerErrors,
+  );
 }

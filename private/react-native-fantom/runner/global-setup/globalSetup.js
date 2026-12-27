@@ -8,18 +8,28 @@
  * @format
  */
 
-import type {ConfigT} from 'metro-config';
+import type {DevToolLauncher} from '@react-native/dev-middleware';
 
-import {isOSS, validateEnvironmentVariables} from '../EnvironmentOptions';
+import {
+  debugJS,
+  isOSS,
+  validateEnvironmentVariables,
+} from '../EnvironmentOptions';
+import {getTestBuildOutputPath} from '../paths';
 import build from './build';
-import {createDevMiddleware} from '@react-native/dev-middleware';
-import connect from 'connect';
-import Metro from 'metro';
-import {Server} from 'net';
-import path from 'path';
+import {
+  createDevMiddleware,
+  unstable_DefaultToolLauncher as DefaultToolLauncher,
+} from '@react-native/dev-middleware';
+import * as Metro from 'metro';
+import {Server} from 'node:net';
+import path from 'node:path';
 
 export default async function globalSetup(
-  globalConfig: {...},
+  globalConfig: {
+    collectCoverage: boolean,
+    ...
+  },
   projectConfig: {...},
 ): Promise<void> {
   process.env.__FANTOM_RUN_ID__ ??= `run-${Date.now()}`;
@@ -29,7 +39,11 @@ export default async function globalSetup(
   await startMetroServer();
 
   if (!isOSS) {
-    await build();
+    await build(globalConfig.collectCoverage, {
+      LLVM_PROFILE_FILE: globalConfig.collectCoverage
+        ? getTestBuildOutputPath() + 'fantom.profraw'
+        : undefined,
+    });
   }
 }
 
@@ -48,27 +62,30 @@ async function startMetroServer() {
   // $FlowExpectedError[cannot-write]
   metroConfig.server.port = Number(process.env.__FANTOM_METRO_PORT__);
 
+  const serverBaseUrl = `http://localhost:${metroConfig.server.port}`;
+  const devToolLauncher: DevToolLauncher = {
+    launchDebuggerAppWindow: async (url: string) => {
+      if (debugJS) {
+        await DefaultToolLauncher.launchDebuggerAppWindow(url, {
+          allowInTests: true,
+        });
+      }
+    },
+  };
+
   const {
     middleware: devMiddleware,
     websocketEndpoints: debuggerWebsocketEndpoints,
   } = createDevMiddleware({
-    serverBaseUrl: `http://localhost:${metroConfig.server.port}`,
+    serverBaseUrl,
+    unstable_toolLauncher: devToolLauncher,
+    unstable_experiments: {
+      enableStandaloneFuseboxShell: false,
+    },
   });
 
-  const enhanceMiddleware: ConfigT['server']['enhanceMiddleware'] = (
-    metroMiddleware,
-    metroServer,
-  ) => {
-    const server = connect();
-    server.use(metroMiddleware);
-    server.use(devMiddleware);
-    return server;
-  };
-
-  // $FlowExpectedError[cannot-write]
-  metroConfig.server.enhanceMiddleware = enhanceMiddleware;
-
   const server = await Metro.runServer(metroConfig, {
+    unstable_priorityMiddleware: [devMiddleware],
     waitForBundler: true,
     watch: true,
     websocketEndpoints: {

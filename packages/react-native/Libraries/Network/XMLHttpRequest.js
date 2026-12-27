@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
@@ -14,7 +14,8 @@ import type {
   EventCallback,
   EventListener,
 } from '../../src/private/webapis/dom/events/EventTarget';
-import type {IPerformanceLogger} from '../Utilities/createPerformanceLogger';
+import type Blob from '../Blob/Blob';
+import type {RequestBody} from './convertRequestBody';
 
 import Event from '../../src/private/webapis/dom/events/Event';
 import {
@@ -23,27 +24,30 @@ import {
 } from '../../src/private/webapis/dom/events/EventHandlerAttributes';
 import EventTarget from '../../src/private/webapis/dom/events/EventTarget';
 import {dispatchTrustedEvent} from '../../src/private/webapis/dom/events/internals/EventTargetInternals';
+import setWebInterfaceToStringTag from '../../src/private/webapis/webidl/setWebInterfaceToStringTag';
 import ProgressEvent from '../../src/private/webapis/xhr/events/ProgressEvent';
 import {type EventSubscription} from '../vendor/emitter/EventEmitter';
 
 const BlobManager = require('../Blob/BlobManager').default;
-const GlobalPerformanceLogger =
-  require('../Utilities/GlobalPerformanceLogger').default;
 const RCTNetworking = require('./RCTNetworking').default;
 const base64 = require('base64-js');
 const invariant = require('invariant');
 
-const DEBUG_NETWORK_SEND_DELAY: false = false; // Set to a number of milliseconds when debugging
+const DEBUG_NETWORK_SEND_DELAY: number = 0; // Set to a number of milliseconds when debugging
 
 export type NativeResponseType = 'base64' | 'blob' | 'text';
 export type ResponseType =
-  | ''
-  | 'arraybuffer'
-  | 'blob'
-  | 'document'
-  | 'json'
-  | 'text';
-export type Response = ?Object | string;
+  '' | 'arraybuffer' | 'blob' | 'document' | 'json' | 'text';
+export type Response =
+  | null
+  | void
+  | string
+  | number
+  | boolean
+  | ArrayBufferLike
+  | Blob
+  | ReadonlyArray<unknown>
+  | {[key: string]: unknown, ...};
 
 type XHRInterceptor = interface {
   requestSent(id: number, url: string, method: string, headers: Object): void,
@@ -56,6 +60,17 @@ type XHRInterceptor = interface {
   dataReceived(id: number, data: string): void,
   loadingFinished(id: number, encodedDataLength: number): void,
   loadingFailed(id: number, error: string): void,
+};
+
+/**
+ * Minimal contract for the optional performance logger that callers may attach
+ * via `setPerformanceLogger(...)`. Defined locally so this module stays
+ * self-contained and does not depend on any specific logger implementation.
+ * Any object satisfying these two methods structurally is accepted.
+ */
+type XHRPerformanceLogger = interface {
+  startTimespan(key: string): void,
+  stopTimespan(key: string): void,
 };
 
 // The native blob module is optional so inject it here if available.
@@ -79,45 +94,59 @@ const SUPPORTED_RESPONSE_TYPES = {
 };
 
 class XMLHttpRequestEventTarget extends EventTarget {
+  // $FlowFixMe[unsafe-getters-setters]
   get onload(): EventCallback | null {
     return getEventHandlerAttribute(this, 'load');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onload(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'load', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get onloadstart(): EventCallback | null {
     return getEventHandlerAttribute(this, 'loadstart');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onloadstart(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'loadstart', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get onprogress(): EventCallback | null {
     return getEventHandlerAttribute(this, 'progress');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onprogress(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'progress', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get ontimeout(): EventCallback | null {
     return getEventHandlerAttribute(this, 'timeout');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set ontimeout(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'timeout', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get onerror(): EventCallback | null {
     return getEventHandlerAttribute(this, 'error');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onerror(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'error', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get onabort(): EventCallback | null {
     return getEventHandlerAttribute(this, 'abort');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onabort(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'abort', listener);
   }
+  // $FlowFixMe[unsafe-getters-setters]
   get onloadend(): EventCallback | null {
     return getEventHandlerAttribute(this, 'loadend');
   }
+  // $FlowFixMe[unsafe-getters-setters]
   set onloadend(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'loadend', listener);
   }
@@ -142,7 +171,7 @@ class XMLHttpRequest extends EventTarget {
   DONE: number = DONE;
 
   readyState: number = UNSENT;
-  responseHeaders: ?Object;
+  responseHeaders: ?{[key: string]: string};
   status: number = 0;
   timeout: number = 0;
   responseURL: ?string;
@@ -151,24 +180,28 @@ class XMLHttpRequest extends EventTarget {
   upload: XMLHttpRequestEventTarget = new XMLHttpRequestEventTarget();
 
   _requestId: ?number;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _subscriptions: Array<EventSubscription>;
 
   _aborted: boolean = false;
   _cachedResponse: Response;
   _hasError: boolean = false;
-  _headers: Object;
-  _lowerCaseResponseHeaders: Object;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  _headers: {[key: string]: string};
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  _lowerCaseResponseHeaders: {[key: string]: string};
   _method: ?string = null;
   _perfKey: ?string = null;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _responseType: ResponseType;
   _response: string = '';
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _sent: boolean;
   _url: ?string = null;
   _timedOut: boolean = false;
   _trackingName: ?string;
   _incrementalEvents: boolean = false;
-  _startTime: ?number = null;
-  _performanceLogger: IPerformanceLogger = GlobalPerformanceLogger;
+  _performanceLogger: ?XHRPerformanceLogger = null;
 
   static __setInterceptor_DO_NOT_USE(interceptor: ?XHRInterceptor) {
     XMLHttpRequest._interceptor = interceptor;
@@ -199,10 +232,12 @@ class XMLHttpRequest extends EventTarget {
     this._timedOut = false;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get responseType(): ResponseType {
     return this._responseType;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set responseType(responseType: ResponseType): void {
     if (this._sent) {
       throw new Error(
@@ -232,6 +267,7 @@ class XMLHttpRequest extends EventTarget {
     this._responseType = responseType;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get responseText(): string {
     if (this._responseType !== '' && this._responseType !== 'text') {
       throw new Error(
@@ -245,6 +281,7 @@ class XMLHttpRequest extends EventTarget {
     return this._response;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get response(): Response {
     const {responseType} = this;
     if (responseType === '' || responseType === 'text') {
@@ -284,7 +321,7 @@ class XMLHttpRequest extends EventTarget {
       case 'json':
         try {
           this._cachedResponse = JSON.parse(this._response);
-        } catch (_) {
+        } catch {
           this._cachedResponse = null;
         }
         break;
@@ -300,13 +337,14 @@ class XMLHttpRequest extends EventTarget {
   __didCreateRequest(requestId: number): void {
     this._requestId = requestId;
 
-    XMLHttpRequest._interceptor &&
+    if (XMLHttpRequest._interceptor != null) {
       XMLHttpRequest._interceptor.requestSent(
         requestId,
-        this._url || '',
-        this._method || 'GET',
+        this._url ?? '',
+        this._method ?? 'GET',
         this._headers,
       );
+    }
   }
 
   // exposed for testing
@@ -330,28 +368,31 @@ class XMLHttpRequest extends EventTarget {
   __didReceiveResponse(
     requestId: number,
     status: number,
-    responseHeaders: ?Object,
+    responseHeaders: ?{[key: string]: string},
     responseURL: ?string,
   ): void {
     if (requestId === this._requestId) {
-      this._perfKey != null &&
-        this._performanceLogger.stopTimespan(this._perfKey);
+      const performanceLogger = this._performanceLogger;
+      if (this._perfKey != null && performanceLogger != null) {
+        performanceLogger.stopTimespan(this._perfKey);
+      }
       this.status = status;
       this.setResponseHeaders(responseHeaders);
       this.setReadyState(this.HEADERS_RECEIVED);
-      if (responseURL || responseURL === '') {
+      if (responseURL != null) {
         this.responseURL = responseURL;
       } else {
         delete this.responseURL;
       }
 
-      XMLHttpRequest._interceptor &&
+      if (XMLHttpRequest._interceptor != null) {
         XMLHttpRequest._interceptor.responseReceived(
           requestId,
-          responseURL || this._url || '',
+          responseURL ?? this._url ?? '',
           status,
-          responseHeaders || {},
+          responseHeaders ?? {},
         );
+      }
     }
   }
 
@@ -505,11 +546,14 @@ class XMLHttpRequest extends EventTarget {
     return value !== undefined ? value : null;
   }
 
-  setRequestHeader(header: string, value: any): void {
+  setRequestHeader(header: string, value: string): void {
     if (this.readyState !== this.OPENED) {
       throw new Error('Request has not been opened');
     }
-    this._headers[header.toLowerCase()] = String(value);
+    const key = header.toLowerCase();
+    const existing = this._headers[key];
+    this._headers[key] =
+      existing !== undefined ? existing + ', ' + String(value) : String(value);
   }
 
   /**
@@ -521,9 +565,15 @@ class XMLHttpRequest extends EventTarget {
   }
 
   /**
-   * Custom extension for setting a custom performance logger
+   * Custom extension that lets callers attach a performance logger receiving
+   * a `network_XMLHttpRequest_<friendlyName>` start/stop timespan around each
+   * dispatched request. The logger only needs to implement
+   * `startTimespan(key)` / `stopTimespan(key)` (see the `XHRPerformanceLogger`
+   * interface above). When no logger is set the timespan is not emitted.
    */
-  setPerformanceLogger(performanceLogger: IPerformanceLogger): XMLHttpRequest {
+  setPerformanceLogger(
+    performanceLogger: XHRPerformanceLogger,
+  ): XMLHttpRequest {
     this._performanceLogger = performanceLogger;
     return this;
   }
@@ -533,7 +583,7 @@ class XMLHttpRequest extends EventTarget {
     if (this.readyState !== this.UNSENT) {
       throw new Error('Cannot open, already sending');
     }
-    if (async !== undefined && !async) {
+    if (async !== undefined && Boolean(async) === false) {
       // async is default
       throw new Error('Synchronous http requests are not supported');
     }
@@ -546,7 +596,7 @@ class XMLHttpRequest extends EventTarget {
     this.setReadyState(this.OPENED);
   }
 
-  send(data: any): void {
+  send(data: ?RequestBody): void {
     if (this.readyState !== this.OPENED) {
       throw new Error('Request has not been opened');
     }
@@ -598,36 +648,37 @@ class XMLHttpRequest extends EventTarget {
 
     const doSend = () => {
       const friendlyName = this._trackingName ?? this._url;
-      this._perfKey = 'network_XMLHttpRequest_' + String(friendlyName);
-      this._performanceLogger.startTimespan(this._perfKey);
-      this._startTime = performance.now();
+      const performanceLogger = this._performanceLogger;
+      if (performanceLogger != null) {
+        this._perfKey = 'network_XMLHttpRequest_' + String(friendlyName);
+        performanceLogger.startTimespan(this._perfKey);
+      }
+      const method = this._method;
       invariant(
-        this._method,
+        method != null && method !== '',
         'XMLHttpRequest method needs to be defined (%s).',
         friendlyName,
       );
+      const url = this._url;
       invariant(
-        this._url,
+        url != null && url !== '',
         'XMLHttpRequest URL needs to be defined (%s).',
         friendlyName,
       );
       RCTNetworking.sendRequest(
-        this._method,
+        method,
         this._trackingName ?? undefined,
-        this._url,
+        url,
         this._headers,
         data,
         nativeResponseType,
         incrementalEvents,
         this.timeout,
-        // $FlowFixMe[method-unbinding] added when improving typing for this parameters
-        this.__didCreateRequest.bind(this),
+        (requestId: number) => this.__didCreateRequest(requestId),
         this.withCredentials,
       );
     };
-    /* $FlowFixMe[constant-condition] Error discovered during Constant
-     * Condition roll out. See https://fburl.com/workplace/1v97vimq. */
-    if (DEBUG_NETWORK_SEND_DELAY) {
+    if (DEBUG_NETWORK_SEND_DELAY > 0) {
       setTimeout(doSend, DEBUG_NETWORK_SEND_DELAY);
     } else {
       doSend();
@@ -636,18 +687,16 @@ class XMLHttpRequest extends EventTarget {
 
   abort(): void {
     this._aborted = true;
-    if (this._requestId) {
+    if (this._requestId != null) {
       RCTNetworking.abortRequest(this._requestId);
     }
     // only call onreadystatechange if there is something to abort,
     // below logic is per spec
-    if (
-      !(
-        this.readyState === this.UNSENT ||
-        (this.readyState === this.OPENED && !this._sent) ||
-        this.readyState === this.DONE
-      )
-    ) {
+    if (!(
+      this.readyState === this.UNSENT ||
+      (this.readyState === this.OPENED && !this._sent) ||
+      this.readyState === this.DONE
+    )) {
       this._reset();
       this.setReadyState(this.DONE);
     }
@@ -655,13 +704,12 @@ class XMLHttpRequest extends EventTarget {
     this._reset();
   }
 
-  setResponseHeaders(responseHeaders: ?Object): void {
+  setResponseHeaders(responseHeaders: ?{[key: string]: string}): void {
     this.responseHeaders = responseHeaders || null;
-    const headers = responseHeaders || {};
+    const headers: {[key: string]: string} = responseHeaders || {};
     this._lowerCaseResponseHeaders = Object.keys(headers).reduce<{
-      [string]: any,
+      [key: string]: string,
     }>((lcaseHeaders, headerName) => {
-      // $FlowFixMe[invalid-computed-prop]
       lcaseHeaders[headerName.toLowerCase()] = headers[headerName];
       return lcaseHeaders;
     }, {});
@@ -701,69 +749,91 @@ class XMLHttpRequest extends EventTarget {
    * `on<event>` event handling (without JS prototype magic).
    */
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onabort(): EventCallback | null {
     return getEventHandlerAttribute(this, 'abort');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onabort(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'abort', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onerror(): EventCallback | null {
     return getEventHandlerAttribute(this, 'error');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onerror(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'error', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onload(): EventCallback | null {
     return getEventHandlerAttribute(this, 'load');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onload(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'load', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onloadstart(): EventCallback | null {
     return getEventHandlerAttribute(this, 'loadstart');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onloadstart(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'loadstart', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onprogress(): EventCallback | null {
     return getEventHandlerAttribute(this, 'progress');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onprogress(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'progress', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get ontimeout(): EventCallback | null {
     return getEventHandlerAttribute(this, 'timeout');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set ontimeout(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'timeout', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onloadend(): EventCallback | null {
     return getEventHandlerAttribute(this, 'loadend');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onloadend(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'loadend', listener);
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get onreadystatechange(): EventCallback | null {
     return getEventHandlerAttribute(this, 'readystatechange');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set onreadystatechange(listener: ?EventCallback) {
     setEventHandlerAttribute(this, 'readystatechange', listener);
   }
 }
+
+setWebInterfaceToStringTag(
+  XMLHttpRequestEventTarget.prototype,
+  'XMLHttpRequestUpload',
+);
+setWebInterfaceToStringTag(XMLHttpRequest.prototype, 'XMLHttpRequest');
 
 export default XMLHttpRequest;

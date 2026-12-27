@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<db8626cf78a3ed226bbbe6bf20cc03a2>>
+ * @generated SignedSource<<ef8310843b5847e8cd60215aa157fd7b>>
  */
 
 /**
@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
 #include <react/featureflags/ReactNativeFeatureFlagsOverridesOSSStable.h>
 
 namespace facebook::react {
@@ -27,11 +29,39 @@ class ReactNativeFeatureFlagsOverridesOSSCanary : public ReactNativeFeatureFlags
  public:
     ReactNativeFeatureFlagsOverridesOSSCanary() = default;
 
-  bool enableBridgelessArchitecture() override {
+  bool enableAccessibilityOrder() override {
     return true;
   }
 
-  bool enableFabricRenderer() override {
+  bool enableFlushSync() override {
+    return true;
+  }
+
+  bool enableIntersectionObserverByDefault() override {
+    return true;
+  }
+
+  bool enableResizeObserverByDefault() override {
+    return true;
+  }
+
+  bool fixBorderlessRippleAndroid() override {
+    return true;
+  }
+
+  bool fixProgrammaticScrollMomentumEventsIOS() override {
+    return true;
+  }
+
+  bool fixTextInlineViewLineHeight() override {
+    return true;
+  }
+
+  bool optimizedAnimatedPropUpdates() override {
+    return true;
+  }
+
+  bool serializeModalPresentationIOS() override {
     return true;
   }
 
@@ -39,11 +69,11 @@ class ReactNativeFeatureFlagsOverridesOSSCanary : public ReactNativeFeatureFlags
     return true;
   }
 
-  bool useTurboModuleInterop() override {
+  bool useSharedAnimatedBackend() override {
     return true;
   }
 
-  bool useTurboModules() override {
+  bool useTurboModuleInterop() override {
     return true;
   }
 };

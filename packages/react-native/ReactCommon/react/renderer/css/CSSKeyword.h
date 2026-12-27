@@ -7,13 +7,14 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <cstdint>
 #include <optional>
 #include <string_view>
 
+#include <React/Utils.h>
 #include <react/renderer/css/CSSDataType.h>
-#include <react/utils/fnv1a.h>
-#include <react/utils/to_underlying.h>
 
 namespace facebook::react {
 
@@ -23,6 +24,7 @@ namespace facebook::react {
  */
 enum class CSSKeyword : uint8_t {
   Absolute,
+  At,
   Auto,
   Baseline,
   Block,
@@ -44,6 +46,7 @@ enum class CSSKeyword : uint8_t {
   Flex,
   FlexEnd,
   FlexStart,
+  From,
   Grid,
   Groove,
   Hidden,
@@ -110,6 +113,7 @@ enum class CSSKeyword : uint8_t {
   TabularNums,
   Thick,
   Thin,
+  To,
   Top,
   Unset,
   Visible,
@@ -143,6 +147,7 @@ enum class CSSWideKeyword : std::underlying_type_t<CSSKeyword> {
   }
 
 CSS_DEFINE_KEYWORD(Absolute, "absolute")
+CSS_DEFINE_KEYWORD(At, "at")
 CSS_DEFINE_KEYWORD(Auto, "auto")
 CSS_DEFINE_KEYWORD(Baseline, "baseline")
 CSS_DEFINE_KEYWORD(Block, "block")
@@ -164,6 +169,7 @@ CSS_DEFINE_KEYWORD(Fixed, "fixed")
 CSS_DEFINE_KEYWORD(Flex, "flex")
 CSS_DEFINE_KEYWORD(FlexEnd, "flex-end")
 CSS_DEFINE_KEYWORD(FlexStart, "flex-start")
+CSS_DEFINE_KEYWORD(From, "from")
 CSS_DEFINE_KEYWORD(Grid, "grid")
 CSS_DEFINE_KEYWORD(Groove, "groove")
 CSS_DEFINE_KEYWORD(Hidden, "hidden")
@@ -230,6 +236,7 @@ CSS_DEFINE_KEYWORD(StylisticTwo, "stylistic-two")
 CSS_DEFINE_KEYWORD(TabularNums, "tabular-nums")
 CSS_DEFINE_KEYWORD(Thick, "thick")
 CSS_DEFINE_KEYWORD(Thin, "thin")
+CSS_DEFINE_KEYWORD(To, "to")
 CSS_DEFINE_KEYWORD(Top, "top")
 CSS_DEFINE_KEYWORD(Unset, "unset")
 CSS_DEFINE_KEYWORD(Visible, "visible")
@@ -254,6 +261,7 @@ constexpr std::optional<KeywordT> parseCSSKeyword(std::string_view ident)
 {
   switch (fnv1aLowercase(ident)) {
     CSS_HANDLE_KEYWORD(Absolute)
+    CSS_HANDLE_KEYWORD(At)
     CSS_HANDLE_KEYWORD(Auto)
     CSS_HANDLE_KEYWORD(Baseline)
     CSS_HANDLE_KEYWORD(Block)
@@ -275,6 +283,7 @@ constexpr std::optional<KeywordT> parseCSSKeyword(std::string_view ident)
     CSS_HANDLE_KEYWORD(Flex)
     CSS_HANDLE_KEYWORD(FlexEnd)
     CSS_HANDLE_KEYWORD(FlexStart)
+    CSS_HANDLE_KEYWORD(From)
     CSS_HANDLE_KEYWORD(Grid)
     CSS_HANDLE_KEYWORD(Groove)
     CSS_HANDLE_KEYWORD(Hidden)
@@ -341,11 +350,14 @@ constexpr std::optional<KeywordT> parseCSSKeyword(std::string_view ident)
     CSS_HANDLE_KEYWORD(TabularNums)
     CSS_HANDLE_KEYWORD(Thick)
     CSS_HANDLE_KEYWORD(Thin)
+    CSS_HANDLE_KEYWORD(To)
     CSS_HANDLE_KEYWORD(Top)
     CSS_HANDLE_KEYWORD(Unset)
     CSS_HANDLE_KEYWORD(Visible)
     CSS_HANDLE_KEYWORD(Wrap)
     CSS_HANDLE_KEYWORD(WrapReverse)
+    default:
+      return std::nullopt;
   }
 
   return std::nullopt;

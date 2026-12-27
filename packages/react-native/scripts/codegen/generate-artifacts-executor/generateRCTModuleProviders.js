@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
@@ -14,9 +15,10 @@ const {
   codegenLog,
   isReactNativeCoreLibrary,
   parseiOSAnnotations,
+  writeFileSyncIfChanged,
 } = require('./utils');
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MODULE_PROVIDERS_H_TEMPLATE_PATH = path.join(
   TEMPLATES_FOLDER_PATH,
@@ -29,21 +31,22 @@ const MODULE_PROVIDERS_MM_TEMPLATE_PATH = path.join(
 );
 
 function generateRCTModuleProviders(
-  projectRoot /*: string */,
-  pkgJson /*: $FlowFixMe */,
-  libraries /*: $ReadOnlyArray<$FlowFixMe> */,
-  outputDir /*: string */,
+  /** @type {string} */ projectRoot,
+  /** @type {$FlowFixMe} */ pkgJson,
+  /** @type {ReadonlyArray<$FlowFixMe>} */ libraries,
+  /** @type {string} */ outputDir,
 ) {
   fs.mkdirSync(outputDir, {recursive: true});
   // Generate Header File
   codegenLog('Generating RCTModulesProvider.h');
   const templateH = fs.readFileSync(MODULE_PROVIDERS_H_TEMPLATE_PATH, 'utf8');
   const finalPathH = path.join(outputDir, 'RCTModuleProviders.h');
-  fs.writeFileSync(finalPathH, templateH);
+  writeFileSyncIfChanged(finalPathH, templateH);
   codegenLog(`Generated artifact: ${finalPathH}`);
 
   codegenLog('Generating RCTModuleProviders.mm');
-  let modulesInLibraries /*: {[string]: Array<$FlowFixMe>} */ = {};
+  /** @type {{[key: string]: Array<$FlowFixMe>}} */
+  let modulesInLibraries = {};
 
   let app = pkgJson.codegenConfig
     ? {config: pkgJson.codegenConfig, libraryPath: projectRoot}
@@ -112,7 +115,7 @@ function generateRCTModuleProviders(
     .readFileSync(MODULE_PROVIDERS_MM_TEMPLATE_PATH, 'utf8')
     .replace(/{moduleMapping}/, modulesMapping);
   const finalPathMM = path.join(outputDir, 'RCTModuleProviders.mm');
-  fs.writeFileSync(finalPathMM, templateMM);
+  writeFileSyncIfChanged(finalPathMM, templateMM);
   codegenLog(`Generated artifact: ${finalPathMM}`);
 }
 

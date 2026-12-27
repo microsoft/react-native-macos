@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <cinttypes>
 #include <optional>
 #include <string>
@@ -71,28 +73,24 @@ inline static bool operator==(const AccessibilityAction &lhs, const Accessibilit
   return lhs.name == rhs.name && lhs.label == rhs.label;
 }
 
-inline static bool operator!=(const AccessibilityAction &lhs, const AccessibilityAction &rhs)
-{
-  return !(rhs == lhs);
-}
-
 struct AccessibilityState {
   bool disabled{false};
-  bool selected{false};
+  std::optional<bool> selected{std::nullopt};
   bool busy{false};
   std::optional<bool> expanded{std::nullopt};
-  enum CheckedState { Unchecked, Checked, Mixed, None } checked{None};
+  enum CheckedState { Unchecked, Checked, Mixed, None };
+  CheckedState checked{CheckedState::None};
+
+  bool isMeaningful() const
+  {
+    return disabled || selected.has_value() || expanded.has_value() || checked == Checked || checked == Unchecked;
+  }
 };
 
 constexpr bool operator==(const AccessibilityState &lhs, const AccessibilityState &rhs)
 {
   return lhs.disabled == rhs.disabled && lhs.selected == rhs.selected && lhs.checked == rhs.checked &&
       lhs.busy == rhs.busy && lhs.expanded == rhs.expanded;
-}
-
-constexpr bool operator!=(const AccessibilityState &lhs, const AccessibilityState &rhs)
-{
-  return !(rhs == lhs);
 }
 
 struct AccessibilityLabelledBy {
@@ -102,11 +100,6 @@ struct AccessibilityLabelledBy {
 inline static bool operator==(const AccessibilityLabelledBy &lhs, const AccessibilityLabelledBy &rhs)
 {
   return lhs.value == rhs.value;
-}
-
-inline static bool operator!=(const AccessibilityLabelledBy &lhs, const AccessibilityLabelledBy &rhs)
-{
-  return !(lhs == rhs);
 }
 
 struct AccessibilityValue {
@@ -119,11 +112,6 @@ struct AccessibilityValue {
 constexpr bool operator==(const AccessibilityValue &lhs, const AccessibilityValue &rhs)
 {
   return lhs.min == rhs.min && lhs.max == rhs.max && lhs.now == rhs.now && lhs.text == rhs.text;
-}
-
-constexpr bool operator!=(const AccessibilityValue &lhs, const AccessibilityValue &rhs)
-{
-  return !(rhs == lhs);
 }
 
 enum class ImportantForAccessibility : uint8_t {

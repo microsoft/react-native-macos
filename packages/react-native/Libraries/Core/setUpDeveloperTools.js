@@ -10,7 +10,7 @@
 
 import Platform from '../Utilities/Platform';
 
-declare var console: {[string]: $FlowFixMe};
+declare var console: {[key: string]: $FlowFixMe};
 
 /**
  * Sets up developer tools for React Native.
@@ -22,6 +22,8 @@ if (__DEV__) {
 
     // TODO(T214991636): Remove legacy Metro log forwarding
     if (console._isPolyfilled) {
+      // A failure forwarding any level can print through console.error.
+      let forwardingToMetro = false;
       // We assume full control over the console and send JavaScript logs to Metro.
       (
         [
@@ -37,8 +39,20 @@ if (__DEV__) {
         ] as const
       ).forEach(level => {
         const originalFunction = console[level];
-        console[level] = function (...args: $ReadOnlyArray<mixed>) {
-          HMRClient.log(level, args);
+        console[level] = function (...args: ReadonlyArray<unknown>) {
+          // Don't re-enter Metro forwarding, even through another console method.
+          if (!forwardingToMetro) {
+            forwardingToMetro = true;
+            try {
+              HMRClient.log(level, args);
+            } catch (error: unknown) {
+              const reportConsoleWrapperError =
+                require('../../src/private/errorreporting/reportConsoleWrapperError').default;
+              reportConsoleWrapperError(error);
+            } finally {
+              forwardingToMetro = false;
+            }
+          }
           originalFunction.apply(console, args);
         };
       });

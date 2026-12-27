@@ -13,12 +13,26 @@
 import type {ProcessedColorValue} from './processColor';
 import type {
   BackgroundImageValue,
+  GradientBackgroundImageValue,
   RadialGradientPosition,
   RadialGradientShape,
   RadialGradientSize,
 } from './StyleSheetTypes';
 
+import processBackgroundPosition from './processBackgroundPosition';
+
+const resolveAssetSource = require('../Image/resolveAssetSource').default;
 const processColor = require('./processColor').default;
+
+// Pre-compiled regex patterns for performance - avoids regex compilation on each call
+const NEWLINE_REGEX = /\n/g;
+const GRADIENT_REGEX =
+  /^(linear|radial|conic)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
+const URL_FUNCTION_REGEX = /^url\(/i;
+const COMMA_SPLIT_REGEX = /,(?![^(]*\))/;
+const WHITESPACE_SPLIT_REGEX = /\s+/;
+const COLOR_STOP_PARTS_REGEX = /\S+\([^)]*\)|\S+/g;
+const WHITESPACE_NORMALIZE_REGEX = /\s+/g;
 
 // Linear Gradient
 const LINEAR_GRADIENT_DIRECTION_REGEX =
@@ -31,13 +45,12 @@ const LINEAR_GRADIENT_DEFAULT_DIRECTION: LinearGradientDirection = {
 };
 
 type LinearGradientDirection =
-  | {type: 'angle', value: number}
-  | {type: 'keyword', value: string};
+  {type: 'angle', value: number} | {type: 'keyword', value: string};
 
 type LinearGradientBackgroundImage = {
   type: 'linear-gradient',
   direction: LinearGradientDirection,
-  colorStops: $ReadOnlyArray<{
+  colorStops: ReadonlyArray<{
     color: ColorStopColor,
     position: ColorStopPosition,
   }>,
@@ -57,10 +70,36 @@ type RadialGradientBackgroundImage = {
   shape: RadialGradientShape,
   size: RadialGradientSize,
   position: RadialGradientPosition,
-  colorStops: $ReadOnlyArray<{
+  colorStops: ReadonlyArray<{
     color: ColorStopColor,
     position: ColorStopPosition,
   }>,
+};
+
+// Conic Gradient
+const DEFAULT_CONIC_FROM = 0;
+const DEFAULT_CONIC_POSITION: RadialGradientPosition = {
+  top: '50%',
+  left: '50%',
+};
+
+type ConicGradientBackgroundImage = {
+  type: 'conic-gradient',
+  from: number,
+  position: RadialGradientPosition,
+  colorStops: ReadonlyArray<{
+    color: ColorStopColor,
+    position: ColorStopPosition,
+  }>,
+};
+
+type URLBackgroundImage = {
+  type: 'url',
+  uri: string,
+  // Natural size in layout units, known only for bundled assets. Native falls
+  // back to the decoded image's own size when these are absent.
+  intrinsicWidth?: number,
+  intrinsicHeight?: number,
 };
 
 // null color indicate that the transition hint syntax is used. e.g. red, 20%, blue
@@ -70,21 +109,77 @@ type ColorStopPosition = number | string | null;
 
 type ParsedBackgroundImageValue =
   | LinearGradientBackgroundImage
-  | RadialGradientBackgroundImage;
+  | RadialGradientBackgroundImage
+  | ConicGradientBackgroundImage
+  | URLBackgroundImage;
+
+/**
+ * With native CSS parsing, native code parses `backgroundImage` but cannot
+ * resolve a `require()` asset, so this resolves only those.
+ */
+export function processBackgroundImageAssets(
+  backgroundImage: ?(ReadonlyArray<BackgroundImageValue> | string),
+): ?(ReadonlyArray<BackgroundImageValue | URLBackgroundImage> | string) {
+  if (!Array.isArray(backgroundImage)) {
+    return backgroundImage;
+  }
+  return backgroundImage.map(bgImage =>
+    bgImage.type === 'url' && typeof bgImage.uri === 'number'
+      ? (processURLBackgroundImage(bgImage.uri) ?? bgImage)
+      : bgImage,
+  );
+}
+
+function processURLBackgroundImage(uri: number | string): ?URLBackgroundImage {
+  if (typeof uri === 'string') {
+    return {type: 'url', uri};
+  }
+  const source = resolveAssetSource(uri);
+  if (source == null || source.uri == null) {
+    return null;
+  }
+  // The asset registry records these already divided by the asset's scale, so
+  // they are layout units and need no density maths native side. Matches how
+  // `Image` derives its default dimensions. The registry reports both
+  // dimensions or neither.
+  return typeof source.width === 'number' && typeof source.height === 'number'
+    ? {
+        type: 'url',
+        uri: source.uri,
+        intrinsicWidth: source.width,
+        intrinsicHeight: source.height,
+      }
+    : {type: 'url', uri: source.uri};
+}
 
 export default function processBackgroundImage(
-  backgroundImage: ?($ReadOnlyArray<BackgroundImageValue> | string),
-): $ReadOnlyArray<ParsedBackgroundImageValue> {
-  let result: $ReadOnlyArray<ParsedBackgroundImageValue> = [];
+  backgroundImage: ?(ReadonlyArray<BackgroundImageValue> | string),
+): ReadonlyArray<ParsedBackgroundImageValue> {
+  let result: ReadonlyArray<ParsedBackgroundImageValue> = [];
   if (backgroundImage == null) {
     return result;
   }
 
   if (typeof backgroundImage === 'string') {
-    result = parseBackgroundImageCSSString(backgroundImage.replace(/\n/g, ' '));
+    result = parseBackgroundImageCSSString(
+      backgroundImage.replace(NEWLINE_REGEX, ' '),
+    );
   } else if (Array.isArray(backgroundImage)) {
     for (const bgImage of backgroundImage) {
-      const processedColorStops = processColorStops(bgImage);
+      if (bgImage.type === 'url') {
+        const urlBackgroundImage = processURLBackgroundImage(bgImage.uri);
+        if (urlBackgroundImage == null) {
+          // If the URI is invalid, return an empty array. Same as web.
+          return [];
+        }
+        result = result.concat(urlBackgroundImage);
+        continue;
+      }
+
+      const processedColorStops = processColorStops(
+        bgImage,
+        bgImage.type === 'conic-gradient',
+      );
       if (processedColorStops == null) {
         // If a color stop is invalid, return an empty array and do not apply any gradient. Same as web.
         return [];
@@ -176,6 +271,25 @@ export default function processBackgroundImage(
           position,
           colorStops: processedColorStops,
         });
+      } else if (bgImage.type === 'conic-gradient') {
+        let from = DEFAULT_CONIC_FROM;
+        if (bgImage.from != null) {
+          if (typeof bgImage.from !== 'string') {
+            return [];
+          }
+          const parsedFrom = getAngleInDegrees(bgImage.from, true);
+          if (parsedFrom == null) {
+            return [];
+          }
+          from = parsedFrom;
+        }
+
+        result = result.concat({
+          type: 'conic-gradient',
+          from,
+          position: bgImage.position ?? {...DEFAULT_CONIC_POSITION},
+          colorStops: processedColorStops,
+        });
       }
     }
   }
@@ -183,7 +297,21 @@ export default function processBackgroundImage(
   return result;
 }
 
-function processColorStops(bgImage: BackgroundImageValue): $ReadOnlyArray<{
+function isValidColorStopPosition(position: unknown): boolean {
+  if (typeof position === 'number') {
+    return Number.isFinite(position);
+  }
+  return (
+    typeof position === 'string' &&
+    position.endsWith('%') &&
+    Number.isFinite(parseFloat(position))
+  );
+}
+
+function processColorStops(
+  bgImage: GradientBackgroundImageValue,
+  allowAngularPositions: boolean = false,
+): ReadonlyArray<{
   color: ColorStopColor,
   position: ColorStopPosition,
 }> | null {
@@ -195,25 +323,32 @@ function processColorStops(bgImage: BackgroundImageValue): $ReadOnlyArray<{
   for (let index = 0; index < bgImage.colorStops.length; index++) {
     const colorStop = bgImage.colorStops[index];
     const positions = colorStop.positions;
+    if (
+      bgImage.type === 'conic-gradient' &&
+      ((positions != null && positions.length > 2) ||
+        (colorStop.color == null &&
+          (index === 0 ||
+            index === bgImage.colorStops.length - 1 ||
+            bgImage.colorStops[index - 1].color == null)))
+    ) {
+      return null;
+    }
     // Color transition hint syntax (red, 20%, blue)
     if (
       colorStop.color == null &&
       Array.isArray(positions) &&
       positions.length === 1
     ) {
-      const position = positions[0];
-      if (
-        typeof position === 'number' ||
-        (typeof position === 'string' && position.endsWith('%'))
-      ) {
-        processedColorStops.push({
-          color: null,
-          position,
-        });
-      } else {
-        // If a position is invalid, return null and do not apply gradient. Same as web.
+      const position = allowAngularPositions
+        ? parseColorStopPosition(positions[0], true)
+        : positions[0];
+      if (!isValidColorStopPosition(position)) {
         return null;
       }
+      processedColorStops.push({
+        color: null,
+        position,
+      });
     } else {
       const processedColor = processColor(colorStop.color);
       if (processedColor == null) {
@@ -221,19 +356,17 @@ function processColorStops(bgImage: BackgroundImageValue): $ReadOnlyArray<{
         return null;
       }
       if (positions != null && positions.length > 0) {
-        for (const position of positions) {
-          if (
-            typeof position === 'number' ||
-            (typeof position === 'string' && position.endsWith('%'))
-          ) {
-            processedColorStops.push({
-              color: processedColor,
-              position,
-            });
-          } else {
-            // If a position is invalid, return null and do not apply gradient. Same as web.
+        for (const rawPosition of positions) {
+          const position = allowAngularPositions
+            ? parseColorStopPosition(rawPosition, true)
+            : rawPosition;
+          if (!isValidColorStopPosition(position)) {
             return null;
           }
+          processedColorStops.push({
+            color: processedColor,
+            position,
+          });
         }
       } else {
         processedColorStops.push({
@@ -244,33 +377,137 @@ function processColorStops(bgImage: BackgroundImageValue): $ReadOnlyArray<{
     }
   }
 
+  if (!hasEnoughColorStops(processedColorStops)) {
+    // A gradient needs at least two color stops. Same as web.
+    return null;
+  }
+
   return processedColorStops;
 }
 
 function parseBackgroundImageCSSString(
   cssString: string,
-): $ReadOnlyArray<ParsedBackgroundImageValue> {
-  const gradients = [];
+): ReadonlyArray<ParsedBackgroundImageValue> {
+  const backgroundImages: Array<ParsedBackgroundImageValue> = [];
   const bgImageStrings = splitGradients(cssString);
 
   for (const bgImageString of bgImageStrings) {
-    const bgImage = bgImageString.toLowerCase();
-    const gradientRegex = /^(linear|radial)-gradient\(((?:\([^)]*\)|[^()])*)\)/;
+    if (URL_FUNCTION_REGEX.test(bgImageString)) {
+      const uri = parseURLFunctionBody(bgImageString.slice('url('.length));
+      if (uri == null) {
+        // An invalid url makes the whole list invalid. Same as web.
+        return [];
+      }
+      // A url() in a css string is not an asset, so its natural size is only
+      // known once the image is decoded. An empty url stays as a layer that
+      // draws nothing. Same as web.
+      backgroundImages.push({
+        type: 'url',
+        uri,
+      });
+      continue;
+    }
 
-    const match = gradientRegex.exec(bgImage);
+    const bgImage = bgImageString.toLowerCase();
+    const match = GRADIENT_REGEX.exec(bgImage);
     if (match) {
       const [, type, gradientContent] = match;
-      const isRadial = type.toLowerCase() === 'radial';
-      const gradient = isRadial
-        ? parseRadialGradientCSSString(gradientContent)
-        : parseLinearGradientCSSString(gradientContent);
+      const gradient =
+        type === 'radial'
+          ? parseRadialGradientCSSString(gradientContent)
+          : type === 'conic'
+            ? parseConicGradientCSSString(gradientContent)
+            : parseLinearGradientCSSString(gradientContent);
 
-      if (gradient != null) {
-        gradients.push(gradient);
+      if (gradient == null) {
+        // If a gradient is invalid, return an empty array and do not apply any gradient. Same as web.
+        return [];
       }
+      backgroundImages.push(gradient);
     }
   }
-  return gradients;
+  return backgroundImages;
+}
+
+const isCSSWhitespace = (char: string): boolean =>
+  char === ' ' ||
+  char === '\t' ||
+  char === '\n' ||
+  char === '\r' ||
+  char === '\f';
+
+const isCSSNewline = (char: string): boolean =>
+  char === '\n' || char === '\r' || char === '\f';
+
+// https://www.w3.org/TR/css-syntax-3/#non-printable-code-point
+const isCSSNonPrintable = (char: string): boolean => {
+  const code = char.charCodeAt(0);
+  return (
+    code <= 0x08 ||
+    code === 0x0b ||
+    (code >= 0x0e && code <= 0x1f) ||
+    code === 0x7f
+  );
+};
+
+// Parses the text after `url(`. Returns the url, or null for an invalid url.
+// The unquoted form follows https://www.w3.org/TR/css-syntax-3/#consume-url-token
+// and the quoted form is a string token followed by `)`.
+function parseURLFunctionBody(input: string): ?string {
+  let i = 0;
+  while (i < input.length && isCSSWhitespace(input[i])) {
+    i++;
+  }
+
+  const quote = input[i];
+  if (quote === '"' || quote === "'") {
+    let uri = '';
+    i++;
+    while (true) {
+      if (i >= input.length || isCSSNewline(input[i])) {
+        return null;
+      }
+      const char = input[i];
+      if (char === quote) {
+        i++;
+        break;
+      }
+      uri += char;
+      i++;
+    }
+    while (i < input.length && isCSSWhitespace(input[i])) {
+      i++;
+    }
+    return input[i] === ')' && i === input.length - 1 ? uri : null;
+  }
+
+  let uri = '';
+  while (i < input.length) {
+    const char = input[i];
+    if (char === ')') {
+      return i === input.length - 1 ? uri : null;
+    }
+    if (isCSSWhitespace(char)) {
+      while (i < input.length && isCSSWhitespace(input[i])) {
+        i++;
+      }
+      return i >= input.length || (input[i] === ')' && i === input.length - 1)
+        ? uri
+        : null;
+    }
+    if (
+      char === '"' ||
+      char === "'" ||
+      char === '(' ||
+      isCSSNonPrintable(char)
+    ) {
+      return null;
+    }
+    uri += char;
+    i++;
+  }
+  // A missing `)` at the end is a parse error, but the url is kept.
+  return uri;
 }
 
 function parseRadialGradientCSSString(
@@ -281,7 +518,7 @@ function parseRadialGradientCSSString(
   let position: RadialGradientPosition = {...DEFAULT_RADIAL_POSITION};
 
   // split the content by commas, but not if inside parentheses (for color values)
-  const parts = gradientContent.split(/,(?![^(]*\))/);
+  const parts = gradientContent.split(COMMA_SPLIT_REGEX);
   // first part may contain shape, size, and position
   // [ <radial-shape> || <radial-size> ]? [ at <position> ]?
   const firstPartStr = parts[0].trim();
@@ -289,7 +526,7 @@ function parseRadialGradientCSSString(
   let hasShapeSizeOrPositionString = false;
   let hasExplicitSingleSize = false;
   let hasExplicitShape = false;
-  const firstPartTokens = firstPartStr.split(/\s+/);
+  const firstPartTokens = firstPartStr.split(WHITESPACE_SPLIT_REGEX);
 
   // firstPartTokens is the shape, size, and position
   while (firstPartTokens.length > 0) {
@@ -342,6 +579,11 @@ function parseRadialGradientCSSString(
         size = {x: sizeX, y: sizeY};
       } else {
         hasExplicitSingleSize = true;
+        // The token after the size is not a second size value (e.g. 'at' or a
+        // shape keyword). Put it back so the loop can process it, otherwise
+        // the position would be silently dropped and its values re-parsed as
+        // a new size.
+        firstPartTokens.unshift(token);
       }
     } else if (tokenTrimmed === 'at') {
       let top: string | number;
@@ -556,6 +798,15 @@ function parseRadialGradientCSSString(
       // If a single size is explicitly set and the shape is an ellipse, return null and do not apply any gradient. Same as web.
       return null;
     }
+
+    if (
+      shape === 'circle' &&
+      typeof size === 'object' &&
+      (typeof size.x === 'string' || typeof size.y === 'string')
+    ) {
+      // A circle radius must be a <length>. Percentages are only valid for ellipses, so return null and do not apply any gradient. Same as web.
+      return null;
+    }
   }
 
   const colorStops = parseColorStopsCSSString(remainingParts);
@@ -568,6 +819,74 @@ function parseRadialGradientCSSString(
     type: 'radial-gradient',
     shape,
     size,
+    position,
+    colorStops,
+  };
+}
+
+// Unlike background-position, <position> has no three-value form.
+// https://drafts.csswg.org/css-values-4/#position
+function parseConicPosition(input: string): ?RadialGradientPosition {
+  if (input.trim().split(/\s+/).length === 3) {
+    return null;
+  }
+  const parsedPositions = processBackgroundPosition(input);
+  return parsedPositions.length === 1 ? parsedPositions[0] : null;
+}
+
+function parseConicGradientCSSString(
+  gradientContent: string,
+): ConicGradientBackgroundImage | null {
+  const parts = gradientContent.split(',');
+  const firstPart = (parts[0]?.trim() ?? '').replace(
+    WHITESPACE_NORMALIZE_REGEX,
+    ' ',
+  );
+  let from = DEFAULT_CONIC_FROM;
+  let position: RadialGradientPosition = {...DEFAULT_CONIC_POSITION};
+  let hasPrelude = false;
+
+  if (firstPart.startsWith('from ')) {
+    const match = /^from\s+(\S+)(?:\s+at\s+(.+))?$/.exec(firstPart);
+    if (match == null) {
+      return null;
+    }
+
+    const parsedFrom = getAngleInDegrees(match[1], true);
+    if (parsedFrom == null) {
+      return null;
+    }
+    from = parsedFrom;
+    hasPrelude = true;
+
+    if (match[2] != null) {
+      const parsedPosition = parseConicPosition(match[2]);
+      if (parsedPosition == null) {
+        return null;
+      }
+      position = parsedPosition;
+    }
+  } else if (firstPart.startsWith('at ')) {
+    const parsedPosition = parseConicPosition(firstPart.slice(3));
+    if (parsedPosition == null) {
+      return null;
+    }
+    position = parsedPosition;
+    hasPrelude = true;
+  }
+
+  if (hasPrelude) {
+    parts.shift();
+  }
+
+  const colorStops = parseColorStopsCSSString(parts, true);
+  if (colorStops == null) {
+    return null;
+  }
+
+  return {
+    type: 'conic-gradient',
+    from,
     position,
     colorStops,
   };
@@ -616,7 +935,10 @@ function parseLinearGradientCSSString(
   };
 }
 
-function parseColorStopsCSSString(parts: Array<string>): Array<{
+function parseColorStopsCSSString(
+  parts: Array<string>,
+  allowAngularPositions: boolean = false,
+): Array<{
   color: ColorStopColor,
   position: ColorStopPosition,
 }> | null {
@@ -626,13 +948,13 @@ function parseColorStopsCSSString(parts: Array<string>): Array<{
     position: ColorStopPosition,
   }> = [];
   // split by comma, but not if it's inside a parentheses. e.g. red, rgba(0, 0, 0, 0.5), green => ["red", "rgba(0, 0, 0, 0.5)", "green"]
-  const stops = colorStopsString.split(/,(?![^(]*\))/);
+  const stops = colorStopsString.split(COMMA_SPLIT_REGEX);
   let prevStop = null;
   for (let i = 0; i < stops.length; i++) {
     const stop = stops[i];
     const trimmedStop = stop.trim().toLowerCase();
     // Match function like pattern or single words
-    const colorStopParts = trimmedStop.match(/\S+\([^)]*\)|\S+/g);
+    const colorStopParts = trimmedStop.match(COLOR_STOP_PARTS_REGEX);
     if (colorStopParts == null) {
       // If a color stop is invalid, return null and do not apply any gradient. Same as web.
       return null;
@@ -640,8 +962,14 @@ function parseColorStopsCSSString(parts: Array<string>): Array<{
     // Case 1: [color, position, position]
     if (colorStopParts.length === 3) {
       const color = colorStopParts[0];
-      const position1 = getPositionFromCSSValue(colorStopParts[1]);
-      const position2 = getPositionFromCSSValue(colorStopParts[2]);
+      const position1 = parseColorStopPosition(
+        colorStopParts[1],
+        allowAngularPositions,
+      );
+      const position2 = parseColorStopPosition(
+        colorStopParts[2],
+        allowAngularPositions,
+      );
       const processedColor = processColor(color);
       if (processedColor == null) {
         // If a color is invalid, return null and do not apply any gradient. Same as web.
@@ -665,7 +993,10 @@ function parseColorStopsCSSString(parts: Array<string>): Array<{
     // Case 2: [color, position]
     else if (colorStopParts.length === 2) {
       const color = colorStopParts[0];
-      const position = getPositionFromCSSValue(colorStopParts[1]);
+      const position = parseColorStopPosition(
+        colorStopParts[1],
+        allowAngularPositions,
+      );
       const processedColor = processColor(color);
       if (processedColor == null) {
         // If a color is invalid, return null and do not apply any gradient. Same as web.
@@ -683,13 +1014,17 @@ function parseColorStopsCSSString(parts: Array<string>): Array<{
     // Case 3: [color]
     // Case 4: [position] => transition hint syntax
     else if (colorStopParts.length === 1) {
-      const position = getPositionFromCSSValue(colorStopParts[0]);
+      const position = parseColorStopPosition(
+        colorStopParts[0],
+        allowAngularPositions,
+      );
       if (position != null) {
         // handle invalid transition hint syntax. transition hint syntax must have color before and after the position. e.g. red, 20%, blue
         if (
           (prevStop != null &&
             prevStop.length === 1 &&
-            getPositionFromCSSValue(prevStop[0]) != null) ||
+            parseColorStopPosition(prevStop[0], allowAngularPositions) !=
+              null) ||
           i === stops.length - 1 ||
           i === 0
         ) {
@@ -718,7 +1053,18 @@ function parseColorStopsCSSString(parts: Array<string>): Array<{
     prevStop = colorStopParts;
   }
 
+  if (!hasEnoughColorStops(colorStops)) {
+    // A gradient needs at least two color stops. Same as web.
+    return null;
+  }
+
   return colorStops;
+}
+
+function hasEnoughColorStops(
+  colorStops: ReadonlyArray<{color: ColorStopColor, ...}>,
+): boolean {
+  return colorStops.filter(colorStop => colorStop.color != null).length >= 2;
 }
 
 function getDirectionForKeyword(direction?: string): ?LinearGradientDirection {
@@ -726,7 +1072,9 @@ function getDirectionForKeyword(direction?: string): ?LinearGradientDirection {
     return null;
   }
   // Remove extra whitespace
-  const normalized = direction.replace(/\s+/g, ' ').toLowerCase();
+  const normalized = direction
+    .replace(WHITESPACE_NORMALIZE_REGEX, ' ')
+    .toLowerCase();
 
   switch (normalized) {
     case 'to top':
@@ -754,9 +1102,15 @@ function getDirectionForKeyword(direction?: string): ?LinearGradientDirection {
   }
 }
 
-function getAngleInDegrees(angle?: string): ?number {
+function getAngleInDegrees(
+  angle?: string,
+  allowUnitlessZero: boolean = false,
+): ?number {
   if (angle == null) {
     return null;
+  }
+  if (allowUnitlessZero && angle.trim() === '0') {
+    return 0;
   }
   const match = angle.match(LINEAR_GRADIENT_ANGLE_UNIT_REGEX);
   if (!match) {
@@ -764,28 +1118,51 @@ function getAngleInDegrees(angle?: string): ?number {
   }
 
   const [, value, unit] = match;
-
   const numericValue = parseFloat(value);
-  switch (unit) {
+  switch (unit.toLowerCase()) {
     case 'deg':
       return numericValue;
     case 'grad':
-      return numericValue * 0.9; // 1 grad = 0.9 degrees
+      return numericValue * 0.9;
     case 'rad':
       return (numericValue * 180) / Math.PI;
     case 'turn':
-      return numericValue * 360; // 1 turn = 360 degrees
+      return numericValue * 360;
     default:
       return null;
   }
 }
 
+function parseColorStopPosition(
+  position: string | number,
+  allowAngularPositions: boolean,
+): ColorStopPosition {
+  if (typeof position === 'number') {
+    return allowAngularPositions || !isValidColorStopPosition(position)
+      ? null
+      : position;
+  }
+  if (position.endsWith('%')) {
+    return isValidColorStopPosition(position) ? position : null;
+  }
+  if (allowAngularPositions) {
+    const angle = getAngleInDegrees(position, true);
+    return angle == null ? null : `${angle / 3.6}%`;
+  }
+  return getPositionFromCSSValue(position) ?? null;
+}
+
 function getPositionFromCSSValue(position: string) {
-  if (position.endsWith('px')) {
-    return parseFloat(position);
+  if (position === '0') {
+    return 0;
   }
 
-  if (position.endsWith('%')) {
+  if (position.endsWith('px')) {
+    const value = parseFloat(position);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  if (isValidColorStopPosition(position)) {
     return position;
   }
 }
@@ -794,11 +1171,19 @@ function splitGradients(input: string) {
   const result = [];
   let current = '';
   let depth = 0;
+  // Like the native tokenizer, parentheses and commas in a quoted string are text.
+  let quote: ?string = null;
 
   for (let i = 0; i < input.length; i++) {
     const char = input[i];
 
-    if (char === '(') {
+    if (quote != null) {
+      if (char === quote) {
+        quote = null;
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '(') {
       depth++;
     } else if (char === ')') {
       depth--;

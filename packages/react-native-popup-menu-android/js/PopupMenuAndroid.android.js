@@ -9,8 +9,7 @@
  */
 
 import type {RefObject} from 'react';
-import type {HostInstance} from 'react-native';
-import type {NativeSyntheticEvent} from 'react-native/Libraries/Types/CoreEventTypes';
+import type {HostInstance, NativeSyntheticEvent} from 'react-native';
 
 import PopupMenuAndroidNativeComponent, {
   Commands,
@@ -20,20 +19,20 @@ import * as React from 'react';
 import {useCallback, useImperativeHandle, useRef} from 'react';
 
 type PopupMenuSelectionEvent = NativeSyntheticEvent<
-  $ReadOnly<{
+  Readonly<{
     item: number,
   }>,
 >;
 
-type PopupMenuDismissEvent = NativeSyntheticEvent<$ReadOnly<{}>>;
+type PopupMenuDismissEvent = NativeSyntheticEvent<Readonly<{}>>;
 
 export type PopupMenuAndroidInstance = {
-  +show: () => void,
+  readonly show: () => void,
 };
 
 type Props = {
-  menuItems: $ReadOnlyArray<string>,
-  onSelectionChange: number => void,
+  menuItems: ReadonlyArray<string>,
+  onSelectionChange: (v: number) => void,
   onDismiss?: () => void,
   children: React.Node,
   instanceRef: RefObject<?PopupMenuAndroidInstance>,

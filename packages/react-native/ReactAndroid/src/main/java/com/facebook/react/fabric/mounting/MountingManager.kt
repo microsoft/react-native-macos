@@ -22,6 +22,7 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.fabric.events.EventEmitterWrapper
 import com.facebook.react.fabric.mounting.mountitems.MountItem
 import com.facebook.react.touch.JSResponderHandler
+import com.facebook.react.uimanager.AnimatedTransform
 import com.facebook.react.uimanager.RootViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewManagerRegistry
@@ -84,7 +85,7 @@ internal class MountingManager(
       logSoftException(
           TAG,
           IllegalStateException(
-              "Called startSurface more than once for the SurfaceId [$surfaceId]"
+              "Called startSurface more than once for the SurfaceId [$surfaceId]",
           ),
       )
     }
@@ -99,14 +100,8 @@ internal class MountingManager(
   }
 
   @AnyThread
-  fun attachRootView(surfaceId: Int, rootView: View?, themedReactContext: ThemedReactContext?) {
+  fun attachRootView(surfaceId: Int, rootView: View, themedReactContext: ThemedReactContext) {
     val surfaceMountingManager = getSurfaceManagerEnforced(surfaceId, "attachView")
-
-    if (surfaceMountingManager.isStopped) {
-      logSoftException(TAG, IllegalStateException("Trying to attach a view to a stopped surface"))
-      return
-    }
-
     surfaceMountingManager.attachRootView(rootView, themedReactContext)
   }
 
@@ -157,7 +152,7 @@ internal class MountingManager(
   fun getSurfaceManagerEnforced(surfaceId: Int, context: String): SurfaceMountingManager =
       getSurfaceManager(surfaceId)
           ?: throw RetryableMountingLayerException(
-              ("Unable to find SurfaceMountingManager for surfaceId: [$surfaceId]. Context: $context")
+              ("Unable to find SurfaceMountingManager for surfaceId: [$surfaceId]. Context: $context"),
           )
 
   fun surfaceIsStopped(surfaceId: Int): Boolean {
@@ -214,7 +209,7 @@ internal class MountingManager(
   fun getSurfaceManagerForViewEnforced(reactTag: Int): SurfaceMountingManager =
       getSurfaceManagerForView(reactTag)
           ?: throw RetryableMountingLayerException(
-              "Unable to find SurfaceMountingManager for tag: [$reactTag]"
+              "Unable to find SurfaceMountingManager for tag: [$reactTag]",
           )
 
   fun getViewExists(reactTag: Int): Boolean = getSurfaceManagerForView(reactTag) != null
@@ -271,7 +266,30 @@ internal class MountingManager(
       return
     }
 
-    getSurfaceManagerForViewEnforced(reactTag).storeSynchronousMountPropsOverride(reactTag, props)
+    getSurfaceManagerForView(reactTag)?.storeSynchronousMountPropsOverride(reactTag, props)
+  }
+
+  /** Returns false when no surface owns [reactTag] yet, so the caller can queue the update. */
+  @UiThread
+  fun updateAnimatedPropsSynchronously(reactTag: Int, props: ReadableMap): Boolean {
+    assertOnUiThread()
+    val surfaceMountingManager = getSurfaceManagerForView(reactTag) ?: return false
+    surfaceMountingManager.storeSynchronousMountPropsOverride(reactTag, props)
+    surfaceMountingManager.updatePropsSynchronously(reactTag, props)
+    return true
+  }
+
+  /** See [SurfaceMountingManager.updateAnimatedPropsTyped]. */
+  @UiThread
+  fun updateAnimatedPropsTyped(
+      reactTag: Int,
+      hasOpacity: Boolean,
+      opacity: Double,
+      transform: AnimatedTransform?,
+  ): Boolean {
+    assertOnUiThread()
+    val surfaceMountingManager = getSurfaceManagerForView(reactTag) ?: return false
+    return surfaceMountingManager.updateAnimatedPropsTyped(reactTag, hasOpacity, opacity, transform)
   }
 
   @UiThread
@@ -281,7 +299,7 @@ internal class MountingManager(
       return
     }
 
-    getSurfaceManagerForViewEnforced(reactTag).updatePropsSynchronously(reactTag, props)
+    getSurfaceManagerForView(reactTag)?.updatePropsSynchronously(reactTag, props)
   }
 
   /**
@@ -333,25 +351,27 @@ internal class MountingManager(
               attachmentsPositions,
           )
 
-  fun enqueuePendingEvent(
+  fun dispatchEvent(
       surfaceId: Int,
       reactTag: Int,
-      eventName: String?,
+      eventName: String,
       canCoalesceEvent: Boolean,
       params: WritableMap?,
       @EventCategoryDef eventCategory: Int,
+      eventTimestamp: Long,
   ) {
     val smm = getSurfaceMountingManager(surfaceId, reactTag)
     if (smm == null) {
-      FLog.d(
+      FLog.i(
           TAG,
-          "Cannot queue event without valid surface mounting manager for tag: %d, surfaceId: %d",
+          "Unable to invoke event %s for tag [%d] in surfaceId [%d]",
+          eventName,
           reactTag,
           surfaceId,
       )
       return
     }
-    smm.enqueuePendingEvent(reactTag, eventName, canCoalesceEvent, params, eventCategory)
+    smm.dispatchEvent(reactTag, eventName, canCoalesceEvent, params, eventCategory, eventTimestamp)
   }
 
   private fun getSurfaceMountingManager(surfaceId: Int, reactTag: Int): SurfaceMountingManager? =

@@ -11,6 +11,14 @@ namespace facebook::react {
 
 #pragma mark - Touches
 
+static void setTouchPayload(
+    jsi::Object& object,
+    jsi::Runtime& runtime,
+    const Touch& touch) {
+  setTouchPayloadOnObject(object, runtime, touch);
+  touch.setPlatformPayloadOnObject(object, runtime);
+}
+
 static jsi::Value touchesPayload(
     jsi::Runtime& runtime,
     const Touches& touches) {
@@ -18,7 +26,7 @@ static jsi::Value touchesPayload(
   int i = 0;
   for (const auto& touch : touches) {
     auto object = jsi::Object(runtime);
-    setTouchPayloadOnObject(object, runtime, touch);
+    setTouchPayload(object, runtime, touch);
     array.setValueAtIndex(runtime, i++, object);
   }
   return array;
@@ -37,31 +45,43 @@ static jsi::Value touchEventPayload(
 
   if (!event.changedTouches.empty()) {
     const auto& firstChangedTouch = *event.changedTouches.begin();
-    setTouchPayloadOnObject(object, runtime, firstChangedTouch);
+    setTouchPayload(object, runtime, firstChangedTouch);
   }
   return object;
+}
+
+static HighResTimeStamp getTimestampFromTouchEvent(const TouchEvent& event) {
+  if (!event.changedTouches.empty()) {
+    const auto& firstChangedTouch = *event.changedTouches.begin();
+    return firstChangedTouch.timeStamp;
+  }
+  return HighResTimeStamp::now();
 }
 
 void TouchEventEmitter::dispatchTouchEvent(
     std::string type,
     TouchEvent event,
     RawEvent::Category category) const {
+  auto eventTimestamp = getTimestampFromTouchEvent(event);
   dispatchEvent(
       std::move(type),
       [event = std::move(event)](jsi::Runtime& runtime) {
         return touchEventPayload(runtime, event);
       },
-      category);
+      category,
+      eventTimestamp);
 }
 
 void TouchEventEmitter::dispatchPointerEvent(
     std::string type,
     PointerEvent event,
     RawEvent::Category category) const {
+  auto eventTimestamp = event.timeStamp;
   dispatchEvent(
       std::move(type),
       std::make_shared<PointerEvent>(std::move(event)),
-      category);
+      category,
+      eventTimestamp);
 }
 
 void TouchEventEmitter::onTouchStart(TouchEvent event) const {
@@ -70,10 +90,13 @@ void TouchEventEmitter::onTouchStart(TouchEvent event) const {
 }
 
 void TouchEventEmitter::onTouchMove(TouchEvent event) const {
+  auto eventTimestamp = getTimestampFromTouchEvent(event);
   dispatchUniqueEvent(
-      "touchMove", [event = std::move(event)](jsi::Runtime& runtime) {
+      "touchMove",
+      [event = std::move(event)](jsi::Runtime& runtime) {
         return touchEventPayload(runtime, event);
-      });
+      },
+      eventTimestamp);
 }
 
 void TouchEventEmitter::onTouchEnd(TouchEvent event) const {
@@ -105,8 +128,11 @@ void TouchEventEmitter::onPointerDown(PointerEvent event) const {
 }
 
 void TouchEventEmitter::onPointerMove(PointerEvent event) const {
+  auto eventTimestamp = event.timeStamp;
   dispatchUniqueEvent(
-      "pointerMove", std::make_shared<PointerEvent>(std::move(event)));
+      "pointerMove",
+      std::make_shared<PointerEvent>(std::move(event)),
+      eventTimestamp);
 }
 
 void TouchEventEmitter::onPointerUp(PointerEvent event) const {

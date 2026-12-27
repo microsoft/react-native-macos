@@ -15,25 +15,32 @@ import {type EventSubscription} from '../vendor/emitter/EventEmitter';
 import NativeAppState from './NativeAppState';
 
 /**
- * active - The app is running in the foreground
- * background - The app is running in the background. The user is either:
- *   - in another app
- *   - on the home screen
- *   - @platform android - on another Activity (even if it was launched by your app)
- * @platform ios - inactive - This is a state that occurs when transitioning between foreground & background, and during periods of inactivity such as entering the multitasking view, opening the Notification Center or in the event of an incoming call.
+ * The app's current state.
+ *
+ * - `active` — The app is running in the foreground.
+ * - `background` — The app is running in the background. The user is either
+ *   in another app, on the home screen, or (Android only) on another Activity,
+ *   including temporary system activities such as autofill credential pickers.
+ * - `inactive` — A transitional state that occurs when moving between
+ *   foreground and background, and during periods of inactivity such as
+ *   entering the multitasking view, opening the Notification Center, or in the
+ *   event of an incoming call.
+ *
+ * @platform ios `inactive`
  */
 export type AppStateStatus =
-  | 'inactive'
-  | 'background'
-  | 'active'
-  | 'extension'
-  | 'unknown';
+  'inactive' | 'background' | 'active' | 'extension' | 'unknown';
 
 /**
- * change - This even is received when the app state has changed.
- * memoryWarning - This event is used in the need of throwing memory warning or releasing it.
- * @platform android - focus - Received when the app gains focus (the user is interacting with the app).
- * @platform android - blur - Received when the user is not actively interacting with the app.
+ * Events emitted by `AppState`.
+ *
+ * - `change` — Received when the app state has changed.
+ * - `memoryWarning` — Received when the system issues a memory warning.
+ * - `focus` — Received when the app gains focus (the user is interacting
+ *   with the app).
+ * - `blur` — Received when the user is not actively interacting with the app.
+ *
+ * @platform android `focus`, `blur`
  */
 type AppStateEventDefinitions = {
   change: [AppStateStatus],
@@ -42,7 +49,7 @@ type AppStateEventDefinitions = {
   focus: [],
 };
 
-export type AppStateEvent = $Keys<AppStateEventDefinitions>;
+export type AppStateEvent = keyof AppStateEventDefinitions;
 
 type NativeAppStateEventDefinitions = {
   appStateDidChange: [{app_state: AppStateStatus}],
@@ -51,13 +58,18 @@ type NativeAppStateEventDefinitions = {
 };
 
 /**
- * `AppState` can tell you if the app is in the foreground or background,
- * and notify you when the state changes.
+ * Reports the app's current state (`active`, `background`, or `inactive`) and
+ * notifies when it changes. Frequently used to handle push notification
+ * behavior.
  *
- * See https://reactnative.dev/docs/appstate
+ * @see https://reactnative.dev/docs/appstate
  */
 class AppStateImpl {
+  /**
+   * The current app state. Can be `null` until the initial value is set.
+   */
   currentState: ?string = null;
+
   isAvailable: boolean;
 
   _emitter: ?NativeEventEmitter<NativeAppStateEventDefinitions>;
@@ -94,7 +106,6 @@ class AppStateImpl {
       // TODO: see above - this request just populates the value of `currentState`
       // when the module is first initialized. Would be better to get rid of the
       // prop and expose `getCurrentAppState` method directly.
-      // $FlowExpectedError[incompatible-call]
       NativeAppState.getCurrentAppState(appStateData => {
         // It's possible that the state will have changed here & listeners need to be notified
         if (!eventUpdated && this.currentState !== appStateData.app_state) {
@@ -107,14 +118,13 @@ class AppStateImpl {
   }
 
   /**
-   * Add a handler to AppState changes by listening to the `change` event type
-   * and providing the handler.
-   *
-   * See https://reactnative.dev/docs/appstate#addeventlistener
+   * Add a handler to `AppState` changes by listening to the `change` event
+   * type and providing the handler. See `AppStateEvent` for the list of
+   * available events.
    */
-  addEventListener<K: AppStateEvent>(
+  addEventListener<K extends AppStateEvent>(
     type: K,
-    handler: (...AppStateEventDefinitions[K]) => void,
+    handler: (...rest: AppStateEventDefinitions[K]) => void,
   ): EventSubscription {
     const emitter = this._emitter;
     if (emitter == null) {
@@ -122,18 +132,15 @@ class AppStateImpl {
     }
     switch (type) {
       case 'change':
-        // $FlowFixMe[invalid-tuple-arity] Flow cannot refine handler based on the event type
-        const changeHandler: AppStateStatus => void = handler;
+        const changeHandler: (v: AppStateStatus) => void = handler;
         return emitter.addListener('appStateDidChange', appStateData => {
           changeHandler(appStateData.app_state);
         });
       case 'memoryWarning':
-        // $FlowFixMe[invalid-tuple-arity] Flow cannot refine handler based on the event type
         const memoryWarningHandler: () => void = handler;
         return emitter.addListener('memoryWarning', memoryWarningHandler);
       case 'blur':
       case 'focus':
-        // $FlowFixMe[invalid-tuple-arity] Flow cannot refine handler based on the event type
         const focusOrBlurHandler: () => void = handler;
         return emitter.addListener('appStateFocusChange', hasFocus => {
           /* $FlowFixMe[invalid-compare] Error discovered during Constant

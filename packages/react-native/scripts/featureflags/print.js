@@ -37,8 +37,8 @@ function getPurposeString(purpose: string): string {
 }
 
 function compareFeatureFlags(
-  [keyA, valueA]: $ReadOnly<[string, $ReadOnly<{Purpose: string, ...}>]>,
-  [keyB, valueB]: $ReadOnly<[string, $ReadOnly<{Purpose: string, ...}>]>,
+  [keyA, valueA]: Readonly<[string, Readonly<{Purpose: string, ...}>]>,
+  [keyB, valueB]: Readonly<[string, Readonly<{Purpose: string, ...}>]>,
 ): number {
   const purposeA = PURPOSE_ORDER.indexOf(valueA.Purpose);
   const purposeB = PURPOSE_ORDER.indexOf(valueB.Purpose);
@@ -56,22 +56,46 @@ export default function print(json: boolean): void {
 
   const featureFlags = Object.fromEntries(
     [
-      ...Object.entries(featureFlagDefinitions.common).map(([key, value]) => [
-        key,
-        {
-          Description: limitLength(value.metadata.description, DESC_MAX_LENGTH),
-          Purpose: getPurposeString(value.metadata.purpose),
-          'Date added': value.metadata.dateAdded,
-        },
-      ]),
-      ...Object.entries(featureFlagDefinitions.jsOnly).map(([key, value]) => [
-        key,
-        {
-          Description: limitLength(value.metadata.description, DESC_MAX_LENGTH),
-          Purpose: getPurposeString(value.metadata.purpose),
-          'Date added': value.metadata.dateAdded,
-        },
-      ]),
+      ...Object.entries(featureFlagDefinitions.common).map(
+        ([key, value]): [
+          string,
+          {
+            'Date added': undefined | string,
+            Description: string,
+            Purpose: string,
+          },
+        ] => [
+          key,
+          {
+            Description: limitLength(
+              value.metadata.description,
+              DESC_MAX_LENGTH,
+            ),
+            Purpose: getPurposeString(value.metadata.purpose),
+            'Date added': value.metadata.dateAdded,
+          },
+        ],
+      ),
+      ...Object.entries(featureFlagDefinitions.jsOnly).map(
+        ([key, value]): [
+          string,
+          {
+            'Date added': undefined | string,
+            Description: string,
+            Purpose: string,
+          },
+        ] => [
+          key,
+          {
+            Description: limitLength(
+              value.metadata.description,
+              DESC_MAX_LENGTH,
+            ),
+            Purpose: getPurposeString(value.metadata.purpose),
+            'Date added': value.metadata.dateAdded,
+          },
+        ],
+      ),
     ].sort(compareFeatureFlags),
   );
   console.table(featureFlags);

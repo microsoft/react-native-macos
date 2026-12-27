@@ -110,6 +110,7 @@ UIKIT_STATIC_INLINE CGFloat UIFontLineHeight(UIFont *font)
 @compatibility_alias UIFont NSFont;
 @compatibility_alias UIFontDescriptor NSFontDescriptor;
 typedef NSFontSymbolicTraits UIFontDescriptorSymbolicTraits;
+typedef NSFontDescriptorAttributeName UIFontDescriptorAttributeName;
 typedef NSFontWeight UIFontWeight;
 
 NS_INLINE NSFont *UIFontWithSize(NSFont *font, CGFloat pointSize)

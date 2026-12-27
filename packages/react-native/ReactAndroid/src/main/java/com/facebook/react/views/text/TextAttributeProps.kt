@@ -7,9 +7,10 @@
 
 package com.facebook.react.views.text
 
+import android.annotation.SuppressLint
+import android.graphics.text.LineBreakConfig
 import android.os.Build
 import android.text.Layout
-import android.text.TextUtils
 import android.text.TextUtils.TruncateAt
 import android.util.LayoutDirection
 import android.view.Gravity
@@ -26,6 +27,7 @@ import com.facebook.react.uimanager.ReactStylesDiffMap
 import com.facebook.react.uimanager.ViewProps
 import com.facebook.react.views.text.ReactTypefaceUtils.parseFontStyle
 import com.facebook.react.views.text.ReactTypefaceUtils.parseFontVariant
+import com.facebook.react.views.text.ReactTypefaceUtils.parseFontVariationSettings
 import com.facebook.react.views.text.ReactTypefaceUtils.parseFontWeight
 import kotlin.math.ceil
 
@@ -40,7 +42,8 @@ public class TextAttributeProps private constructor() {
           if (value == ReactConstants.UNSET.toFloat()) {
             Float.NaN
           } else {
-            if (allowFontScaling) toPixelFromSP(value) else toPixelFromDIP(value)
+            if (allowFontScaling) toPixelFromSP(value, maxFontSizeMultiplier)
+            else toPixelFromDIP(value)
           }
     }
 
@@ -81,6 +84,9 @@ public class TextAttributeProps private constructor() {
   private var lineHeightInput: Float = ReactConstants.UNSET.toFloat()
   private var letterSpacingInput: Float = Float.NaN
 
+  internal val isLetterSpacingSet: Boolean
+    get() = !letterSpacingInput.isNaN()
+
   // `ReactConstants.UNSET` is -1, same as `LayoutDirection.UNDEFINED` (which is a hidden symbol)
   public var layoutDirection: Int = ReactConstants.UNSET
     private set
@@ -93,12 +99,32 @@ public class TextAttributeProps private constructor() {
   public var isLineThroughTextDecorationSet: Boolean = false
     private set
 
+  /**
+   * Decoration color for underlines and strikethroughs. `Color.TRANSPARENT` (the default) means
+   * "fall back to the text color" so existing call sites that don't pass a value retain the prior
+   * behavior. Honored by `ReactUnderlineSpan` and `ReactStrikethroughSpan`.
+   */
+  internal var textDecorationColor: Int = android.graphics.Color.TRANSPARENT
+    private set
+
+  /**
+   * CSS `text-decoration-style`. Defaults to `SOLID` so existing call sites retain the prior visual
+   * behavior. Honored by `ReactUnderlineSpan` and `ReactStrikethroughSpan`.
+   */
+  internal var textDecorationStyle: TextDecorationStyle = TextDecorationStyle.SOLID
+    private set
+
   private var includeFontPadding: Boolean = true
 
   public var accessibilityRole: AccessibilityRole? = null
     private set
 
   public var role: ReactAccessibilityDelegate.Role? = null
+    private set
+
+  internal data class TextEffectEntry(val name: String, val props: String?)
+
+  internal var textEffects: List<TextEffectEntry> = emptyList()
     private set
 
   public var fontStyle: Int = ReactConstants.UNSET
@@ -134,6 +160,10 @@ public class TextAttributeProps private constructor() {
   public var fontFeatureSettings: String? = null
     private set
 
+  /** @see android.graphics.Paint.setFontVariationSettings */
+  public var fontVariationSettings: String? = null
+    private set
+
   @Deprecated("Use lineHeight instead", ReplaceWith("lineHeight"))
   public val effectiveLineHeight: Float
     get() = lineHeight
@@ -145,7 +175,7 @@ public class TextAttributeProps private constructor() {
   public var letterSpacing: Float
     get() {
       val letterSpacingPixels =
-          if (allowFontScaling) toPixelFromSP(letterSpacingInput)
+          if (allowFontScaling) toPixelFromSP(letterSpacingInput, maxFontSizeMultiplier)
           else toPixelFromDIP(letterSpacingInput)
 
       require(fontSize > 0) { "FontSize should be a positive value. Current value: $fontSize" }
@@ -238,7 +268,7 @@ public class TextAttributeProps private constructor() {
         }
       }
     }
-    fontFeatureSettings = TextUtils.join(", ", features)
+    fontFeatureSettings = features.joinToString(", ")
   }
 
   private fun setFontWeight(fontWeightString: String?) {
@@ -253,11 +283,7 @@ public class TextAttributeProps private constructor() {
     isUnderlineTextDecorationSet = false
     isLineThroughTextDecorationSet = false
     if (textDecorationLineString != null) {
-      for (textDecorationLineSubString in
-          textDecorationLineString
-              .split("-".toRegex())
-              .dropLastWhile { it.isEmpty() }
-              .toTypedArray()) {
+      for (textDecorationLineSubString in textDecorationLineString.split('-')) {
         if ("underline" == textDecorationLineSubString) {
           isUnderlineTextDecorationSet = true
         } else if ("strikethrough" == textDecorationLineSubString) {
@@ -376,6 +402,10 @@ public class TextAttributeProps private constructor() {
     public const val TA_KEY_ROLE: Int = 26
     public const val TA_KEY_TEXT_TRANSFORM: Int = 27
     public const val TA_KEY_MAX_FONT_SIZE_MULTIPLIER: Int = 29
+    public const val TA_KEY_TEXT_EFFECTS: Int = 30
+    public const val TA_KEY_FONT_VARIATION_SETTINGS: Int = 31
+    private const val TE_KEY_NAME: Int = 0
+    private const val TE_KEY_PROPS: Int = 1
 
     public const val UNSET: Int = -1
 
@@ -411,14 +441,17 @@ public class TextAttributeProps private constructor() {
           TA_KEY_FONT_WEIGHT -> result.setFontWeight(entry.stringValue)
           TA_KEY_FONT_STYLE -> result.setFontStyle(entry.stringValue)
           TA_KEY_FONT_VARIANT -> result.setFontVariant(entry.mapBufferValue)
+          TA_KEY_FONT_VARIATION_SETTINGS ->
+              result.fontVariationSettings = parseFontVariationSettings(entry.stringValue)
           TA_KEY_ALLOW_FONT_SCALING -> result.allowFontScaling = entry.booleanValue
           TA_KEY_LETTER_SPACING -> result.letterSpacing = entry.doubleValue.toFloat()
           TA_KEY_LINE_HEIGHT -> result.lineHeight = entry.doubleValue.toFloat()
           TA_KEY_ALIGNMENT -> {}
           TA_KEY_BEST_WRITING_DIRECTION -> {}
-          TA_KEY_TEXT_DECORATION_COLOR -> {}
+          TA_KEY_TEXT_DECORATION_COLOR -> result.textDecorationColor = entry.intValue
           TA_KEY_TEXT_DECORATION_LINE -> result.setTextDecorationLine(entry.stringValue)
-          TA_KEY_TEXT_DECORATION_STYLE -> {}
+          TA_KEY_TEXT_DECORATION_STYLE ->
+              result.textDecorationStyle = TextDecorationStyle.fromString(entry.stringValue)
           TA_KEY_TEXT_SHADOW_RADIUS -> result.textShadowRadius = entry.doubleValue.toFloat()
           TA_KEY_TEXT_SHADOW_COLOR -> result.textShadowColor = entry.intValue
           TA_KEY_TEXT_SHADOW_OFFSET_DX -> result.textShadowOffsetDx = entry.doubleValue.toFloat()
@@ -430,6 +463,22 @@ public class TextAttributeProps private constructor() {
           TA_KEY_TEXT_TRANSFORM -> result.setTextTransform(entry.stringValue)
           TA_KEY_MAX_FONT_SIZE_MULTIPLIER ->
               result.maxFontSizeMultiplier = entry.doubleValue.toFloat()
+          TA_KEY_TEXT_EFFECTS -> {
+            val effectsMap = entry.mapBufferValue
+            val list = mutableListOf<TextEffectEntry>()
+            for (j in 0 until effectsMap.count) {
+              val effectMap = effectsMap.getMapBuffer(j)
+              list.add(
+                  TextEffectEntry(
+                      name = effectMap.getString(TE_KEY_NAME),
+                      props =
+                          if (effectMap.contains(TE_KEY_PROPS)) effectMap.getString(TE_KEY_PROPS)
+                          else null,
+                  ),
+              )
+            }
+            result.textEffects = list
+          }
         }
       }
 
@@ -461,10 +510,16 @@ public class TextAttributeProps private constructor() {
       result.setFontWeight(getStringProp(props, ViewProps.FONT_WEIGHT))
       result.setFontStyle(getStringProp(props, ViewProps.FONT_STYLE))
       result.setFontVariant(getArrayProp(props, ViewProps.FONT_VARIANT))
+      result.fontVariationSettings =
+          parseFontVariationSettings(getStringProp(props, ViewProps.FONT_VARIATION_SETTINGS))
       result.includeFontPadding = getBooleanProp(props, ViewProps.INCLUDE_FONT_PADDING, true)
       result.setTextDecorationLine(getStringProp(props, ViewProps.TEXT_DECORATION_LINE))
+      result.textDecorationColor =
+          getIntProp(props, "textDecorationColor", android.graphics.Color.TRANSPARENT)
+      result.textDecorationStyle =
+          TextDecorationStyle.fromString(getStringProp(props, "textDecorationStyle"))
       result.setTextShadowOffset(
-          if (props.hasKey(PROP_SHADOW_OFFSET)) props.getMap(PROP_SHADOW_OFFSET) else null
+          if (props.hasKey(PROP_SHADOW_OFFSET)) props.getMap(PROP_SHADOW_OFFSET) else null,
       )
       result.textShadowRadius = getFloatProp(props, PROP_SHADOW_RADIUS, 1f)
       result.textShadowColor = getIntProp(props, PROP_SHADOW_COLOR, DEFAULT_TEXT_SHADOW_COLOR)
@@ -484,6 +539,8 @@ public class TextAttributeProps private constructor() {
         "justify" -> Gravity.LEFT
         null,
         "auto" -> Gravity.NO_GRAVITY
+        "start" -> if (isRTL) Gravity.RIGHT else Gravity.LEFT
+        "end" -> if (isRTL) Gravity.LEFT else Gravity.RIGHT
         "left" -> if (isRTL) Gravity.RIGHT else Gravity.LEFT
         "right" -> if (isRTL) Gravity.LEFT else Gravity.RIGHT
         "center" -> Gravity.CENTER_HORIZONTAL
@@ -551,6 +608,36 @@ public class TextAttributeProps private constructor() {
           "none" -> Layout.HYPHENATION_FREQUENCY_NONE
           "normal" -> Layout.HYPHENATION_FREQUENCY_NORMAL
           else -> Layout.HYPHENATION_FREQUENCY_FULL
+        }
+
+    // The LineBreakConfig constants are inlined at compile time, so reading them is safe below API
+    // 33. Callers apply the result only on API 33+.
+    // Maps CSS `line-break` values to LineBreakConfig.LINE_BREAK_STYLE_*.
+    @SuppressLint("InlinedApi")
+    internal fun getLineBreakStyle(lineBreak: String?): Int =
+        when (lineBreak) {
+          null,
+          "auto" -> LineBreakConfig.LINE_BREAK_STYLE_NONE
+          "loose" -> LineBreakConfig.LINE_BREAK_STYLE_LOOSE
+          "normal" -> LineBreakConfig.LINE_BREAK_STYLE_NORMAL
+          "strict" -> LineBreakConfig.LINE_BREAK_STYLE_STRICT
+          else -> {
+            FLog.w(ReactConstants.TAG, "Invalid lineBreak: $lineBreak")
+            LineBreakConfig.LINE_BREAK_STYLE_NONE
+          }
+        }
+
+    // Maps CSS `word-break` values to LineBreakConfig.LINE_BREAK_WORD_STYLE_*.
+    @SuppressLint("InlinedApi")
+    internal fun getLineBreakWordStyle(wordBreak: String?): Int =
+        when (wordBreak) {
+          null,
+          "normal" -> LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE
+          "auto-phrase" -> LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE
+          else -> {
+            FLog.w(ReactConstants.TAG, "Invalid wordBreak: $wordBreak")
+            LineBreakConfig.LINE_BREAK_WORD_STYLE_NONE
+          }
         }
 
     public fun getEllipsizeMode(ellipsizeMode: String?): TruncateAt? =

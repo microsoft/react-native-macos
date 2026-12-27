@@ -9,14 +9,15 @@
  */
 
 import {ensureMockFunction} from './mocks';
-import {snapshotContext} from './snapshotContext';
+import {ScreenshotSnapshotError, snapshotContext} from './snapshotContext';
 import deepEqual from 'deep-equal';
 import {diff} from 'jest-diff';
 import {format, plugins} from 'pretty-format';
 
-const stringify = (data: mixed): string =>
+const stringify = (data: unknown): string =>
   format(data, {min: true, plugins: [plugins.ReactElement]});
 
+// $FlowFixMe[incompatible-type]
 class ErrorWithCustomBlame extends Error {
   // Initially 5 to ignore all the frames from Babel helpers to instantiate this
   // custom error class.
@@ -24,7 +25,7 @@ class ErrorWithCustomBlame extends Error {
   #cachedProcessedStack: ?string;
   #customStack: ?string;
 
-  constructor(message?: string, options?: {cause?: mixed, ...}) {
+  constructor(message?: string, options?: {cause?: unknown, ...}) {
     super(message, options);
 
     // The Error constructor forces an own `stack` property that shadows our
@@ -48,6 +49,7 @@ class ErrorWithCustomBlame extends Error {
       // $FlowExpectedError[incompatible-type]
       delete this.stack;
 
+      // $FlowFixMe[incompatible-use]
       const lines = originalStack.split('\n');
       const index = lines.findIndex(line =>
         /at (.*) \((.*):(\d+):(\d+)\)/.test(line),
@@ -70,16 +72,17 @@ class ErrorWithCustomBlame extends Error {
     // In this case we're inheriting the error and we don't know if the stack
     // contains helpers that we need to ignore.
     errorWithCustomBlame.#ignoredFrameCount = 0;
+    // $FlowFixMe[incompatible-type]
     errorWithCustomBlame.stack = error.stack;
     return errorWithCustomBlame;
   }
 }
 
 class Expect {
-  #received: mixed;
+  #received: unknown;
   #isNot: boolean = false;
 
-  constructor(received: mixed) {
+  constructor(received: unknown) {
     this.#received = received;
   }
 
@@ -89,7 +92,7 @@ class Expect {
     return this;
   }
 
-  toEqual(expected: mixed): void {
+  toEqual(expected: unknown): void {
     const pass = deepEqual(this.#received, expected, {strict: true});
     if (!this.#isExpectedResult(pass)) {
       throw new ErrorWithCustomBlame(
@@ -104,12 +107,12 @@ class Expect {
     }
   }
 
-  toStrictEqual(expected: mixed): void {
-    let expectedType: mixed =
+  toStrictEqual(expected: unknown): void {
+    let expectedType: unknown =
       typeof expected === 'object' && expected !== null
         ? Object.getPrototypeOf(expected)
         : null;
-    let receivedType: mixed =
+    let receivedType: unknown =
       typeof this.#received === 'object' && this.#received !== null
         ? Object.getPrototypeOf(this.#received)
         : null;
@@ -129,8 +132,8 @@ class Expect {
     }
   }
 
-  toBe(expected: mixed): void {
-    const pass = this.#received === expected;
+  toBe(expected: unknown): void {
+    const pass = Object.is(this.#received, expected);
     if (!this.#isExpectedResult(pass)) {
       throw new ErrorWithCustomBlame(
         `Expected${this.#maybeNotLabel()} ${String(expected)} but received ${String(this.#received)}.`,
@@ -138,7 +141,7 @@ class Expect {
     }
   }
 
-  toBeInstanceOf(expected: Class<mixed>): void {
+  toBeInstanceOf(expected: Class<unknown>): void {
     const pass = this.#received instanceof expected;
     if (!this.#isExpectedResult(pass)) {
       throw new ErrorWithCustomBlame(
@@ -147,9 +150,23 @@ class Expect {
     }
   }
 
-  toBeCloseTo(expected: number, precision: number = 2): void {
+  toBeCloseTo(expected: unknown, precision: number = 2): void {
+    const received = this.#received;
+    if (typeof expected !== 'number') {
+      throw new ErrorWithCustomBlame(
+        `Expected ${String(expected)} to be a number but it was a ${typeof expected}`,
+      ).blameToPreviousFrame();
+    }
+    if (typeof received !== 'number') {
+      throw new ErrorWithCustomBlame(
+        `Expected ${String(received)} to be a number but it was a ${typeof received}`,
+      ).blameToPreviousFrame();
+    }
+
     const pass =
-      Math.abs(expected - Number(this.#received)) < Math.pow(10, -precision);
+      (received === Infinity && expected === Infinity) ||
+      (received === -Infinity && expected === -Infinity) ||
+      Math.abs(expected - received) < Math.pow(10, -precision) / 2;
     if (!this.#isExpectedResult(pass)) {
       throw new ErrorWithCustomBlame(
         `Expected ${String(this.#received)}${this.#maybeNotLabel()} to be close to ${expected}`,
@@ -176,7 +193,7 @@ class Expect {
   }
 
   toBeNull(): void {
-    const pass = this.#received == null;
+    const pass = Object.is(this.#received, null);
     if (!this.#isExpectedResult(pass)) {
       throw new ErrorWithCustomBlame(
         `Expected ${String(this.#received)}${this.#maybeNotLabel()} to be null`,
@@ -242,6 +259,7 @@ class Expect {
     }
   }
 
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   toBeCalled: () => void;
   toHaveBeenCalled(): void {
     const mock = this.#requireMock();
@@ -253,6 +271,7 @@ class Expect {
     }
   }
 
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   toBeCalledTimes: (times: number) => void;
   toHaveBeenCalledTimes(times: number): void {
     const mock = this.#requireMock();
@@ -264,8 +283,9 @@ class Expect {
     }
   }
 
-  toBeCalledWith: (...args: Array<mixed>) => void;
-  toHaveBeenCalledWith(...args: Array<mixed>): void {
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  toBeCalledWith: (...args: Array<unknown>) => void;
+  toHaveBeenCalledWith(...args: Array<unknown>): void {
     const mock = this.#requireMock();
     const pass = mock.calls.some(callArgs =>
       deepEqual(callArgs, args, {strict: true}),
@@ -279,8 +299,9 @@ class Expect {
     }
   }
 
-  lastCalledWith: (...args: Array<mixed>) => void;
-  toHaveBeenLastCalledWith(...args: mixed[]): void {
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  lastCalledWith: (...args: Array<unknown>) => void;
+  toHaveBeenLastCalledWith(...args: unknown[]): void {
     const mock = this.#requireMock();
     if (mock.calls.length === 0) {
       if (this.#isNot) {
@@ -300,8 +321,9 @@ class Expect {
     }
   }
 
-  nthCalledWith: (index: number, ...args: mixed[]) => void;
-  toHaveBeenNthCalledWith(index: number, ...args: mixed[]): void {
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
+  nthCalledWith: (index: number, ...args: unknown[]) => void;
+  toHaveBeenNthCalledWith(index: number, ...args: unknown[]): void {
     if (index < 1) {
       throw new ErrorWithCustomBlame(
         `Expected index to be positive number, got ${index}.`,
@@ -405,7 +427,7 @@ class Expect {
     }
   }
 
-  toContain(item: mixed): void {
+  toContain(item: unknown): void {
     if (typeof this.#received === 'string') {
       if (typeof item !== 'string') {
         throw new ErrorWithCustomBlame(
@@ -436,7 +458,7 @@ class Expect {
     }
   }
 
-  toContainEqual(item: mixed): void {
+  toContainEqual(item: unknown): void {
     if (typeof this.#received === 'string') {
       if (typeof item !== 'string') {
         throw new ErrorWithCustomBlame(
@@ -517,12 +539,49 @@ class Expect {
       ).blameToPreviousFrame();
     }
 
+    const Screenshot = require('../src/Screenshot').default;
+    const screenshot =
+      this.#received instanceof Screenshot ? this.#received : undefined;
     const receivedValue = format(this.#received, {
       plugins: [plugins.ReactElement],
     });
 
     try {
-      snapshotContext.toMatchSnapshot(receivedValue, expected);
+      snapshotContext.toMatchSnapshot(receivedValue, expected, screenshot);
+    } catch (err) {
+      const error = new ErrorWithCustomBlame(
+        err.message,
+      ).blameToPreviousFrame();
+      if (err instanceof ScreenshotSnapshotError) {
+        err.stack = error.stack;
+        err.previewError.stack = new ErrorWithCustomBlame(
+          err.previewError.message,
+        ).blameToPreviousFrame().stack;
+        throw err;
+      }
+      throw error;
+    }
+  }
+
+  toMatchInlineSnapshot(expected?: string): void {
+    if (this.#isNot) {
+      throw new ErrorWithCustomBlame(
+        'Snapshot matchers cannot be used with not.',
+      ).blameToPreviousFrame();
+    }
+
+    const receivedValue = format(this.#received, {
+      plugins: [plugins.ReactElement],
+    });
+
+    const stackTrace = new Error().stack ?? '';
+
+    try {
+      snapshotContext.toMatchInlineSnapshot(
+        receivedValue,
+        expected,
+        stackTrace,
+      );
     } catch (err) {
       throw new ErrorWithCustomBlame(err.message).blameToPreviousFrame();
     }
@@ -536,7 +595,7 @@ class Expect {
     return this.#isNot ? ' not' : '';
   }
 
-  #requireMock(): JestMockFn<Array<mixed>, mixed>['mock'] {
+  #requireMock(): JestMockFn<Array<unknown>, unknown>['mock'] {
     try {
       return ensureMockFunction(this.#received).mock;
     } catch (error) {
@@ -555,17 +614,23 @@ class Expect {
  * Base methods can't be implemented as an arrow function because they
  * will not be added to the prototype.
  */
-// $FlowExpectedError[method-unbinding]
+/* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+ * unsoundness in flow */
 Expect.prototype.toBeCalled = Expect.prototype.toHaveBeenCalled;
-// $FlowExpectedError[method-unbinding]
+/* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+ * unsoundness in flow */
 Expect.prototype.toBeCalledTimes = Expect.prototype.toHaveBeenCalledTimes;
-// $FlowExpectedError[method-unbinding]
+/* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+ * unsoundness in flow */
 Expect.prototype.toBeCalledWith = Expect.prototype.toHaveBeenCalledWith;
-// $FlowExpectedError[method-unbinding]
+/* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+ * unsoundness in flow */
 Expect.prototype.lastCalledWith = Expect.prototype.toHaveBeenLastCalledWith;
-// $FlowExpectedError[method-unbinding]
+/* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+ * unsoundness in flow */
 Expect.prototype.nthCalledWith = Expect.prototype.toHaveBeenNthCalledWith;
 
-const expect: mixed => Expect = (received: mixed) => new Expect(received);
+const expect: (v: unknown) => Expect = (received: unknown) =>
+  new Expect(received);
 
 export default expect;

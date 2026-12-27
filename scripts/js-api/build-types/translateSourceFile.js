@@ -9,26 +9,35 @@
  */
 
 import type {PluginObj} from '@babel/core';
-import type {ParseResult} from 'hermes-transform/dist/transform/parse';
-import type {TransformASTResult} from 'hermes-transform/dist/transform/transformAST';
+import type {ParseResult} from 'flow-transform/dist/transform/parse';
+import type {TransformASTResult} from 'flow-transform/dist/transform/transformAST';
 
+const {REACT_NATIVE_PACKAGE_DIR} = require('../../shared/consts');
 const getDependencies = require('./resolution/getDependencies');
 const applyBabelTransformsSeq = require('./utils/applyBabelTransformsSeq');
 const translate = require('flow-api-translator');
-const {parse, print} = require('hermes-transform');
+const {parse, print} = require('flow-transform');
+const path = require('node:path');
 
-type PreTransformFn = ParseResult => Promise<TransformASTResult>;
+type PreTransformFn = (v: ParseResult) => Promise<TransformASTResult>;
 
 const preTransforms: Array<PreTransformFn> = [
   require('./transforms/flow/stripPrivateProperties'),
   require('./transforms/flow/replaceRequiresWithImports'),
   require('./transforms/flow/replaceEmptyWithNever'),
   require('./transforms/flow/replaceStringishWithString'),
+  require('./transforms/flow/replaceLegacyFunctionWithFunction'),
+  require('./transforms/flow/replaceLegacyObjectWithObject'),
   require('./transforms/flow/replaceNullablePropertiesWithUndefined'),
   require('./transforms/flow/reattachDocComments'),
   require('./transforms/flow/ensureNoUnprefixedProps'),
+  require('./transforms/flow/encodeComputedSymbolKeys'),
 ];
-const postTransforms = (filePath: string): Array<PluginObj<mixed>> => [
+const postTransforms = (filePath: string): Array<PluginObj<unknown>> => [
+  require('./transforms/typescript/decodeComputedSymbolKeys'),
+  require('./transforms/typescript/convertTypeAliasesToInterfaces'),
+  require('./transforms/typescript/ensureUndefinedOnOptionalMembers'),
+  require('./transforms/typescript/replaceProtectedConstructors'),
   require('./transforms/typescript/replaceDefaultExportName')(filePath),
 ];
 const prettierOptions = {parser: 'babel'};
@@ -67,6 +76,15 @@ async function translateSourceFile(
     await parse(flowDefResult),
     filePath,
   );
+
+  // [macOS] Full builds and watch updates must preserve the same public shim.
+  // Keep the Flow dependencies above so watch mode still tracks source changes.
+  if (filePath === path.join(REACT_NATIVE_PACKAGE_DIR, 'src/types/macos.js')) {
+    return {
+      result: 'export type * from "../../../src/types/macos";\n',
+      dependencies,
+    };
+  }
 
   // Translate to TypeScript defs
   const tsDefResult = await translate.translateFlowDefToTSDef(

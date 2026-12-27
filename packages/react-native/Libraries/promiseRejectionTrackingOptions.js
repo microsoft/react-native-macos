@@ -12,19 +12,29 @@ import typeof {enable} from 'promise/setimmediate/rejection-tracking';
 
 import ExceptionsManager from './Core/ExceptionsManager';
 
-let rejectionTrackingOptions: $NonMaybeType<Parameters<enable>[0]> = {
+const rejectionTrackingOptions: NonNullable<Parameters<enable>[0]> = {
   allRejections: true,
+  onHandled: id => {
+    const warning =
+      `Promise rejection handled (id: ${id})\n` +
+      'This means you can ignore any previous messages of the form ' +
+      `"Uncaught (in promise, id: ${id})"`;
+    console.warn(warning);
+  },
   onUnhandled: (id, rejection) => {
     let message: string;
 
     if (rejection === undefined) {
       message = '';
     } else if (
-      // $FlowFixMe[method-unbinding] added when improving typing for this parameters
-      Object.prototype.toString.call(rejection) === '[object Error]'
+      /* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+       * unsoundness in flow */
+      (Object.prototype.toString as () => string).call(rejection) ===
+      '[object Error]'
     ) {
-      // $FlowFixMe[method-unbinding] added when improving typing for this parameters
-      message = Error.prototype.toString.call(rejection);
+      /* $FlowFixMe[incompatible-type] Error exposed after fixing this typing
+       * unsoundness in flow */
+      message = (Error.prototype.toString as () => string).call(rejection);
     } else {
       try {
         message = require('pretty-format').format(rejection);
@@ -32,7 +42,7 @@ let rejectionTrackingOptions: $NonMaybeType<Parameters<enable>[0]> = {
         message =
           typeof rejection === 'string'
             ? rejection
-            : JSON.stringify((rejection: $FlowFixMe));
+            : JSON.stringify(rejection as $FlowFixMe);
       }
     }
 
@@ -45,13 +55,6 @@ let rejectionTrackingOptions: $NonMaybeType<Parameters<enable>[0]> = {
       ),
       false /* isFatal */,
     );
-  },
-  onHandled: id => {
-    const warning =
-      `Promise rejection handled (id: ${id})\n` +
-      'This means you can ignore any previous messages of the form ' +
-      `"Uncaught (in promise, id: ${id})"`;
-    console.warn(warning);
   },
 };
 

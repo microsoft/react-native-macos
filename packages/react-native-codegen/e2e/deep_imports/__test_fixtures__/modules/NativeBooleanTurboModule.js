@@ -8,18 +8,18 @@
  * @format
  */
 
-import type {TurboModule} from 'react-native/Libraries/TurboModule/RCTExport';
+import type {TurboModule} from 'react-native';
 
-import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
+import {TurboModuleRegistry} from 'react-native';
 
 export type Boolean = boolean;
 type AnotherBoolean = Boolean;
 
 export interface Spec extends TurboModule {
-  +getBoolean: (arg: boolean) => boolean;
-  +getBooleanWithAlias: (arg: Boolean) => AnotherBoolean;
+  readonly getBoolean: (arg: boolean) => boolean;
+  readonly getBooleanWithAlias: (arg: Boolean) => AnotherBoolean;
 }
 
-export default (TurboModuleRegistry.getEnforcing<Spec>(
+export default TurboModuleRegistry.getEnforcing<Spec>(
   'SampleTurboModule',
-): Spec);
+) as Spec;

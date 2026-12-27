@@ -17,28 +17,24 @@ const {API_EXTRACTOR_CONFIG_FILE, TYPES_OUTPUT_DIR} = require('../config');
 const apiSnapshotTemplate = require('./templates/ReactNativeApi.d.ts-template.js');
 const applyBabelTransformsSeq = require('./utils/applyBabelTransformsSeq');
 const resolveCyclicImportsInDefinition = require('./utils/resolveCyclicImportsInDefinition');
-const {
-  Extractor,
-  ExtractorConfig,
-  // $FlowFixMe[cannot-resolve-module]
-} = require('@microsoft/api-extractor');
-const {promises: fs} = require('fs');
-const glob = require('glob');
+const {Extractor, ExtractorConfig} = require('@microsoft/api-extractor');
 const {diff} = require('jest-diff');
-const path = require('path');
+const {promises: fs} = require('node:fs');
+const path = require('node:path');
+const {styleText} = require('node:util');
 const prettier = require('prettier');
 const osTempDir = require('temp-dir');
-const {styleText} = require('util');
+const {globSync} = require('tinyglobby');
 
-const inputFilesPostTransforms: $ReadOnlyArray<PluginObj<mixed>> = [
+const inputFilesPostTransforms: ReadonlyArray<PluginObj<unknown>> = [
   require('./transforms/typescript/renameDefaultExportedIdentifiers'),
   require('./transforms/typescript/stripUnstableApis'),
 ];
 
 const postTransforms = (
   options: BuildApiSnapshotOptions,
-  packages: $ReadOnlyArray<{directory: string, name: string}>, // [macOS]
-): $ReadOnlyArray<PluginObj<mixed>> => [
+  packages: ReadonlyArray<{directory: string, name: string}>, // [macOS]
+): ReadonlyArray<PluginObj<unknown>> => [
   // [macOS
   require('./transforms/typescript/canonicalizeLocalPackageImports')(
     packages.map(pkg => pkg.name),
@@ -54,7 +50,7 @@ const postTransforms = (
   ),
 ];
 
-type BuildApiSnapshotOptions = $ReadOnly<{
+type BuildApiSnapshotOptions = Readonly<{
   validate: boolean,
   debugVersionAnnotations: boolean,
 }>;
@@ -154,7 +150,7 @@ async function validateSnapshots(
     // $FlowFixMe[prop-missing]
     // $FlowFixMe[incompatible-type]
     const diffResult = diff(prevSnapshot, newSnapshot, options);
-    const rerunCommand = isGitRepo() ? 'yarn build-types' : 'js1 build-js-api';
+    const rerunCommand = isGitRepo() ? 'yarn build-types' : 'js1 build js-api';
     console.error(
       `${styleText(['bold', 'inverse', 'red'], ' FAIL ')} ReactNativeApi.d.ts has changed. Please re-run '${rerunCommand}' and commit the updated snapshot.\n`,
     );
@@ -169,15 +165,12 @@ async function validateSnapshots(
 }
 
 async function findPackagesWithTypedef() {
-  const packagesWithGeneratedTypes = glob
-    .sync(`${PACKAGES_DIR}/**/types_generated`, {
-      nodir: false,
-      ignore: '**/node_modules/**', // [macOS] Use workspaces, not their dependency links.
-    })
-    .map(typesPath =>
-      path.relative(PACKAGES_DIR, typesPath).split('/').slice(0, -1).join('/'),
-    );
-
+  const packagesWithGeneratedTypes = globSync('**/types_generated', {
+    cwd: PACKAGES_DIR,
+    onlyDirectories: true,
+    expandDirectories: false,
+    ignore: ['**/node_modules/**'], // [macOS] Use workspaces, not their dependency links.
+  }).map(typesPath => path.dirname(typesPath));
   const packagesWithNames = await Promise.all(
     packagesWithGeneratedTypes.map(async pkg => {
       const packageJsonContent = await fs.readFile(
@@ -198,7 +191,7 @@ async function findPackagesWithTypedef() {
 
 async function preparePackagesInTempDir(
   tempDirectory: string,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ) {
   await generateConfigFiles(tempDirectory);
 
@@ -211,7 +204,20 @@ async function preparePackagesInTempDir(
     }),
   );
 
-  const typeDefs = glob.sync(`${tempDirectory}/**/*.d.ts`);
+  // [macOS] The public compatibility shim lives outside types_generated.
+  // Resolve it from the source tree when API Extractor runs in its temp tree.
+  await fs.writeFile(
+    path.join(tempDirectory, 'react-native/src/types/macos.d.ts'),
+    `export type * from ${JSON.stringify(
+      path.join(REACT_NATIVE_PACKAGE_DIR, 'src/types/macos'),
+    )};\n`,
+  );
+
+  const typeDefs = globSync('**/*.d.ts', {
+    cwd: tempDirectory,
+    onlyFiles: true,
+    absolute: true,
+  });
   await Promise.all(
     typeDefs.map(async file => {
       const source = await fs.readFile(file, 'utf-8');
@@ -230,9 +236,13 @@ async function preparePackagesInTempDir(
  */
 async function rewriteLocalImports(
   tempDirectory: string,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ) {
-  const definitions = glob.sync(`${tempDirectory}/**/*.d.ts`);
+  const definitions = globSync('**/*.d.ts', {
+    cwd: tempDirectory,
+    onlyFiles: true,
+    absolute: true,
+  });
 
   await Promise.all(
     definitions.map(async file => {
@@ -251,7 +261,7 @@ async function rewriteLocalImports(
 async function getProcessedSnapshotResult(
   tempDirectory: string,
   options: BuildApiSnapshotOptions,
-  packages: $ReadOnlyArray<{directory: string, name: string}>, // [macOS]
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ): Promise<string> {
   const rollupPath = path.join(
     tempDirectory,

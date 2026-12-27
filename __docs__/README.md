@@ -32,6 +32,8 @@ for other platforms are maintained in their own repositories.
 
 ## 📐 Design
 
+- [JavaScript source layout](../packages/react-native/src/private/__docs__/README.md)
+
 TODO: Explain the different components of React Native at a high level.
 
 ## 🔗 Relationship with other systems
@@ -49,13 +51,19 @@ TODO: Explain the different components of React Native at a high level.
         - [passChildrenWhenCloningPersistedNodes](../packages/react-native/ReactCommon/react/renderer/core/__docs__/passChildrenWhenCloning.md)
       - Layout
       - Mounting
+      - [Animation Backend](../packages/react-native/ReactCommon/react/renderer/animationbackend/__docs__/AnimationBackend.md)
+        - [Animated transforms in layout queries](../packages/react-native/ReactCommon/react/renderer/animationbackend/__docs__/AnimatedTransformsInLayoutQueries.md)
+      - [Native Animated](../packages/react-native/ReactCommon/react/renderer/animated/__docs__/NativeAnimated.md)
     - Native Modules / TurboModules
     - JS Runtime
       - [Event Loop](../packages/react-native/ReactCommon/react/renderer/runtimescheduler/__docs__/README.md)
       - Globals and environment setup
       - Error handling
     - Developer Tools
-      - React DevTools
+      - React Native DevTools
+        - [Debugger Build Flags](../packages/react-native/ReactCommon/jsinspector-modern/__docs__/BuildFlags.md)
+        - Infrastructure
+          - [Inspector proxy protocol](../packages/dev-middleware/src/inspector-proxy/__docs__/README.md)
       - LogBox
     - Misc
       - Web APIs
@@ -74,9 +82,11 @@ TODO: Explain the different components of React Native at a high level.
     - UI
       - Events
       - Mounting
+    - [Bundler Connection](../packages/react-native/React/DevSupport/__docs__/README.md)
 - Build system
   - Android
   - iOS
+    - [SwiftPM](../packages/react-native/scripts/spm/__docs__/README.md)
   - C++
   - JavaScript
     - Metro
@@ -91,8 +101,6 @@ TODO: Explain the different components of React Native at a high level.
     - ESLint
   - Integration / E2E
     - [Fantom](../private/react-native-fantom/__docs__/README.md)
-- Tooling
-  - React Native DevTools
 
 ### Used by this
 

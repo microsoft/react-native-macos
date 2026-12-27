@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+buildscript { dependencies { classpath(libs.kotlin.metadata.jvm) } }
+
 plugins {
   alias(libs.plugins.nexus.publish)
   alias(libs.plugins.android.library) apply false
@@ -13,7 +15,6 @@ plugins {
   alias(libs.plugins.kotlin.android) apply false
   alias(libs.plugins.binary.compatibility.validator) apply true
   alias(libs.plugins.android.test) apply false
-  alias(libs.plugins.ktfmt) apply true
 }
 
 val reactAndroidProperties = java.util.Properties()
@@ -26,11 +27,11 @@ fun getListReactAndroidProperty(name: String) = reactAndroidProperties.getProper
 
 apiValidation {
   ignoredPackages.addAll(
-      getListReactAndroidProperty("binaryCompatibilityValidator.ignoredPackages")
+      getListReactAndroidProperty("binaryCompatibilityValidator.ignoredPackages"),
   )
   ignoredClasses.addAll(getListReactAndroidProperty("binaryCompatibilityValidator.ignoredClasses"))
   nonPublicMarkers.addAll(
-      getListReactAndroidProperty("binaryCompatibilityValidator.nonPublicMarkers")
+      getListReactAndroidProperty("binaryCompatibilityValidator.nonPublicMarkers"),
   )
   validationDisabled =
       reactAndroidProperties
@@ -53,8 +54,12 @@ val ndkPath by extra(System.getenv("ANDROID_NDK"))
 val ndkVersion by extra(System.getenv("ANDROID_NDK_VERSION") ?: libs.versions.ndkVersion.get())
 val sonatypeUsername = findProperty("SONATYPE_USERNAME")?.toString()
 val sonatypePassword = findProperty("SONATYPE_PASSWORD")?.toString()
+val sonatypeRepositoryDescription = findProperty("SONATYPE_REPOSITORY_DESCRIPTION")?.toString()
 
 nexusPublishing {
+  if (sonatypeRepositoryDescription != null) {
+    repositoryDescription.set(sonatypeRepositoryDescription)
+  }
   repositories {
     sonatype {
       username.set(sonatypeUsername)
@@ -82,12 +87,12 @@ tasks.register("clean", Delete::class.java) {
   delete(rootProject.file("./packages/react-native/sdks/download/"))
   delete(rootProject.file("./packages/react-native/sdks/hermes/"))
   delete(
-      rootProject.file("./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/arm64-v8a/")
+      rootProject.file("./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/arm64-v8a/"),
   )
   delete(
       rootProject.file(
-          "./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/armeabi-v7a/"
-      )
+          "./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/armeabi-v7a/",
+      ),
   )
   delete(rootProject.file("./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/x86/"))
   delete(rootProject.file("./packages/react-native/ReactAndroid/src/main/jni/prebuilt/lib/x86_64/"))
@@ -109,71 +114,66 @@ tasks.register("publishAllToMavenTempLocal") {
 tasks.register("publishAndroidToSonatype") {
   description = "Publish the Android artifacts to Sonatype (Maven Central or Snapshot repository)"
   dependsOn(":packages:react-native:ReactAndroid:publishToSonatype")
-  dependsOn(":packages:react-native:ReactAndroid:hermes-engine:publishToSonatype")
 }
 
-if (project.findProperty("react.internal.useHermesNightly")?.toString()?.toBoolean() == true) {
+var hermesSubstitution: Pair<String, String>? = null
+
+if (project.findProperty("react.internal.useHermesStable")?.toString()?.toBoolean() == true) {
+  val hermesVersions = java.util.Properties()
+  val hermesVersionPropertiesFile =
+      rootProject.file("./packages/react-native/sdks/hermes-engine/version.properties")
+  hermesVersionPropertiesFile.inputStream().use { hermesVersions.load(it) }
+  val selectedHermesVersion = hermesVersions["HERMES_VERSION_NAME"] as String
+
+  hermesSubstitution = selectedHermesVersion to "Users opted to use stable hermes release"
+} else if (
+    project.findProperty("react.internal.useHermesNightly")?.toString()?.toBoolean() == true
+) {
+  val reactNativePackageJson = rootProject.file("./packages/react-native/package.json")
+  val reactNativePackageJsonContent = reactNativePackageJson.readText()
+  val packageJson = groovy.json.JsonSlurper().parseText(reactNativePackageJsonContent) as Map<*, *>
+
+  val hermesCompilerVersion =
+      (packageJson["dependencies"] as Map<*, *>)["hermes-compiler"] as String
+
+  if (hermesCompilerVersion == "0.0.0") {
+    throw RuntimeException(
+        "Trying to use Hermes Nightly but hermes-compiler version is not specified",
+    )
+  }
+
+  hermesSubstitution = hermesCompilerVersion to "Users opted to use Hermes V1 prebuilt"
+} else {
   logger.warn(
       """
       ********************************************************************************
-      INFO: You're using Hermes from nightly as you set
+      INFO: You're building Hermes from source as you set
 
-      react.internal.useHermesNightly=true
+      react.internal.useHermesStable=false
+      react.internal.useHermesNightly=false
 
       in the ./gradle.properties file.
 
       That's fine for local development, but you should not commit this change.
       ********************************************************************************
       """
-          .trimIndent()
+          .trimIndent(),
   )
+}
+
+if (hermesSubstitution != null) {
+  val (hermesVersion, reason) = hermesSubstitution!!
+  project(":packages:react-native:ReactAndroid:hermes-engine") {
+    tasks.configureEach { enabled = false }
+  }
+
   allprojects {
     configurations.all {
       resolutionStrategy.dependencySubstitution {
         substitute(project(":packages:react-native:ReactAndroid:hermes-engine"))
-            .using(module("com.facebook.hermes:hermes-android:0.+"))
-            .because("Users opted to use hermes from nightly")
+            .using(module("com.facebook.hermes:hermes-android:$hermesVersion"))
+            .because(reason)
       }
     }
   }
 }
-
-ktfmt {
-  blockIndent.set(2)
-  continuationIndent.set(4)
-  maxWidth.set(100)
-  removeUnusedImports.set(false)
-  manageTrailingCommas.set(false)
-}
-
-// Configure ktfmt tasks to include gradle-plugin
-listOf("ktfmtCheck", "ktfmtFormat").forEach { taskName ->
-  tasks.named(taskName) { dependsOn(gradle.includedBuild("gradle-plugin").task(":$taskName")) }
-}
-
-allprojects {
-  // Apply exclusions for specific files that should not be formatted
-  val excludePatterns =
-      listOf(
-          "**/build/**",
-          "**/hermes-engine/**",
-          "**/internal/featureflags/**",
-          "**/systeminfo/ReactNativeVersion.kt",
-      )
-  listOf(
-          com.ncorti.ktfmt.gradle.tasks.KtfmtCheckTask::class,
-          com.ncorti.ktfmt.gradle.tasks.KtfmtFormatTask::class,
-      )
-      .forEach { tasks.withType(it) { exclude(excludePatterns) } }
-
-  // Disable the problematic ktfmt script tasks due to symbolic link issues in subprojects
-  afterEvaluate {
-    listOf("ktfmtCheckScripts", "ktfmtFormatScripts").forEach {
-      tasks.findByName(it)?.enabled = false
-    }
-  }
-}
-
-// We intentionally disable the `ktfmtCheck` tasks as the formatting is primarly handled inside
-// fbsource
-allprojects { tasks.withType<com.ncorti.ktfmt.gradle.tasks.KtfmtCheckTask>() { enabled = false } }

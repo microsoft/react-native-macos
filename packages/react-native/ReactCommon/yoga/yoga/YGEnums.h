@@ -22,7 +22,9 @@ YG_ENUM_DECL(
     YGAlignBaseline,
     YGAlignSpaceBetween,
     YGAlignSpaceAround,
-    YGAlignSpaceEvenly)
+    YGAlignSpaceEvenly,
+    YGAlignStart,
+    YGAlignEnd)
 
 YG_ENUM_DECL(
     YGBoxSizing,
@@ -44,7 +46,9 @@ YG_ENUM_DECL(
     YGDisplay,
     YGDisplayFlex,
     YGDisplayNone,
-    YGDisplayContents)
+    YGDisplayContents,
+    YGDisplayGrid,
+    YGDisplayGridLanes)
 
 YG_ENUM_DECL(
     YGEdge,
@@ -64,13 +68,25 @@ YG_ENUM_DECL(
     YGErrataStretchFlexBasis = 1,
     YGErrataAbsolutePositionWithoutInsetsExcludesPadding = 2,
     YGErrataAbsolutePercentAgainstInnerSize = 4,
+    YGErrataMinSizeUndefinedInsteadOfAuto = 8,
+    YGErrataFlexFirstPassUsesRunningTotals = 16,
+    YGErrataFitContentRowKeepsMaxContentWidth = 32,
+    YGErrataPercentHeightAgainstIndefiniteOwner = 64,
+    YGErrataFlexFromClampedFlexBasis = 256,
+    YGErrataContentSizedPercentWidthUnresolved = 512,
+    YGErrataFlexItemPercentMinMaxAgainstContainerOwner = 128,
+    YGErrataFlexAspectRatioUsesBorderBox = 1024,
+    YGErrataFlexAspectRatioOverridesCrossSize = 2048,
+    YGErrataFlexFactorSumBelowOneIgnored = 4096,
     YGErrataAll = 2147483647,
     YGErrataClassic = 2147483646)
 YG_DEFINE_ENUM_FLAG_OPERATORS(YGErrata)
 
 YG_ENUM_DECL(
     YGExperimentalFeature,
-    YGExperimentalFeatureWebFlexBasis)
+    YGExperimentalFeatureWebFlexBasis,
+    YGExperimentalFeatureFixFlexBasisFitContent,
+    YGExperimentalFeatureGridLanes)
 
 YG_ENUM_DECL(
     YGFlexDirection,
@@ -80,6 +96,29 @@ YG_ENUM_DECL(
     YGFlexDirectionRowReverse)
 
 YG_ENUM_DECL(
+    YGGridAutoFlow,
+    YGGridAutoFlowRow,
+    YGGridAutoFlowRowDense,
+    YGGridAutoFlowColumn,
+    YGGridAutoFlowColumnDense)
+
+YG_ENUM_DECL(
+    YGGridAutoRepeat,
+    YGGridAutoRepeatNone,
+    YGGridAutoRepeatAutoFill,
+    YGGridAutoRepeatAutoFit)
+
+YG_ENUM_DECL(
+    YGGridTrackType,
+    YGGridTrackTypeAuto,
+    YGGridTrackTypePoints,
+    YGGridTrackTypePercent,
+    YGGridTrackTypeFr,
+    YGGridTrackTypeMinmax,
+    YGGridTrackTypeMaxContent,
+    YGGridTrackTypeFitContent)
+
+YG_ENUM_DECL(
     YGGutter,
     YGGutterColumn,
     YGGutterRow,
@@ -87,12 +126,16 @@ YG_ENUM_DECL(
 
 YG_ENUM_DECL(
     YGJustify,
+    YGJustifyAuto,
     YGJustifyFlexStart,
     YGJustifyCenter,
     YGJustifyFlexEnd,
     YGJustifySpaceBetween,
     YGJustifySpaceAround,
-    YGJustifySpaceEvenly)
+    YGJustifySpaceEvenly,
+    YGJustifyStretch,
+    YGJustifyStart,
+    YGJustifyEnd)
 
 YG_ENUM_DECL(
     YGLogLevel,
@@ -118,7 +161,8 @@ YG_ENUM_DECL(
     YGOverflow,
     YGOverflowVisible,
     YGOverflowHidden,
-    YGOverflowScroll)
+    YGOverflowScroll,
+    YGOverflowClip)
 
 YG_ENUM_DECL(
     YGPositionType,

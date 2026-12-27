@@ -12,6 +12,7 @@ import type {
   RootTag,
   TurboModule,
 } from '../../../../../Libraries/TurboModule/RCTExport';
+import type {UnsafeObject} from '../../../../../Libraries/Types/CodegenTypes';
 
 import * as TurboModuleRegistry from '../../../../../Libraries/TurboModule/TurboModuleRegistry';
 
@@ -73,39 +74,55 @@ export type ImageResponse = {
   errorMessage?: string,
 };
 
+export type NativeErrorReport = Readonly<{
+  message: string,
+  isFatal: boolean,
+  stackFrameCount: number,
+}>;
+
 interface Spec extends TurboModule {
+  captureNativeErrors: (
+    callback: () => void,
+  ) => ReadonlyArray<NativeErrorReport>;
   startSurface: (
     viewportWidth: number,
     viewportHeight: number,
     devicePixelRatio: number,
+    fontScale: number,
     viewportOffsetX?: number,
     viewportOffsetY?: number,
   ) => RootTag;
   stopSurface: (surfaceId: RootTag) => void;
+  updateSurfaceConstraints: (
+    surfaceId: RootTag,
+    viewportWidth: number,
+    viewportHeight: number,
+    devicePixelRatio: number,
+  ) => void;
   enqueueNativeEvent: (
-    shadowNode: mixed /* ShadowNode */,
+    shadowNode: unknown /* ShadowNode */,
     type: string,
-    payload?: mixed,
+    payload?: unknown,
     category?: NativeEventCategory,
     isUnique?: boolean,
   ) => void;
   enqueueScrollEvent: (
-    shadowNode: mixed /* ShadowNode */,
+    shadowNode: unknown /* ShadowNode */,
     options: ScrollOptions,
   ) => void;
   enqueueModalSizeUpdate: (
-    shadowNode: mixed /* ShadowNode */,
+    shadowNode: unknown /* ShadowNode */,
     height: number,
     width: number,
   ) => void;
   takeMountingManagerLogs: (surfaceId: RootTag) => Array<string>;
   getDirectManipulationProps: (
-    shadowNode: mixed /* ShadowNode */,
-  ) => $ReadOnly<{
-    [string]: mixed,
+    shadowNode: unknown /* ShadowNode */,
+  ) => Readonly<{
+    [key: string]: unknown,
   }>;
-  getFabricUpdateProps: (shadowNode: mixed /* ShadowNode */) => $ReadOnly<{
-    [string]: mixed,
+  getFabricUpdateProps: (shadowNode: unknown /* ShadowNode */) => Readonly<{
+    [key: string]: unknown,
   }>;
   flushMessageQueue: () => void;
   flushEventQueue: () => void;
@@ -115,15 +132,22 @@ interface Spec extends TurboModule {
     surfaceId: RootTag,
     config: RenderFormatOptions,
   ) => string;
+  takeScreenshot(surfaceId: RootTag): UnsafeObject;
+  registerAsset(uri: string, filePath: string): void;
+  registerFont(filePath: string): void;
   reportTestSuiteResultsJSON: (results: string) => void;
   createShadowNodeReferenceCounter(
-    shadowNode: mixed /* ShadowNode */,
+    shadowNode: unknown /* ShadowNode */,
   ): () => number;
   createShadowNodeRevisionGetter(
-    shadowNode: mixed /* ShadowNode */,
+    shadowNode: unknown /* ShadowNode */,
   ): () => ?number;
   saveJSMemoryHeapSnapshot: (filePath: string) => void;
   forceHighResTimeStamp: (timeStamp: ?number) => void;
+  setTimerMockEnabled: (enabled: boolean) => void;
+  advanceTimers: (deltaMs: number) => void;
+  runAllTimers: () => void;
+  getPendingTimerCount: () => number;
   startJSSamplingProfiler: () => void;
   stopJSSamplingProfilerAndSaveToFile: (filePath: string) => void;
   setImageResponse(uri: string, imageResponse: ImageResponse): void;

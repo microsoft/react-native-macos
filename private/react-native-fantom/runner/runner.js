@@ -8,29 +8,40 @@
  * @format
  */
 
+import type {ScreenshotResult} from '../runtime/ScreenshotContext';
 import type {
-  CoverageMap,
   FailureDetail,
   TestCaseResult,
   TestSuiteResult,
 } from '../runtime/setup';
-import type {TestSnapshotResults} from '../runtime/snapshotContext';
+import type {
+  TestInlineSnapshotResults,
+  TestSnapshotResults,
+} from '../runtime/snapshotContext';
 import type {BenchmarkResult} from '../src/Benchmark';
+import type {CoverageMap} from './coverage/types.flow';
+import type {PendingInlineSnapshot} from './snapshotUtils';
 import type {
   AsyncCommandResult,
   ConsoleLogMessage,
+  EnvironmentOverrides,
   HermesVariant,
 } from './utils';
 
+import {getFantomTestName} from '../config/fantomTestFiles';
 import {printBenchmarkResultsRanking} from './benchmarkUtils';
 import {createBundle, createSourceMap} from './bundling';
 import {shouldCollectCoverage} from './coverageUtils';
 import entrypointTemplate from './entrypoint-template';
 import * as EnvironmentOptions from './EnvironmentOptions';
 import {run as runHermesCompiler} from './executables/hermesc';
-import {run as runFantomTester} from './executables/tester';
+import {
+  getFantomTesterPath,
+  run as runFantomTester,
+} from './executables/tester';
 import formatFantomConfig from './formatFantomConfig';
 import getFantomTestConfigs from './getFantomTestConfigs';
+import processLLVMCoverage from './llvm/processLLVMCoverage';
 import {
   JS_HEAP_SNAPSHOTS_OUTPUT_PATH,
   JS_TRACES_OUTPUT_PATH,
@@ -39,24 +50,32 @@ import {
   getTestBuildOutputPath,
 } from './paths';
 import {
+  createScreenshotDifferences,
+  formatScreenshotFailure,
+  getScreenshotConfig,
+  processScreenshotResults,
+} from './screenshots/screenshotUtils';
+import {
   getInitialSnapshotData,
+  processInlineSnapshotResults,
+  saveInlineSnapshotsToSource,
   updateSnapshotsAndGetJestSnapshotResult,
 } from './snapshotUtils';
 import {
   HermesVariant as HermesVariantEnum,
   getDebugInfoFromCommandResult,
   printConsoleLog,
-  runCommand,
   symbolicateJSTrace,
   symbolicateStackTrace,
 } from './utils';
-import fs from 'fs';
 // $FlowExpectedError[untyped-import]
 import {formatResultsErrors} from 'jest-message-util';
 import {SnapshotState, buildSnapshotResolver} from 'jest-snapshot';
+import {randomUUID} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
 import nullthrows from 'nullthrows';
-import path from 'path';
-import readline from 'readline';
 
 const TEST_BUILD_OUTPUT_PATH = getTestBuildOutputPath();
 fs.mkdirSync(TEST_BUILD_OUTPUT_PATH, {recursive: true});
@@ -69,13 +88,23 @@ if (EnvironmentOptions.profileJS) {
 function buildError(
   failureDetail: FailureDetail,
   sourceMapPath: string,
+  screenshotResults: ReadonlyArray<ScreenshotResult> = [],
 ): Error {
-  const error = new Error(failureDetail.message);
+  const error = new Error(
+    formatScreenshotFailure(failureDetail.message, screenshotResults),
+  );
   if (failureDetail.stack != null) {
-    error.stack = symbolicateStackTrace(sourceMapPath, failureDetail.stack);
+    error.stack = symbolicateStackTrace(
+      sourceMapPath,
+      formatScreenshotFailure(failureDetail.stack, screenshotResults),
+    );
   }
   if (failureDetail.cause != null) {
-    error.cause = buildError(failureDetail.cause, sourceMapPath);
+    error.cause = buildError(
+      failureDetail.cause,
+      sourceMapPath,
+      screenshotResults,
+    );
   }
   return error;
 }
@@ -86,16 +115,19 @@ async function processRNTesterCommandResult(
   const stdoutChunks = [];
   const stderrChunks = [];
 
+  // $FlowFixMe[incompatible-use]
   result.childProcess.stdout.on('data', chunk => {
     stdoutChunks.push(chunk);
   });
 
+  // $FlowFixMe[incompatible-use]
   result.childProcess.stderr.on('data', chunk => {
     stderrChunks.push(chunk);
   });
 
   let testResult, benchmarkResult;
 
+  // $FlowFixMe[incompatible-type]
   const rl = readline.createInterface({input: result.childProcess.stdout});
   rl.on('line', (rawLine: string) => {
     const line = rawLine.trim();
@@ -163,18 +195,20 @@ async function processRNTesterCommandResult(
 function generateBytecodeBundle({
   sourcePath,
   bytecodePath,
-  isOptimizedMode,
+  enableOptimized,
   hermesVariant,
+  enableCoverage,
 }: {
-  sourcePath: string,
   bytecodePath: string,
-  isOptimizedMode: boolean,
+  enableCoverage: boolean,
+  enableOptimized: boolean,
   hermesVariant: HermesVariant,
+  sourcePath: string,
 }): void {
   const hermesCompilerCommandResult = runHermesCompiler(
     [
       '-emit-binary',
-      isOptimizedMode ? '-O' : null,
+      enableOptimized ? '-O' : null,
       '-max-diagnostic-width',
       '80',
       '-out',
@@ -182,8 +216,9 @@ function generateBytecodeBundle({
       sourcePath,
     ].filter(Boolean),
     {
-      isOptimizedMode,
+      enableOptimized,
       hermesVariant,
+      enableCoverage,
     },
   );
 
@@ -207,10 +242,18 @@ module.exports = async function runTest(
   environment: {...},
   runtime: {...},
   testPath: string,
-): mixed {
-  let coverageMap: CoverageMap | void;
+): unknown {
+  let coverageMap: CoverageMap = {};
   const snapshotResolver = await buildSnapshotResolver(config);
   const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
+  const screenshotConfig = getScreenshotConfig(
+    snapshotPath,
+    path.join(
+      TEST_BUILD_OUTPUT_PATH,
+      'screenshots',
+      `${randomUUID()}-${path.basename(testPath)}`,
+    ),
+  );
   const snapshotState = new SnapshotState(snapshotPath, {
     updateSnapshot: globalConfig.updateSnapshot,
     snapshotFormat: config.snapshotFormat,
@@ -231,6 +274,7 @@ module.exports = async function runTest(
 
   const testResultsByConfig = [];
   const benchmarkResults = [];
+  const allPendingInlineSnapshots: Array<PendingInlineSnapshot> = [];
 
   const skippedTestResults = ({
     ancestorTitles,
@@ -242,11 +286,14 @@ module.exports = async function runTest(
     {
       ancestorTitles,
       duration: 0,
-      failureDetails: [] as Array<Error>,
+      failureDetails: [] as Array<Error | void>,
       failureMessages: [] as Array<string>,
+      screenshotFailureMessages: undefined as Array<string | null> | void,
       fullName: title,
       numPassingAsserts: 0,
       snapshotResults: {} as TestSnapshotResults,
+      inlineSnapshotResults: [] as TestInlineSnapshotResults,
+      screenshotResults: [] as Array<ScreenshotResult>,
       status: 'pending' as TestCaseResult['status'],
       testFilePath: testPath,
       title,
@@ -254,16 +301,6 @@ module.exports = async function runTest(
   ];
 
   for (const testConfig of testConfigs) {
-    if (EnvironmentOptions.isOSS && testConfig.isNativeOptimized) {
-      testResultsByConfig.push(
-        skippedTestResults({
-          ancestorTitles: ['"@fantom_mode opt" in docblock'],
-          title: 'Optimized mode is not yet supported in OSS',
-        }),
-      );
-      continue;
-    }
-
     if (
       EnvironmentOptions.isOSS &&
       testConfig.hermesVariant !== HermesVariantEnum.Hermes
@@ -274,16 +311,6 @@ module.exports = async function runTest(
             '"@fantom_hermes_variant static_hermes" in docblock (shermes 🧪)',
           ],
           title: 'Static Hermes is not yet supported in OSS',
-        }),
-      );
-      continue;
-    }
-
-    if (EnvironmentOptions.isOSS && testConfig.isJsBytecode) {
-      testResultsByConfig.push(
-        skippedTestResults({
-          ancestorTitles: ['"@fantom_mode dev" in docblock'],
-          title: 'Hermes bytecode is not yet supported in OSS',
         }),
       );
       continue;
@@ -314,6 +341,10 @@ module.exports = async function runTest(
       snapshotConfig: {
         updateSnapshot: snapshotState._updateSnapshot,
         data: getInitialSnapshotData(snapshotState),
+        screenshots: {
+          ...screenshotConfig,
+          receivedDirectory: `${screenshotConfig.receivedDirectory}-${testResultsByConfig.length}`,
+        },
       },
       jsHeapSnapshotOutputPathTemplate,
       jsHeapSnapshotOutputPathTemplateToken,
@@ -326,6 +357,7 @@ module.exports = async function runTest(
     );
     const testJSBundlePath = entrypointPath + '.bundle.js';
     const testBytecodeBundlePath = testJSBundlePath + '.hbc';
+    const testCoveragePath = entrypointPath + '.profraw';
 
     fs.mkdirSync(path.dirname(entrypointPath), {recursive: true});
     fs.writeFileSync(entrypointPath, entrypointContents, 'utf8');
@@ -333,6 +365,12 @@ module.exports = async function runTest(
     const sourceMapPath = path.join(
       path.dirname(testJSBundlePath),
       path.basename(testJSBundlePath, '.js') + '.map',
+    );
+
+    const collectCoverage = shouldCollectCoverage(
+      testPath,
+      testContents,
+      globalConfig,
     );
 
     const bundleOptions = {
@@ -344,11 +382,7 @@ module.exports = async function runTest(
       sourceMap: true,
       sourceMapUrl: sourceMapPath,
       customTransformOptions: {
-        collectCoverage: shouldCollectCoverage(
-          testPath,
-          testContents,
-          globalConfig,
-        ),
+        collectCoverage,
       },
     };
 
@@ -361,7 +395,8 @@ module.exports = async function runTest(
       generateBytecodeBundle({
         sourcePath: testJSBundlePath,
         bytecodePath: testBytecodeBundlePath,
-        isOptimizedMode: testConfig.isJsOptimized,
+        enableCoverage: collectCoverage,
+        enableOptimized: testConfig.isJsOptimized,
         hermesVariant: testConfig.hermesVariant,
       });
     }
@@ -382,20 +417,34 @@ module.exports = async function runTest(
       );
     }
 
-    const rnTesterCommandResult = EnvironmentOptions.isOSS
-      ? runCommand(
-          path.join(__dirname, '..', 'build', 'tester', 'fantom_tester'),
-          rnTesterCommandArgs,
-        )
-      : runFantomTester(rnTesterCommandArgs, {
-          isOptimizedMode: testConfig.isNativeOptimized,
-          hermesVariant: testConfig.hermesVariant,
-        });
+    const env: EnvironmentOverrides = {
+      LLVM_PROFILE_FILE: collectCoverage ? testCoveragePath : undefined,
+    };
+
+    const rnTesterOptions = {
+      enableOptimized: testConfig.isNativeOptimized,
+      hermesVariant: testConfig.hermesVariant,
+      enableCoverage: collectCoverage,
+    };
+    const rnTesterCommandResult = runFantomTester(
+      rnTesterCommandArgs,
+      rnTesterOptions,
+      env,
+    );
 
     const [processedResult, benchmarkResult] =
       await processRNTesterCommandResult(rnTesterCommandResult);
 
-    if (containsError(processedResult) || EnvironmentOptions.profileJS) {
+    const hasInlineSnapshotUpdates =
+      processedResult.testResults?.some(r =>
+        r.inlineSnapshotResults.some(ir => !ir.pass),
+      ) ?? false;
+
+    if (
+      containsError(processedResult) ||
+      EnvironmentOptions.profileJS ||
+      hasInlineSnapshotUpdates
+    ) {
       await createSourceMap({
         ...bundleOptions,
         out: sourceMapPath,
@@ -420,18 +469,50 @@ module.exports = async function runTest(
     }
 
     const testResults =
-      nullthrows(processedResult.testResults).map(testResult => ({
-        ancestorTitles: [] as Array<string>,
-        testFilePath: testPath,
-        ...testResult,
-        failureMessages: testResult.failureMessages.map(maybeStackTrace =>
-          symbolicateStackTrace(sourceMapPath, maybeStackTrace),
-        ),
-        failureDetails: testResult.failureDetails.map(failureDetails =>
-          buildError(failureDetails, sourceMapPath),
-        ),
-        snapshotResults: testResult.snapshotResults,
-      })) ?? [];
+      nullthrows(processedResult.testResults).map(testResult => {
+        const screenshotResults = createScreenshotDifferences(
+          testResult.screenshotResults,
+          globalConfig.updateSnapshot,
+        );
+        return {
+          ancestorTitles: [] as Array<string>,
+          testFilePath: testPath,
+          ...testResult,
+          screenshotResults,
+          failureMessages: testResult.failureMessages.map(maybeStackTrace =>
+            symbolicateStackTrace(
+              sourceMapPath,
+              formatScreenshotFailure(maybeStackTrace, screenshotResults),
+            ),
+          ),
+          screenshotFailureMessages: testResult.screenshotFailureMessages?.map(
+            maybeStackTrace =>
+              maybeStackTrace == null
+                ? null
+                : symbolicateStackTrace(sourceMapPath, maybeStackTrace),
+          ),
+          failureDetails: testResult.failureDetails.map(failureDetail =>
+            failureDetail == null
+              ? undefined
+              : buildError(failureDetail, sourceMapPath, screenshotResults),
+          ),
+          snapshotResults: testResult.snapshotResults,
+        };
+      }) ?? [];
+
+    // Process inline snapshot results (requires source map for symbolication)
+    if (hasInlineSnapshotUpdates) {
+      const inlineResults = nullthrows(processedResult.testResults).map(
+        r => r.inlineSnapshotResults,
+      );
+      const pending = processInlineSnapshotResults(
+        snapshotState,
+        inlineResults,
+        sourceMapPath,
+        testPath,
+      );
+      allPendingInlineSnapshots.push(...pending);
+    }
 
     // Display the Fantom test configuration as a suffix of the name of the root
     // `describe` block of the test, or adds one if the test doesn't have it.
@@ -453,7 +534,7 @@ module.exports = async function runTest(
         const formattedFantomConfig = formatFantomConfig(testConfig);
         if (formattedFantomConfig) {
           result.ancestorTitles.unshift(
-            `${path.basename(testPath, '-itest.js')} (${formatFantomConfig(testConfig)})`,
+            `${getFantomTestName(testPath)} (${formattedFantomConfig})`,
           );
         }
       });
@@ -466,22 +547,51 @@ module.exports = async function runTest(
       });
     }
 
+    // $FlowFixMe[incompatible-type] `void` is not `undefined` under experimental.ts_void
     testResultsByConfig.push(testResults);
 
-    coverageMap = processedResult.coverageMap;
+    coverageMap = processedResult.coverageMap || {};
+
+    if (globalConfig.collectCoverage) {
+      try {
+        const binaryPath = getFantomTesterPath(rnTesterOptions);
+
+        const cppCoverageMap = await processLLVMCoverage(
+          testCoveragePath,
+          binaryPath,
+        );
+
+        Object.entries(cppCoverageMap || {}).forEach(
+          ([filename, fileCoverage]) => {
+            coverageMap[filename] = fileCoverage;
+          },
+        );
+      } catch (error) {
+        printConsoleLog({
+          type: 'console-log',
+          level: 'warn',
+          message: `Failed to process C++ coverage: ${String(error)} ${String(error.stack)}`,
+        });
+      }
+    }
   }
+
+  // Write pending inline snapshots to the test source file
+  saveInlineSnapshotsToSource(testPath, allPendingInlineSnapshots);
 
   const endTime = Date.now();
 
   const testResults = testResultsByConfig.flat();
 
-  const snapshotResults = testResults.map(
-    testResult => testResult.snapshotResults,
+  processScreenshotResults(
+    screenshotConfig,
+    testResults.flatMap(result => result.screenshotResults),
+    globalConfig.updateSnapshot,
+    testResults,
   );
-
   const snapshotResult = updateSnapshotsAndGetJestSnapshotResult(
     snapshotState,
-    snapshotResults,
+    testResults,
   );
 
   printBenchmarkResultsRanking(benchmarkResults);
@@ -494,6 +604,27 @@ module.exports = async function runTest(
       globalConfig,
       testPath,
     ),
+    screenshotFailureMessage: testResults.some(
+      result => result.screenshotFailureMessages != null,
+    )
+      ? formatResultsErrors(
+          testResults.map(result => ({
+            ...result,
+            failureMessages: result.failureMessages.map(
+              (message, index) =>
+                result.screenshotFailureMessages?.[index] ?? message,
+            ),
+            failureDetails: result.failureDetails.map((detail, index) =>
+              result.screenshotFailureMessages?.[index] != null
+                ? undefined
+                : detail,
+            ),
+          })),
+          config,
+          globalConfig,
+          testPath,
+        )
+      : undefined,
     coverage: coverageMap,
     leaks: false,
     openHandles: [],

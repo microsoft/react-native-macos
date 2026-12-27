@@ -8,29 +8,39 @@
  * @format
  */
 
-// flowlint unsafe-getters-setters:off
-
 import type HTMLCollection from '../oldstylecollections/HTMLCollection';
+import type {InstanceHandle} from './internals/NodeInternals';
+import type ReactNativeDocument from './ReactNativeDocument';
 
 import DOMRect from '../../geometry/DOMRect';
+import setWebInterfaceToStringTag from '../../webidl/setWebInterfaceToStringTag';
+import withIllegalConstructor, {
+  getInternalConstructor,
+} from '../../webidl/withIllegalConstructor';
 import {createHTMLCollection} from '../oldstylecollections/HTMLCollection';
 import {
-  getInstanceHandle,
+  getCurrentProps,
   getNativeElementReference,
 } from './internals/NodeInternals';
 import {getElementSibling} from './internals/Traversal';
 import ReadOnlyNode, {getChildNodes} from './ReadOnlyNode';
 import NativeDOM from './specs/NativeDOM';
 
-export default class ReadOnlyElement extends ReadOnlyNode {
+const ReadOnlyNodeBase: typeof ReadOnlyNode =
+  getInternalConstructor(ReadOnlyNode);
+
+class ReadOnlyElement extends ReadOnlyNodeBase {
+  // $FlowFixMe[unsafe-getters-setters]
   get childElementCount(): number {
     return getChildElements(this).length;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get children(): HTMLCollection<ReadOnlyElement> {
     return createHTMLCollection(getChildElements(this));
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get clientHeight(): number {
     const node = getNativeElementReference(this);
 
@@ -42,6 +52,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get clientLeft(): number {
     const node = getNativeElementReference(this);
 
@@ -53,6 +64,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get clientTop(): number {
     const node = getNativeElementReference(this);
 
@@ -64,6 +76,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get clientWidth(): number {
     const node = getNativeElementReference(this);
 
@@ -75,6 +88,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get firstElementChild(): ReadOnlyElement | null {
     const childElements = getChildElements(this);
 
@@ -85,14 +99,14 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return childElements[0];
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get id(): string {
-    const instanceHandle = getInstanceHandle(this);
-    // TODO: migrate off this private React API
-    // $FlowExpectedError[incompatible-use]
-    const props = instanceHandle?.stateNode?.canonical?.currentProps;
-    return props?.id ?? props?.nativeID ?? '';
+    const props = getCurrentProps(this);
+    const id = props.id ?? props.nativeID;
+    return typeof id === 'string' ? id : '';
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get lastElementChild(): ReadOnlyElement | null {
     const childElements = getChildElements(this);
 
@@ -103,28 +117,35 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return childElements[childElements.length - 1];
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get nextElementSibling(): ReadOnlyElement | null {
     return getElementSibling(this, 'next');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeName(): string {
     return this.tagName;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeType(): number {
     return ReadOnlyNode.ELEMENT_NODE;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get nodeValue(): string | null {
     return null;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   set nodeValue(value: string): void {}
 
+  // $FlowFixMe[unsafe-getters-setters]
   get previousElementSibling(): ReadOnlyElement | null {
     return getElementSibling(this, 'previous');
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get scrollHeight(): number {
     const node = getNativeElementReference(this);
 
@@ -136,6 +157,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get scrollLeft(): number {
     const node = getNativeElementReference(this);
 
@@ -147,6 +169,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get scrollTop(): number {
     const node = getNativeElementReference(this);
 
@@ -158,6 +181,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get scrollWidth(): number {
     const node = getNativeElementReference(this);
 
@@ -169,6 +193,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return 0;
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get tagName(): string {
     const node = getNativeElementReference(this);
 
@@ -179,6 +204,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
     return '';
   }
 
+  // $FlowFixMe[unsafe-getters-setters]
   get textContent(): string {
     const node = getNativeElementReference(this);
 
@@ -219,7 +245,7 @@ export default class ReadOnlyElement extends ReadOnlyNode {
   }
 }
 
-function getChildElements(node: ReadOnlyNode): $ReadOnlyArray<ReadOnlyElement> {
+function getChildElements(node: ReadOnlyNode): ReadonlyArray<ReadOnlyElement> {
   // $FlowFixMe[incompatible-type]
   return getChildNodes(
     node,
@@ -247,3 +273,17 @@ export function getBoundingClientRect(
   // Empty rect if any of the above failed
   return new DOMRect(0, 0, 0, 0);
 }
+
+export function createReadOnlyElement(
+  instanceHandle: InstanceHandle,
+  ownerDocument: ReactNativeDocument | null,
+): ReadOnlyElement {
+  return new ReadOnlyElement(instanceHandle, ownerDocument);
+}
+
+export default withIllegalConstructor(
+  ReadOnlyElement,
+  'Element',
+) as typeof ReadOnlyElement;
+
+setWebInterfaceToStringTag(ReadOnlyElement.prototype, 'Element');

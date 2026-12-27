@@ -37,12 +37,12 @@ const styles = StyleSheet.create({
 });
 
 export type PopupMenuAndroidInstance = {
-  +show: () => void,
+  readonly show: () => void,
 };
 
 type Props = {
-  menuItems: $ReadOnlyArray<string>,
-  onSelectionChange: number => void,
+  menuItems: ReadonlyArray<string>,
+  onSelectionChange: (v: number) => void,
   onDismiss?: () => void,
   children: Node,
   instanceRef: RefObject<?PopupMenuAndroidInstance>,

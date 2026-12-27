@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -14,8 +16,7 @@
 #include <string>
 #include <unordered_map>
 
-#include <react/debug/flags.h>
-#include <react/debug/react_native_assert.h>
+#include <React/Debug.h>
 
 namespace facebook::react {
 
@@ -25,8 +26,6 @@ namespace facebook::react {
  */
 class ContextContainer final {
  public:
-  using Shared [[deprecated("Use std::shared_ptr<const ContextContainer> instead.")]] =
-      std::shared_ptr<const ContextContainer>;
   /*
    * Registers an instance of the particular type `T` in the container
    * using the provided `key`. Only one instance can be registered per key.

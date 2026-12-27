@@ -4,15 +4,12 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
 
 'use strict';
-
-/*::
-import type {PackageJson} from '../shared/monorepoUtils';
-*/
 
 const {
   getPackages,
@@ -20,7 +17,7 @@ const {
   updatePackageJson,
 } = require('../shared/monorepoUtils');
 const {updateReactNativeArtifacts} = require('./set-rn-artifacts-version');
-const {parseArgs} = require('util');
+const {parseArgs} = require('node:util');
 
 const config = {
   allowPositionals: true,
@@ -67,29 +64,34 @@ async function main() {
   await setVersion(version, skipReactNativeVersion);
 }
 
-async function setVersion(
-  version /*: string */,
-  skipReactNativeVersion /*: boolean */ = false,
-) /*: Promise<void> */ {
-  const packages = await getPackages({
-    includePrivate: true,
+/** @type {(version: string, skipReactNativeVersion?: boolean) => Promise<void>} */
+async function setVersion(version, skipReactNativeVersion = false) {
+  // Packages to set the new versions of. This excludes packages under
+  // private/, which are not versioned.
+  const packagesToVersion = await getPackages({
     includeReactNative: true,
+    forceIncludeRNTester: true,
   });
   const newPackageVersions = Object.fromEntries(
-    Object.entries(packages).map(([packageName, {packageJson}]) => {
-      let packageVersion = version;
-      if (packageName === 'react-native' && skipReactNativeVersion) {
-        packageVersion = '1000.0.0';
-      } else if (packageJson.private === true) {
-        packageVersion = packageJson.version ?? '0.0.0';
-      }
-      return [packageName, packageVersion];
-    }),
+    Object.keys(packagesToVersion).map(packageName => [
+      packageName,
+      packageName === 'react-native' && skipReactNativeVersion
+        ? '1000.0.0'
+        : version,
+    ]),
   );
 
+  // Packages to apply updated versions in (dependencies/devDependencies). This
+  // is all packages and the workspace root.
   const packagesToUpdate = [
     await getWorkspaceRoot(),
-    ...Object.values(packages),
+    ...Object.values(
+      await getPackages({
+        includeReactNative: true,
+        includePrivate: true,
+        forceIncludeRNTester: true,
+      }),
+    ),
   ];
 
   // Update all workspace packages

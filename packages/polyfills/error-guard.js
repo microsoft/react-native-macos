@@ -11,20 +11,17 @@
 
 let _inGuard = 0;
 
-type ErrorHandler = (error: mixed, isFatal: boolean) => void;
-type Fn<Args, Return> = (...Args) => Return;
+type ErrorHandler = (error: unknown, isFatal: boolean) => void;
+type Fn<Args, Return> = (...rest: Args) => Return;
 
 /**
  * This is the error handler that is called when we encounter an exception
  * when loading a module. This will report any errors encountered before
  * ExceptionsManager is configured.
  */
-let _globalHandler: ErrorHandler =
-  global.RN$useAlwaysAvailableJSErrorHandling === true
-    ? global.RN$handleException
-    : (e: mixed, isFatal: boolean) => {
-        throw e;
-      };
+let _globalHandler: ErrorHandler = (error: unknown) => {
+  throw error;
+};
 
 /**
  * The particular require runtime that we are using looks for a global
@@ -41,20 +38,20 @@ const ErrorUtils = {
   getGlobalHandler(): ErrorHandler {
     return _globalHandler;
   },
-  reportError(error: mixed): void {
+  reportError(error: unknown): void {
     /* $FlowFixMe[constant-condition] Error discovered during Constant
      * Condition roll out. See https://fburl.com/workplace/1v97vimq. */
     _globalHandler && _globalHandler(error, false);
   },
-  reportFatalError(error: mixed): void {
+  reportFatalError(error: unknown): void {
     // NOTE: This has an untyped call site in Metro.
     /* $FlowFixMe[constant-condition] Error discovered during Constant
      * Condition roll out. See https://fburl.com/workplace/1v97vimq. */
     _globalHandler && _globalHandler(error, true);
   },
-  applyWithGuard<TArgs: $ReadOnlyArray<mixed>, TOut>(
+  applyWithGuard<TArgs extends ReadonlyArray<unknown>, TOut>(
     fun: Fn<TArgs, TOut>,
-    context?: ?mixed,
+    context?: ?unknown,
     args?: ?TArgs,
     // Unused, but some code synced from www sets it to null.
     unused_onError?: null,
@@ -75,9 +72,9 @@ const ErrorUtils = {
     }
     return null;
   },
-  applyWithGuardIfNeeded<TArgs: $ReadOnlyArray<mixed>, TOut>(
+  applyWithGuardIfNeeded<TArgs extends ReadonlyArray<unknown>, TOut>(
     fun: Fn<TArgs, TOut>,
-    context?: ?mixed,
+    context?: ?unknown,
     args?: ?TArgs,
   ): ?TOut {
     if (ErrorUtils.inGuard()) {
@@ -94,11 +91,11 @@ const ErrorUtils = {
   inGuard(): boolean {
     return !!_inGuard;
   },
-  guard<TArgs: $ReadOnlyArray<mixed>, TOut>(
+  guard<TArgs extends ReadonlyArray<unknown>, TOut>(
     fun: Fn<TArgs, TOut>,
     name?: ?string,
-    context?: ?mixed,
-  ): ?(...TArgs) => ?TOut {
+    context?: ?unknown,
+  ): ?(...rest: TArgs) => ?TOut {
     // TODO: (moti) T48204753 Make sure this warning is never hit and remove it - types
     // should be sufficient.
     if (typeof fun !== 'function') {

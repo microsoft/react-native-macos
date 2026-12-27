@@ -10,15 +10,10 @@
 
 'use strict';
 
-const createPerformanceLogger =
-  require('../../Utilities/createPerformanceLogger').default;
-const GlobalPerformanceLogger =
-  require('../../Utilities/GlobalPerformanceLogger').default;
 const Platform = require('../../Utilities/Platform').default;
 const XMLHttpRequest = require('../XMLHttpRequest').default;
 
 jest.unmock('../../Utilities/Platform');
-jest.mock('../../Utilities/GlobalPerformanceLogger');
 let requestId = 1;
 function setRequestId(id: number) {
   if (Platform.OS === 'ios' || Platform.OS === 'macos') {
@@ -104,8 +99,7 @@ describe('XMLHttpRequest', function () {
     expect(console.warn).toBeCalledWith(
       "The provided value 'arrayblobbuffertextfile' is not a valid 'responseType'.",
     );
-    // $FlowFixMe[prop-missing]
-    console.warn.mockRestore();
+    jest.mocked(console.warn).mockRestore();
 
     xhr.responseType = 'arraybuffer';
     expect(xhr.responseType).toBe('arraybuffer');
@@ -247,30 +241,11 @@ describe('XMLHttpRequest', function () {
     );
   });
 
-  it('should log to GlobalPerformanceLogger if a custom performance logger is not set', () => {
-    xhr.open('GET', 'blabla');
-    xhr.send();
-
-    expect(GlobalPerformanceLogger.startTimespan).toHaveBeenCalledWith(
-      'network_XMLHttpRequest_blabla',
-    );
-    expect(GlobalPerformanceLogger.stopTimespan).not.toHaveBeenCalled();
-
-    setRequestId(8);
-    xhr.__didReceiveResponse(requestId, 200, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Length': '32',
-    });
-
-    expect(GlobalPerformanceLogger.stopTimespan).toHaveBeenCalledWith(
-      'network_XMLHttpRequest_blabla',
-    );
-  });
-
   it('should log to a custom performance logger if set', () => {
-    const performanceLogger = createPerformanceLogger();
-    jest.spyOn(performanceLogger, 'startTimespan');
-    jest.spyOn(performanceLogger, 'stopTimespan');
+    const performanceLogger = {
+      startTimespan: jest.fn(),
+      stopTimespan: jest.fn(),
+    };
 
     xhr.setPerformanceLogger(performanceLogger);
 
@@ -280,7 +255,6 @@ describe('XMLHttpRequest', function () {
     expect(performanceLogger.startTimespan).toHaveBeenCalledWith(
       'network_XMLHttpRequest_blabla',
     );
-    expect(GlobalPerformanceLogger.startTimespan).not.toHaveBeenCalled();
     expect(performanceLogger.stopTimespan).not.toHaveBeenCalled();
 
     setRequestId(9);
@@ -292,7 +266,39 @@ describe('XMLHttpRequest', function () {
     expect(performanceLogger.stopTimespan).toHaveBeenCalledWith(
       'network_XMLHttpRequest_blabla',
     );
-    expect(GlobalPerformanceLogger.stopTimespan).not.toHaveBeenCalled();
+  });
+
+  it('should append values when setRequestHeader is called with the same header', function () {
+    xhr.open('GET', 'blabla');
+    xhr.setRequestHeader('X-Custom', 'value1');
+    xhr.setRequestHeader('X-Custom', 'value2');
+
+    // $FlowFixMe[prop-missing]
+    expect(xhr._headers['x-custom']).toBe('value1, value2');
+  });
+
+  it('should append to a header previously set to an empty string', function () {
+    xhr.open('GET', 'blabla');
+    xhr.setRequestHeader('X-Custom', '');
+    xhr.setRequestHeader('X-Custom', 'value');
+
+    // $FlowFixMe[prop-missing]
+    expect(xhr._headers['x-custom']).toBe(', value');
+  });
+
+  it('should lowercase header names in setRequestHeader', function () {
+    xhr.open('GET', 'blabla');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('content-type', 'text/plain');
+
+    // $FlowFixMe[prop-missing]
+    expect(xhr._headers['content-type']).toBe('application/json, text/plain');
+  });
+
+  it('should throw when setRequestHeader is called before open', function () {
+    expect(() => {
+      xhr.setRequestHeader('foo', 'bar');
+    }).toThrow('Request has not been opened');
   });
 
   it('should sort and lowercase response headers', function () {

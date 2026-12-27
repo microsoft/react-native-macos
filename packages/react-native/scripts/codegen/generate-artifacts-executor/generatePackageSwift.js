@@ -4,15 +4,16 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
 
 'use strict';
 const {TEMPLATES_FOLDER_PATH} = require('./constants');
-const {codegenLog} = require('./utils');
-const fs = require('fs');
-const path = require('path');
+const {codegenLog, writeFileSyncIfChanged} = require('./utils');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const PACKAGE_SWIFT_TEMPLATE_PATH = path.join(
   TEMPLATES_FOLDER_PATH,
@@ -20,9 +21,9 @@ const PACKAGE_SWIFT_TEMPLATE_PATH = path.join(
 );
 
 function generatePackageSwift(
-  projectRoot /*: string */,
-  outputDir /*: string */,
-  reactNativePath /*: string */,
+  /** @type {string} */ projectRoot,
+  /** @type {string} */ outputDir,
+  /** @type {string} */ reactNativePath,
 ) {
   const fullOutputPath = path.join(projectRoot, outputDir);
   fs.mkdirSync(outputDir, {recursive: true});
@@ -35,7 +36,7 @@ function generatePackageSwift(
       path.relative(fullOutputPath, reactNativePath),
     );
   const finalPathH = path.join(outputDir, 'Package.swift');
-  fs.writeFileSync(finalPathH, templateH);
+  writeFileSyncIfChanged(finalPathH, templateH);
   codegenLog(`Generated artifact: ${finalPathH}`);
 }
 

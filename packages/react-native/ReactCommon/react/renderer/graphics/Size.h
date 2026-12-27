@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <tuple>
 
 #include <react/renderer/graphics/Float.h>
@@ -40,11 +42,6 @@ struct Size {
 inline bool operator==(const Size &rhs, const Size &lhs) noexcept
 {
   return std::tie(lhs.width, lhs.height) == std::tie(rhs.width, rhs.height);
-}
-
-inline bool operator!=(const Size &rhs, const Size &lhs) noexcept
-{
-  return !(lhs == rhs);
 }
 
 } // namespace facebook::react

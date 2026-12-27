@@ -8,7 +8,7 @@
  * @format
  */
 
-import SafeAreaView from '../../Components/SafeAreaView/SafeAreaView';
+import SafeAreaView from '../../../src/private/components/safeareaview/SafeAreaView_INTERNAL_DO_NOT_USE';
 import View from '../../Components/View/View';
 import StyleSheet from '../../StyleSheet/StyleSheet';
 import Text from '../../Text/Text';
@@ -16,7 +16,7 @@ import LogBoxButton from './LogBoxButton';
 import * as LogBoxStyle from './LogBoxStyle';
 import * as React from 'react';
 
-type ButtonProps = $ReadOnly<{
+type ButtonProps = Readonly<{
   id: string,
   onPress: () => void,
   text: string,
@@ -35,7 +35,9 @@ export default function LogBoxInspectorFooterButton(
         }}
         onPress={props.onPress}>
         <View style={styles.buttonContent}>
-          <Text style={styles.buttonLabel}>{props.text}</Text>
+          <Text maxFontSizeMultiplier={1.5} style={styles.buttonLabel}>
+            {props.text}
+          </Text>
         </View>
       </LogBoxButton>
     </SafeAreaView>

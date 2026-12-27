@@ -19,14 +19,12 @@
  */
 
 import type ReactNativeElement from '../../dom/nodes/ReactNativeElement';
-import type IntersectionObserver, {
-  IntersectionObserverCallback,
-} from '../IntersectionObserver';
+import type IntersectionObserver from '../IntersectionObserver';
+import type {IntersectionObserverCallback} from '../IntersectionObserver';
 import type IntersectionObserverEntry from '../IntersectionObserverEntry';
 import type {NativeIntersectionObserverToken} from '../specs/NativeIntersectionObserver';
 
-import * as Systrace from '../../../../../Libraries/Performance/Systrace';
-import warnOnce from '../../../../../Libraries/Utilities/warnOnce';
+import {trace} from '../../../../../Libraries/Performance/Systrace';
 import {
   getInstanceHandle,
   getNativeNodeReference,
@@ -53,7 +51,7 @@ const instanceHandleToTargetMap: WeakMap<interface {}, ReactNativeElement> =
   new WeakMap();
 
 function getTargetFromInstanceHandle(
-  instanceHandle: mixed,
+  instanceHandle: unknown,
 ): ?ReactNativeElement {
   // $FlowExpectedError[incompatible-type] instanceHandle is typed as mixed but we know it's an object and we need it to be to use it as a key in a WeakMap.
   const key: interface {} = instanceHandle;
@@ -61,7 +59,7 @@ function getTargetFromInstanceHandle(
 }
 
 function setTargetForInstanceHandle(
-  instanceHandle: mixed,
+  instanceHandle: unknown,
   target: ReactNativeElement,
 ): void {
   // $FlowExpectedError[incompatible-type] instanceHandle is typed as mixed but we know it's an object and we need it to be to use it as a key in a WeakMap.
@@ -123,7 +121,7 @@ export function observe({
   target: ReactNativeElement,
 }): boolean {
   if (NativeIntersectionObserver == null) {
-    warnNoNativeIntersectionObserver();
+    throwIfNoNativeIntersectionObserver();
     return false;
   }
 
@@ -176,6 +174,7 @@ export function observe({
     thresholds: registeredObserver.observer.thresholds,
     rootThresholds: registeredObserver.observer.rnRootThresholds,
     rootMargin: registeredObserver.observer.rootMargin,
+    scrollMargin: registeredObserver.observer.scrollMargin,
   });
   targetToTokenMap.set(target, token);
 
@@ -187,7 +186,7 @@ export function unobserve(
   target: ReactNativeElement,
 ): void {
   if (NativeIntersectionObserver == null) {
-    warnNoNativeIntersectionObserver();
+    throwIfNoNativeIntersectionObserver();
     return;
   }
 
@@ -220,19 +219,15 @@ export function unobserve(
  * entries to dispatch.
  */
 function notifyIntersectionObservers(): void {
-  Systrace.beginEvent(
+  trace(
     'IntersectionObserverManager.notifyIntersectionObservers',
+    doNotifyIntersectionObservers,
   );
-  try {
-    doNotifyIntersectionObservers();
-  } finally {
-    Systrace.endEvent();
-  }
 }
 
 function doNotifyIntersectionObservers(): void {
   if (NativeIntersectionObserver == null) {
-    warnNoNativeIntersectionObserver();
+    throwIfNoNativeIntersectionObserver();
     return;
   }
 
@@ -278,14 +273,12 @@ function doNotifyIntersectionObservers(): void {
     try {
       callback.call(observer, entriesForObserver, observer);
     } catch (error) {
+      // TODO: Use reportError once it is available and does not crash the app.
       console.error(error);
     }
   }
 }
 
-function warnNoNativeIntersectionObserver() {
-  warnOnce(
-    'missing-native-intersection-observer',
-    'Missing native implementation of IntersectionObserver',
-  );
+function throwIfNoNativeIntersectionObserver() {
+  throw new Error('Missing native implementation of IntersectionObserver');
 }

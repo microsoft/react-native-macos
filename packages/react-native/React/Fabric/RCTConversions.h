@@ -5,14 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#import <cmath>
+
 #import <React/RCTUIKit.h> // [macOS]
 
-#import <react/renderer/components/view/AccessibilityPrimitives.h>
-#import <react/renderer/components/view/primitives.h>
-#import <react/renderer/core/LayoutPrimitives.h>
-#import <react/renderer/graphics/Color.h>
+#import <React/Graphics.h>
+#import <React/RCTUtils.h>
+#import <React/RendererCore.h>
+#import <React/Timing.h>
+#import <React/View.h>
 #import <react/renderer/graphics/RCTPlatformColorUtils.h>
-#import <react/renderer/graphics/Transform.h>
 
 #if TARGET_OS_OSX // [macOS
 #import <react/renderer/components/iostextinput/primitives.h>
@@ -20,11 +22,25 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/*
+ * Converts an iOS timestamp (seconds since boot, NOT including sleep time, from
+ * NSProcessInfo.processInfo.systemUptime or UITouch.timestamp) to a HighResTimeStamp.
+ *
+ * iOS timestamps and HighResTimeStamp both use mach_absolute_time() which doesn't
+ * account for sleep time. We convert the timestamp directly since they share the
+ * same time domain.
+ */
+inline facebook::react::HighResTimeStamp RCTHighResTimeStampFromSeconds(NSTimeInterval seconds)
+{
+  return facebook::react::HighResTimeStamp::fromDOMHighResTimeStamp(seconds * 1e3);
+}
+
 inline NSString *RCTNSStringFromString(
     const std::string &string,
     const NSStringEncoding &encoding = NSUTF8StringEncoding)
 {
-  return [NSString stringWithCString:string.c_str() encoding:encoding] ?: @"";
+  NSString *result = [[NSString alloc] initWithBytes:string.data() length:string.size() encoding:encoding];
+  return result != nil ? result : @"";
 }
 
 inline NSString *_Nullable RCTNSStringFromStringNilIfEmpty(
@@ -32,11 +48,6 @@ inline NSString *_Nullable RCTNSStringFromStringNilIfEmpty(
     const NSStringEncoding &encoding = NSUTF8StringEncoding)
 {
   return string.empty() ? nil : RCTNSStringFromString(string, encoding);
-}
-
-inline std::string RCTStringFromNSString(NSString *string)
-{
-  return std::string{string.UTF8String ?: ""};
 }
 
 inline RCTPlatformColor *_Nullable RCTUIColorFromSharedColor(const facebook::react::SharedColor &sharedColor) // [macOS]
@@ -140,6 +151,12 @@ inline RCTUIAccessibilityTraits RCTUIAccessibilityTraitsFromAccessibilityTraits(
 
 inline CATransform3D RCTCATransform3DFromTransformMatrix(const facebook::react::Transform &transformMatrix)
 {
+  // Core Animation needs a finite transform: a NaN in one hides the layer and can hide its siblings.
+  for (const auto value : transformMatrix.matrix) {
+    if (!std::isfinite(value)) {
+      return CATransform3DIdentity;
+    }
+  }
   return {
       (CGFloat)transformMatrix.matrix[0],
       (CGFloat)transformMatrix.matrix[1],

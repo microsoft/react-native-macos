@@ -18,6 +18,7 @@ const {
   throwIfArgumentPropsAreNull,
   throwIfArrayElementTypeAnnotationIsUnsupported,
   throwIfBubblingTypeIsNull,
+  throwIfEventEmitterPayloadTypeIsUnsupported,
   throwIfEventHasNoName,
   throwIfIncorrectModuleRegistryCallArgument,
   throwIfIncorrectModuleRegistryCallTypeParameterParserError,
@@ -38,6 +39,7 @@ const {
 } = require('../error-utils');
 const {
   IncorrectModuleRegistryCallArgumentTypeParserError,
+  IncorrectModuleRegistryCallArgumentValueParserError,
   IncorrectModuleRegistryCallArityParserError,
   IncorrectModuleRegistryCallTypeParameterParserError,
   MisnamedModuleInterfaceParserError,
@@ -489,7 +491,7 @@ describe('throwIfIncorrectModuleRegistryCallArgument', () => {
   });
 
   it("don't throw error if callExpressionArg type is `Literal` in Flow", () => {
-    const callExpressionArg = {type: 'Literal'};
+    const callExpressionArg = {type: 'Literal', value: 'ValidModuleName'};
     expect(() => {
       throwIfIncorrectModuleRegistryCallArgument(
         nativeModuleName,
@@ -511,7 +513,7 @@ describe('throwIfIncorrectModuleRegistryCallArgument', () => {
   });
 
   it("don't throw error if callExpressionArg type is `StringLiteral` in TypeScript", () => {
-    const callExpressionArg = {type: 'StringLiteral'};
+    const callExpressionArg = {type: 'StringLiteral', value: 'ValidModuleName'};
     expect(() => {
       throwIfIncorrectModuleRegistryCallArgument(
         nativeModuleName,
@@ -519,6 +521,101 @@ describe('throwIfIncorrectModuleRegistryCallArgument', () => {
         methodName,
       );
     }).not.toThrow(IncorrectModuleRegistryCallArgumentTypeParserError);
+  });
+
+  it('throw error if callExpressionArg value contains double quotes', () => {
+    const callExpressionArg = {
+      type: 'StringLiteral',
+      value:
+        'Malicious"; static { System.exit(1); } public static final String IGNORE = "',
+    };
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it('throw error if callExpressionArg value contains newlines', () => {
+    const callExpressionArg = {
+      type: 'StringLiteral',
+      value: 'Malicious\nCode',
+    };
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it('throw error if callExpressionArg value contains spaces', () => {
+    const callExpressionArg = {type: 'StringLiteral', value: 'has spaces'};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it('throw error if callExpressionArg value contains special characters', () => {
+    const callExpressionArg = {type: 'StringLiteral', value: 'Module;Drop'};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it('throw error if callExpressionArg value is empty string', () => {
+    const callExpressionArg = {type: 'StringLiteral', value: ''};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it('throw error if callExpressionArg value starts with a number', () => {
+    const callExpressionArg = {type: 'StringLiteral', value: '1Module'};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).toThrow(IncorrectModuleRegistryCallArgumentValueParserError);
+  });
+
+  it("don't throw error for valid module name with underscores", () => {
+    const callExpressionArg = {type: 'StringLiteral', value: 'My_Module_123'};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).not.toThrow();
+  });
+
+  it("don't throw error for valid module name starting with underscore", () => {
+    const callExpressionArg = {type: 'StringLiteral', value: '_PrivateModule'};
+    expect(() => {
+      throwIfIncorrectModuleRegistryCallArgument(
+        nativeModuleName,
+        callExpressionArg,
+        methodName,
+      );
+    }).not.toThrow();
   });
 });
 
@@ -635,7 +732,7 @@ describe('throwIfModuleTypeIsUnsupported', () => {
 describe('throwIfMoreThanOneModuleInterfaceParserError', () => {
   it("don't throw error if module specs length is <= 1", () => {
     const nativeModuleName = 'moduleName';
-    const moduleSpecs: $ReadOnlyArray<$FlowFixMe> = [];
+    const moduleSpecs: ReadonlyArray<$FlowFixMe> = [];
     const parserType = 'Flow';
 
     expect(() => {
@@ -726,6 +823,35 @@ describe('throwIfArrayElementTypeAnnotationIsUnsupported', () => {
         'StringTypeAnnotation',
       );
     }).not.toThrow(UnsupportedArrayElementTypeAnnotationParserError);
+  });
+});
+
+describe('throwIfEventEmitterPayloadTypeIsUnsupported', () => {
+  const {
+    UnsupportedModuleEventEmitterPayloadTypeParserError,
+  } = require('../errors.js');
+  const moduleName = 'moduleName';
+
+  it('throws the error if the payload is an ArrayBuffer', () => {
+    expect(() => {
+      throwIfEventEmitterPayloadTypeIsUnsupported(
+        moduleName,
+        undefined,
+        'onBuffer',
+        {type: 'ArrayBufferTypeAnnotation'},
+      );
+    }).toThrow(UnsupportedModuleEventEmitterPayloadTypeParserError);
+  });
+
+  it('does not throw the error if the payload is a supported type', () => {
+    expect(() => {
+      throwIfEventEmitterPayloadTypeIsUnsupported(
+        moduleName,
+        undefined,
+        'onCount',
+        {type: 'DoubleTypeAnnotation'},
+      );
+    }).not.toThrow();
   });
 });
 
@@ -859,14 +985,14 @@ describe('throwIfMoreThanOneCodegenNativecommands', () => {
 
 describe('throwIfConfigNotfound', () => {
   it('throws an error if config is not found', () => {
-    const configs: Array<{[string]: string}> = [];
+    const configs: Array<{[key: string]: string}> = [];
     expect(() => {
       throwIfConfigNotfound(configs);
     }).toThrowError('Could not find component config for native component');
   });
 
   it('does not throw an error if config contains some elements', () => {
-    const configs: Array<{[string]: string}> = [
+    const configs: Array<{[key: string]: string}> = [
       {
         propsTypeName: 'testPropsTypeName',
         componentName: 'testComponentName',
@@ -880,7 +1006,7 @@ describe('throwIfConfigNotfound', () => {
 
 describe('throwIfMoreThanOneConfig', () => {
   it('throws an error if config is not found', () => {
-    const configs: Array<{[string]: string}> = [
+    const configs: Array<{[key: string]: string}> = [
       {
         propsTypeName: 'testPropsTypeName1',
         componentName: 'testComponentName1',
@@ -896,7 +1022,7 @@ describe('throwIfMoreThanOneConfig', () => {
   });
 
   it('does not throw an error if config contains some elements', () => {
-    const configs: Array<{[string]: string}> = [
+    const configs: Array<{[key: string]: string}> = [
       {
         propsTypeName: 'testPropsTypeName',
         componentName: 'testComponentName',

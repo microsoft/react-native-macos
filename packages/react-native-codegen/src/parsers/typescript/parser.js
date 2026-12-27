@@ -18,10 +18,10 @@ import type {
   NativeModuleEnumMember,
   NativeModuleEnumMemberType,
   NativeModuleParamTypeAnnotation,
+  NativeModuleUnionTypeAnnotationMemberType,
   Nullable,
   PropTypeAnnotation,
   SchemaType,
-  UnionTypeAnnotationMemberType,
 } from '../../CodegenSchema';
 import type {ParserType} from '../errors';
 import type {
@@ -57,10 +57,9 @@ const {
 } = require('./components/componentsUtils');
 const {typeScriptTranslateTypeAnnotation} = require('./modules');
 const {parseTopLevelType} = require('./parseTopLevelType');
-// $FlowFixMe[untyped-import] Use flow-types for @babel/parser
 const babelParser = require('@babel/parser');
-const fs = require('fs');
 const invariant = require('invariant');
+const fs = require('node:fs');
 
 class TypeScriptParser implements Parser {
   typeParameterInstantiation: string = 'TSTypeParameterInstantiation';
@@ -109,7 +108,7 @@ class TypeScriptParser implements Parser {
 
   remapUnionTypeAnnotationMemberNames(
     membersTypes: Array<$FlowFixMe>,
-  ): Array<UnionTypeAnnotationMemberType> {
+  ): Array<NativeModuleUnionTypeAnnotationMemberType> {
     const remapLiteral = (item: $FlowFixMe) => {
       return item.literal
         ? item.literal.type
@@ -121,12 +120,6 @@ class TypeScriptParser implements Parser {
     /* $FlowFixMe[incompatible-type] Natural Inference rollout. See
      * https://fburl.com/workplace/6291gfvu */
     return [...new Set(membersTypes.map(remapLiteral))];
-  }
-
-  getStringLiteralUnionTypeAnnotationStringLiterals(
-    membersTypes: Array<$FlowFixMe>,
-  ): Array<string> {
-    return membersTypes.map((item: $FlowFixMe) => item.literal.value);
   }
 
   parseFile(filename: string): SchemaType {
@@ -163,7 +156,7 @@ class TypeScriptParser implements Parser {
 
   getFunctionTypeAnnotationParameters(
     functionTypeAnnotation: $FlowFixMe,
-  ): $ReadOnlyArray<$FlowFixMe> {
+  ): ReadonlyArray<$FlowFixMe> {
     return functionTypeAnnotation.parameters;
   }
 
@@ -254,7 +247,7 @@ class TypeScriptParser implements Parser {
 
   parseEnumMembers(
     typeAnnotation: $FlowFixMe,
-  ): $ReadOnlyArray<NativeModuleEnumMember> {
+  ): ReadonlyArray<NativeModuleEnumMember> {
     return typeAnnotation.members.map(member => {
       const value =
         member.initializer?.operator === '-'
@@ -304,9 +297,7 @@ class TypeScriptParser implements Parser {
     return types[typeAnnotation.typeParameters.params[0].typeName.name];
   }
 
-  /**
-   * TODO(T108222691): Use flow-types for @babel/parser
-   */
+  // TODO(T108222691): Use flow-types for @babel/parser
   getTypes(ast: $FlowFixMe): TypeDeclarationMap {
     return ast.body.reduce((types, node) => {
       switch (node.type) {
@@ -380,7 +371,7 @@ class TypeScriptParser implements Parser {
   getNativeComponentType(
     typeArgumentParams: $FlowFixMe,
     funcArgumentParams: $FlowFixMe,
-  ): {[string]: string} {
+  ): {[key: string]: string} {
     return {
       propsTypeName: typeArgumentParams[0].typeName.name,
       componentName: funcArgumentParams[0].value,
@@ -391,7 +382,7 @@ class TypeScriptParser implements Parser {
     return annotatedElement.typeAnnotation.members;
   }
 
-  bodyProperties(typeAlias: TypeDeclarationMap): $ReadOnlyArray<$FlowFixMe> {
+  bodyProperties(typeAlias: TypeDeclarationMap): ReadonlyArray<$FlowFixMe> {
     return typeAlias.body.body;
   }
 
@@ -463,6 +454,7 @@ class TypeScriptParser implements Parser {
     let typeResolutionStatus: TypeResolutionStatus = {
       successful: false,
     };
+    const resolvedTypeAliases = new Set<string>();
 
     for (;;) {
       const topLevelType = parseTopLevelType(node, parser);
@@ -473,11 +465,21 @@ class TypeScriptParser implements Parser {
         break;
       }
 
-      const typeAnnotationName = this.getTypeAnnotationName(node);
-      const resolvedTypeAnnotation = types[typeAnnotationName];
-      if (resolvedTypeAnnotation == null) {
+      // A qualified name (e.g. CodegenTypes.Double) refers to a namespace
+      // member, not to the local type alias of the same unqualified name.
+      if (node.typeName.type === 'TSQualifiedName') {
         break;
       }
+
+      const typeAnnotationName = this.getTypeAnnotationName(node);
+      const resolvedTypeAnnotation = types[typeAnnotationName];
+      if (
+        resolvedTypeAnnotation == null ||
+        resolvedTypeAliases.has(typeAnnotationName)
+      ) {
+        break;
+      }
+      resolvedTypeAliases.add(typeAnnotationName);
 
       const {typeAnnotation: typeAnnotationNode, typeResolutionStatus: status} =
         handleGenericTypeAnnotation(node, resolvedTypeAnnotation, this);
@@ -522,11 +524,11 @@ class TypeScriptParser implements Parser {
   }
 
   getProps(
-    typeDefinition: $ReadOnlyArray<PropAST>,
+    typeDefinition: ReadonlyArray<PropAST>,
     types: TypeDeclarationMap,
   ): {
-    props: $ReadOnlyArray<NamedShape<PropTypeAnnotation>>,
-    extendsProps: $ReadOnlyArray<ExtendsPropsShape>,
+    props: ReadonlyArray<NamedShape<PropTypeAnnotation>>,
+    extendsProps: ReadonlyArray<ExtendsPropsShape>,
   } {
     const extendsProps: Array<ExtendsPropsShape> = [];
     const componentPropAsts: Array<PropAST> = [];

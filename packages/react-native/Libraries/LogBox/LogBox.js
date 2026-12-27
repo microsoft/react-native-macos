@@ -9,31 +9,60 @@
  */
 
 import type {IgnorePattern, LogData} from './Data/LogBoxData';
+import type {Stack} from './Data/LogBoxSymbolication';
 import type {ExtendedExceptionData} from './Data/parseLogBoxLog';
 
+import toExtendedError from '../../src/private/utilities/toExtendedError';
 import Platform from '../Utilities/Platform';
 import RCTLog from '../Utilities/RCTLog';
 import * as React from 'react';
 
+// TODO: Remove support for LegacyComponentStackFrame in a future version.
+// This is kept for backward compatibility with external callers of LogBox.addLog.
+function convertLegacyComponentStack(componentStack: Stack): Stack {
+  if (componentStack.length === 0) {
+    return [];
+  }
+  // Detect legacy format by checking for 'content' property
+  const firstFrame = componentStack[0];
+  if (
+    firstFrame != null &&
+    typeof firstFrame === 'object' &&
+    // $FlowExpectedError[prop-missing]
+    typeof firstFrame.content === 'string'
+  ) {
+    // Convert from legacy ComponentStack to Stack format
+    return (componentStack as $FlowFixMe).map(frame => ({
+      methodName: frame.content,
+      lineNumber: frame.location.row,
+      column: frame.location.column,
+      file: frame.fileName,
+      collapse: frame.collapse ?? false,
+    }));
+  }
+  // Already in the new Stack format
+  return componentStack;
+}
+
 export type {LogData, ExtendedExceptionData, IgnorePattern};
 
+/**
+ * LogBox displays logs in the app.
+ */
 let LogBox;
 
 interface ILogBox {
   install(): void;
   uninstall(): void;
   isInstalled(): boolean;
-  ignoreLogs($ReadOnlyArray<IgnorePattern>): void;
+  ignoreLogs(v: ReadonlyArray<IgnorePattern>): void;
   ignoreAllLogs(value?: boolean): void;
   clearAllLogs(): void;
   addLog(log: LogData): void;
-  addConsoleLog(level: 'warn' | 'error', ...args: Array<mixed>): void;
+  addConsoleLog(level: 'warn' | 'error', ...args: Array<unknown>): void;
   addException(error: ExtendedExceptionData): void;
 }
 
-/**
- * LogBox displays logs in the app.
- */
 if (__DEV__) {
   const LogBoxData = require('./Data/LogBoxData');
   const {
@@ -42,9 +71,10 @@ if (__DEV__) {
   } = require('./Data/parseLogBoxLog');
 
   let originalConsoleWarn;
-  let consoleWarnImpl: (...args: Array<mixed>) => void;
+  let consoleWarnImpl: (...args: Array<unknown>) => void;
 
   let isLogBoxInstalled: boolean = false;
+  let isExceptionListenerRegistered: boolean = false;
 
   LogBox = {
     install(): void {
@@ -54,10 +84,19 @@ if (__DEV__) {
 
       isLogBoxInstalled = true;
 
-      if (global.RN$registerExceptionListener != null) {
+      if (
+        !isExceptionListenerRegistered &&
+        global.RN$registerExceptionListener != null
+      ) {
+        isExceptionListenerRegistered = true;
         global.RN$registerExceptionListener(
-          (error: ExtendedExceptionData & {preventDefault: () => mixed}) => {
-            if (global.RN$isRuntimeReady?.() || !error.isFatal) {
+          (
+            error: ExtendedExceptionData & {preventDefault: () => unknown, ...},
+          ) => {
+            if (
+              isLogBoxInstalled &&
+              (global.RN$isRuntimeReady?.() || !error.isFatal)
+            ) {
               error.preventDefault();
               addException(error);
             }
@@ -108,6 +147,7 @@ if (__DEV__) {
       // Before uninstalling: original > LogBox > OtherErrorHandler
       // After uninstalling:  original > LogBox (noop) > OtherErrorHandler
       consoleWarnImpl = originalConsoleWarn;
+      RCTLog.setWarningHandler(originalConsoleWarn);
     },
 
     isInstalled(): boolean {
@@ -117,7 +157,7 @@ if (__DEV__) {
     /**
      * Silence any logs that match the given strings or regexes.
      */
-    ignoreLogs(patterns: $ReadOnlyArray<IgnorePattern>): void {
+    ignoreLogs(patterns: ReadonlyArray<IgnorePattern>): void {
       LogBoxData.addIgnorePatterns(patterns);
     },
 
@@ -136,22 +176,24 @@ if (__DEV__) {
 
     addLog(log: LogData): void {
       if (isLogBoxInstalled) {
-        LogBoxData.addLog(log);
+        LogBoxData.addLog({
+          ...log,
+          componentStack: convertLegacyComponentStack(log.componentStack),
+        });
       }
     },
 
-    addConsoleLog(level: 'warn' | 'error', ...args: Array<mixed>) {
-      if (isLogBoxInstalled) {
+    addConsoleLog(level: 'warn' | 'error', ...args: Array<unknown>) {
+      if (!isLogBoxInstalled) {
+        return;
+      }
+      captureConsoleLog(() => {
         let filteredLevel: 'warn' | 'error' | 'fatal' = level;
         try {
           let format = args[0];
           if (typeof format === 'string') {
             const filterResult =
-              require('../LogBox/Data/LogBoxData').checkWarningFilter(
-                // For legacy reasons, we strip the warning prefix from the message.
-                // Can remove this once we remove the warning module altogether.
-                format.replace(/^Warning: /, ''),
-              );
+              require('../LogBox/Data/LogBoxData').checkWarningFilter(format);
             if (filterResult.monitorEvent !== 'warning_unhandled') {
               if (filterResult.suppressCompletely) {
                 return;
@@ -169,18 +211,15 @@ if (__DEV__) {
           const result = parseLogBoxLog(args);
           const category = result.category;
           const message = result.message;
-          let componentStackType = result.componentStackType;
           let componentStack = result.componentStack;
           if (
             (!componentStack || componentStack.length === 0) &&
-            // $FlowExpectedError[prop-missing]
             React.captureOwnerStack
           ) {
             const ownerStack = React.captureOwnerStack();
             if (ownerStack != null && ownerStack.length > 0) {
               const parsedComponentStack = parseComponentStack(ownerStack);
               componentStack = parsedComponentStack.stack;
-              componentStackType = parsedComponentStack.type;
             }
           }
           if (!LogBoxData.isMessageIgnored(message.content)) {
@@ -189,13 +228,12 @@ if (__DEV__) {
               category,
               message,
               componentStack,
-              componentStackType,
             });
           }
-        } catch (err) {
-          LogBoxData.reportLogBoxError(err);
+        } catch (err: unknown) {
+          LogBoxData.reportLogBoxError(toExtendedError(err));
         }
-      }
+      });
     },
 
     addException,
@@ -207,39 +245,72 @@ if (__DEV__) {
     }
   }
 
-  const isRCTLogAdviceWarning = (...args: Array<mixed>) => {
+  let capturingConsoleLog = false;
+
+  function captureConsoleLog(callback: () => void): void {
+    // A capture failure can itself log. Don't re-enter LogBox's capture logic.
+    if (capturingConsoleLog) {
+      return;
+    }
+    capturingConsoleLog = true;
+    try {
+      callback();
+    } catch (error: unknown) {
+      const reportConsoleWrapperError =
+        require('../../src/private/errorreporting/reportConsoleWrapperError').default;
+      reportConsoleWrapperError(error);
+    } finally {
+      capturingConsoleLog = false;
+    }
+  }
+
+  const isRCTLogAdviceWarning = (...args: Array<unknown>) => {
     // RCTLogAdvice is a native logging function designed to show users
     // a message in the console, but not show it to them in Logbox.
     return typeof args[0] === 'string' && args[0].startsWith('(ADVICE)');
   };
 
-  const registerWarning = (...args: Array<mixed>): void => {
-    // Let warnings within LogBox itself fall through.
-    if (LogBoxData.isLogBoxErrorMessage(String(args[0]))) {
-      return;
-    } else {
-      // Be sure to pass LogBox warnings through.
-      originalConsoleWarn(...args);
-    }
-
-    try {
-      if (!isRCTLogAdviceWarning(...args)) {
-        const {category, message, componentStack, componentStackType} =
-          parseLogBoxLog(args);
-
-        if (!LogBoxData.isMessageIgnored(message.content)) {
-          LogBoxData.addLog({
-            level: 'warn',
-            category,
-            message,
-            componentStack,
-            componentStackType,
-          });
-        }
+  const registerWarning = (...args: Array<unknown>): void => {
+    let shouldForward = false;
+    const firstArg = args[0];
+    if (capturingConsoleLog) {
+      // Still filter LogBox's own warnings, without coercing app objects or
+      // re-entering capture while handling a warning.
+      try {
+        shouldForward =
+          typeof firstArg !== 'string' ||
+          !LogBoxData.isLogBoxErrorMessage(firstArg);
+      } catch {
+        // Do not forward a warning whose origin could not be checked.
       }
-    } catch (err) {
-      LogBoxData.reportLogBoxError(err);
+    } else {
+      captureConsoleLog(() => {
+        shouldForward = !LogBoxData.isLogBoxErrorMessage(String(firstArg));
+      });
     }
+    if (!shouldForward) {
+      return;
+    }
+    originalConsoleWarn(...args);
+
+    captureConsoleLog(() => {
+      try {
+        if (!isRCTLogAdviceWarning(...args)) {
+          const {category, message, componentStack} = parseLogBoxLog(args);
+
+          if (!LogBoxData.isMessageIgnored(message.content)) {
+            LogBoxData.addLog({
+              level: 'warn',
+              category,
+              message,
+              componentStack,
+            });
+          }
+        }
+      } catch (err: unknown) {
+        LogBoxData.reportLogBoxError(toExtendedError(err));
+      }
+    });
   };
 } else {
   LogBox = {
@@ -255,7 +326,7 @@ if (__DEV__) {
       return false;
     },
 
-    ignoreLogs(patterns: $ReadOnlyArray<IgnorePattern>): void {
+    ignoreLogs(patterns: ReadonlyArray<IgnorePattern>): void {
       // Do nothing.
     },
 
@@ -271,7 +342,7 @@ if (__DEV__) {
       // Do nothing.
     },
 
-    addConsoleLog(level: 'warn' | 'error', ...args: Array<mixed>): void {
+    addConsoleLog(level: 'warn' | 'error', ...args: Array<unknown>): void {
       // Do nothing.
     },
 
@@ -281,4 +352,4 @@ if (__DEV__) {
   };
 }
 
-export default (LogBox: ILogBox);
+export default LogBox as ILogBox;

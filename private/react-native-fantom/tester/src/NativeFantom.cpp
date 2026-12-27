@@ -14,14 +14,17 @@
 #include <react/renderer/components/modal/ModalHostViewShadowNode.h>
 #include <react/renderer/components/scrollview/ScrollViewShadowNode.h>
 #include <react/renderer/uimanager/UIManagerBinding.h>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 
 #include "TesterAppDelegate.h"
 
 #include <jsi/instrumentation.h>
+#include "render/ImageRenderer.h"
 #include "render/RenderFormatOptions.h"
 #include "render/RenderOutput.h"
+#include "render/TextLayout.h"
 
 namespace facebook::react {
 
@@ -31,11 +34,19 @@ NativeFantom::NativeFantom(
     : NativeFantomCxxSpec<NativeFantom>(std::move(jsInvoker)),
       appDelegate_(appDelegate) {}
 
+jsi::Array NativeFantom::captureNativeErrors(
+    jsi::Runtime& runtime,
+    const jsi::Function& callback) {
+  return appDelegate_.captureNativeErrors(
+      runtime, [&] { callback.call(runtime); });
+}
+
 SurfaceId NativeFantom::startSurface(
     jsi::Runtime& runtime,
     double viewportWidth,
     double viewportHeight,
     double devicePixelRatio,
+    double fontScale,
     double viewportOffsetX,
     double viewportOffsetY) {
   SurfaceId surfaceId = nextSurfaceId_;
@@ -46,6 +57,7 @@ SurfaceId NativeFantom::startSurface(
       static_cast<float>(viewportHeight),
       surfaceId,
       static_cast<float>(devicePixelRatio),
+      static_cast<float>(fontScale),
       static_cast<float>(viewportOffsetX),
       static_cast<float>(viewportOffsetY));
   return surfaceId;
@@ -55,10 +67,41 @@ void NativeFantom::stopSurface(jsi::Runtime& /*runtime*/, SurfaceId surfaceId) {
   appDelegate_.stopSurface(surfaceId);
 }
 
+void NativeFantom::updateSurfaceConstraints(
+    jsi::Runtime& /*runtime*/,
+    SurfaceId surfaceId,
+    double viewportWidth,
+    double viewportHeight,
+    double devicePixelRatio) {
+  appDelegate_.updateSurfaceConstraints(
+      surfaceId,
+      static_cast<float>(viewportWidth),
+      static_cast<float>(viewportHeight),
+      static_cast<float>(devicePixelRatio));
+}
+
 void NativeFantom::produceFramesForDuration(
     jsi::Runtime& /*runtime*/,
     double milliseconds) {
   appDelegate_.produceFramesForDuration(milliseconds);
+}
+
+void NativeFantom::setTimerMockEnabled(
+    jsi::Runtime& /*runtime*/,
+    bool enabled) {
+  appDelegate_.setTimerMockEnabled(enabled);
+}
+
+void NativeFantom::advanceTimers(jsi::Runtime& /*runtime*/, double deltaMs) {
+  appDelegate_.advanceTimers(deltaMs);
+}
+
+void NativeFantom::runAllTimers(jsi::Runtime& /*runtime*/) {
+  appDelegate_.runAllTimers();
+}
+
+double NativeFantom::getPendingTimerCount(jsi::Runtime& /*runtime*/) {
+  return static_cast<double>(appDelegate_.getPendingTimerCount());
 }
 
 void NativeFantom::flushMessageQueue(jsi::Runtime& /*runtime*/) {
@@ -86,11 +129,47 @@ std::string NativeFantom::getRenderedOutput(
     SurfaceId surfaceId,
     NativeFantomGetRenderedOutputRenderFormatOptions options) {
   RenderFormatOptions formatOptions{
-      options.includeRoot, options.includeLayoutMetrics};
+      .includeRoot = options.includeRoot,
+      .includeLayoutMetrics = options.includeLayoutMetrics};
 
   auto viewTree = appDelegate_.mountingManager_->getViewTree(surfaceId);
   return appDelegate_.mountingManager_->renderer()->render(
       viewTree, formatOptions);
+}
+
+jsi::Object NativeFantom::takeScreenshot(
+    jsi::Runtime& runtime,
+    SurfaceId surfaceId) {
+  try {
+    auto screenshot = ImageRenderer{}.capture(
+        appDelegate_.mountingManager_->getViewTree(surfaceId), assetPaths_);
+    auto object = jsi::Object::createFromHostObject(runtime, screenshot);
+    object.setExternalMemoryPressure(runtime, screenshot->getMemorySize());
+    return object;
+  } catch (const std::exception& error) {
+    throw jsi::JSError(
+        runtime,
+        std::string("Cannot render Fantom screenshot: ") + error.what());
+  }
+}
+
+void NativeFantom::registerAsset(
+    jsi::Runtime& /*runtime*/,
+    const std::string& uri,
+    const std::string& filePath) {
+  assetPaths_.insert_or_assign(uri, filePath);
+}
+
+void NativeFantom::registerFont(
+    jsi::Runtime& runtime,
+    const std::string& filePath) {
+  try {
+    const auto asset = assetPaths_.find(filePath);
+    facebook::react::registerFont(
+        asset == assetPaths_.end() ? filePath : asset->second);
+  } catch (const std::exception& error) {
+    throw jsi::JSError(runtime, error.what());
+  }
 }
 
 void NativeFantom::reportTestSuiteResultsJSON(
@@ -124,10 +203,10 @@ void NativeFantom::enqueueNativeEvent(
     std::optional<bool> isUnique) {
   if (isUnique.value_or(false)) {
     shadowNode->getEventEmitter()->dispatchUniqueEvent(
-        std::move(type), payload.value_or(folly::dynamic::object()));
+        type, payload.value_or(folly::dynamic::object()));
   } else {
     shadowNode->getEventEmitter()->dispatchEvent(
-        std::move(type),
+        type,
         payload.value_or(folly::dynamic::object()),
         category.value_or(RawEvent::Category::Unspecified));
   }
@@ -163,14 +242,21 @@ void NativeFantom::enqueueScrollEvent(
 
   scrollViewShadowNode->getConcreteEventEmitter().onScroll(scrollEvent);
 
+  auto contentOffset = point;
+  if (scrollViewShadowNode->getLayoutMetrics().layoutDirection ==
+      LayoutDirection::RightToLeft) {
+    contentOffset.x = scrollEvent.contentSize.width -
+        scrollEvent.containerSize.width - point.x;
+  }
+
   auto state =
       std::static_pointer_cast<const ScrollViewShadowNode::ConcreteState>(
           scrollViewShadowNode->getState());
   state->updateState(
-      [point](const ScrollViewShadowNode::ConcreteState::Data& oldData)
+      [contentOffset](const ScrollViewShadowNode::ConcreteState::Data& oldData)
           -> ScrollViewShadowNode::ConcreteState::SharedData {
         auto newData = oldData;
-        newData.contentOffset = point;
+        newData.contentOffset = contentOffset;
         return std::make_shared<
             const ScrollViewShadowNode::ConcreteState::Data>(newData);
       });

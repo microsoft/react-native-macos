@@ -4,18 +4,16 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow strict-local
  * @format
  */
 
-/*::
-import type {InputConfigT} from 'metro-config';
-*/
-
 const {getDefaultConfig, mergeConfig} = require('@react-native/metro-config');
-const path = require('path');
+const path = require('node:path');
 
-function repositoryPath(relativePath /*: string */) {
+/** @type {(relativePath: string) => string} */
+function repositoryPath(relativePath) {
   return path.join(__dirname, '..', '..', relativePath);
 }
 
@@ -29,7 +27,7 @@ const config = {
   // Make Metro able to resolve required external dependencies
   watchFolders: [
     repositoryPath('node_modules'),
-    repositoryPath('packages/assets'),
+    repositoryPath('packages/asset-utils'),
     repositoryPath('packages/normalize-color'),
     repositoryPath('packages/polyfills'),
     repositoryPath('packages/react-native'),
@@ -43,7 +41,7 @@ const config = {
   },
 };
 
-module.exports = mergeConfig(
-  getDefaultConfig(__dirname),
-  config,
-) /*:: as $ReadOnly<InputConfigT> */;
+/** @type {Readonly<import('metro-config').InputConfigT>} */
+const mergedConfig = mergeConfig(getDefaultConfig(__dirname), config);
+
+module.exports = mergedConfig;

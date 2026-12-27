@@ -11,7 +11,6 @@
 const createVersionExportedApis = require('../versionExportedApis');
 const babel = require('@babel/core');
 const {diff} = require('jest-diff');
-// $FlowFixMe[untyped-import] prettier flow types don't exist on GitHub repo
 const prettier = require('prettier');
 
 async function translate(code: string): Promise<string> {
@@ -723,6 +722,29 @@ describe('versionExportedApis', () => {
       -   Baz, // 3010e9ba, Deps: [Foo, Bar], Total: 2, Tree: Baz→[Foo,Bar]
       +   Baz, // f3670060, Deps: [Foo, Bar], Total: 2, Tree: Baz→[Foo,Bar]
         };
+      "
+    `);
+  });
+
+  test('should handle typeof with declare const and track dependencies', async () => {
+    const code = `
+      type AccessibilityInfo_default = {
+        isScreenReaderEnabled: () => Promise<boolean>;
+      };
+      declare const AccessibilityInfo: typeof AccessibilityInfo_default;
+      declare type AccessibilityInfo = typeof AccessibilityInfo;
+      export { AccessibilityInfo };
+    `;
+    const result = await translate(code);
+    expect(result).toMatchInlineSnapshot(`
+      "type AccessibilityInfo_default = {
+        isScreenReaderEnabled: () => Promise<boolean>;
+      };
+      declare const AccessibilityInfo: typeof AccessibilityInfo_default;
+      declare type AccessibilityInfo = typeof AccessibilityInfo;
+      export {
+        AccessibilityInfo, // 2b0c85e6, Deps: [AccessibilityInfo_default], Total: 1, Tree: AccessibilityInfo→[AccessibilityInfo_default]
+      };
       "
     `);
   });

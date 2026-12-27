@@ -44,12 +44,15 @@ void YGNodeFree(const YGNodeRef nodeRef) {
   if (auto owner = node->getOwner()) {
     owner->removeChild(node);
     node->setOwner(nullptr);
+    owner->markDirtyAndPropagate();
   }
 
   const size_t childCount = node->getChildCount();
   for (size_t i = 0; i < childCount; i++) {
     auto child = node->getChild(i);
-    child->setOwner(nullptr);
+    if (child->getOwner() == node) {
+      child->setOwner(nullptr);
+    }
   }
 
   node->clearChildren();
@@ -177,6 +180,13 @@ void YGNodeRemoveChild(
     if (owner == childOwner) {
       excludedChild->setLayout({}); // layout is no longer valid
       excludedChild->setOwner(nullptr);
+      // Mark dirty to invalidate cache, but suppress the dirtied callback
+      // since the node is being detached from the tree and should not
+      // propagate dirty signals through external callback mechanisms.
+      auto dirtiedFunc = excludedChild->getDirtiedFunc();
+      excludedChild->setDirtiedFunc(nullptr);
+      excludedChild->setDirty(true);
+      excludedChild->setDirtiedFunc(dirtiedFunc);
     }
     owner->markDirtyAndPropagate();
   }
@@ -190,21 +200,20 @@ void YGNodeRemoveAllChildren(const YGNodeRef ownerRef) {
     // This is an empty set already. Nothing to do.
     return;
   }
-  auto* firstChild = owner->getChild(0);
-  if (firstChild->getOwner() == owner) {
-    // If the first child has this node as its owner, we assume that this child
-    // set is unique.
-    for (size_t i = 0; i < childCount; i++) {
-      yoga::Node* oldChild = owner->getChild(i);
+  for (size_t i = 0; i < childCount; i++) {
+    yoga::Node* oldChild = owner->getChild(i);
+    if (oldChild->getOwner() == owner) {
       oldChild->setLayout({}); // layout is no longer valid
       oldChild->setOwner(nullptr);
+      // Mark dirty to invalidate cache, but suppress the dirtied callback
+      // since the node is being detached from the tree and should not
+      // propagate dirty signals through external callback mechanisms.
+      auto dirtiedFunc = oldChild->getDirtiedFunc();
+      oldChild->setDirtiedFunc(nullptr);
+      oldChild->setDirty(true);
+      oldChild->setDirtiedFunc(dirtiedFunc);
     }
-    owner->clearChildren();
-    owner->markDirtyAndPropagate();
-    return;
   }
-  // Otherwise, we are not the owner of the child set. We don't have to do
-  // anything to clear it.
   owner->setChildren({});
   owner->markDirtyAndPropagate();
 }
@@ -293,6 +302,42 @@ void YGNodeSetMeasureFunc(YGNodeRef node, YGMeasureFunc measureFunc) {
 
 bool YGNodeHasMeasureFunc(YGNodeConstRef node) {
   return resolveRef(node)->hasMeasureFunc();
+}
+
+void YGNodeSetMinContentMeasureFunc(
+    YGNodeRef node,
+    YGMinContentMeasureFunc minContentMeasureFunc) {
+  resolveRef(node)->setMinContentMeasureFunc(minContentMeasureFunc);
+}
+
+bool YGNodeHasMinContentMeasureFunc(YGNodeConstRef node) {
+  return resolveRef(node)->hasMinContentMeasureFunc();
+}
+
+void YGNodeSetMinContentWidth(YGNodeRef nodeRef, float minContentWidth) {
+  const auto node = resolveRef(nodeRef);
+  const FloatOptional value{minContentWidth};
+  if (node->getMinContentWidth() != value) {
+    node->setMinContentWidth(value);
+    node->markDirtyAndPropagate();
+  }
+}
+
+void YGNodeSetMinContentHeight(YGNodeRef nodeRef, float minContentHeight) {
+  const auto node = resolveRef(nodeRef);
+  const FloatOptional value{minContentHeight};
+  if (node->getMinContentHeight() != value) {
+    node->setMinContentHeight(value);
+    node->markDirtyAndPropagate();
+  }
+}
+
+float YGNodeGetMinContentWidth(YGNodeConstRef node) {
+  return resolveRef(node)->getMinContentWidth().unwrapOrDefault(YGUndefined);
+}
+
+float YGNodeGetMinContentHeight(YGNodeConstRef node) {
+  return resolveRef(node)->getMinContentHeight().unwrapOrDefault(YGUndefined);
 }
 
 void YGNodeSetBaselineFunc(YGNodeRef node, YGBaselineFunc baselineFunc) {

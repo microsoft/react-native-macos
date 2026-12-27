@@ -14,6 +14,7 @@
 #else
 #import <QuartzCore/CADisplayLink.h>
 #endif
+
 #import <react/renderer/animated/AnimatedModule.h>
 #import <react/renderer/animated/NativeAnimatedNodesManagerProvider.h>
 
@@ -24,11 +25,43 @@
   CADisplayLink *_displayLink;
 #endif
   std::function<void()> _onRender;
+
+  std::weak_ptr<facebook::react::NativeAnimatedNodesManagerProvider> _nativeAnimatedNodesManagerProvider;
+}
+
+- (void)dealloc
+{
+  [self invalidate];
+}
+
+- (void)invalidate
+{
+  if (_displayLink != nil) {
+#if TARGET_OS_OSX
+    RCTPlatformDisplayLink *displayLink = _displayLink;
+#else
+    CADisplayLink *displayLink = _displayLink;
+#endif
+    _displayLink = nil;
+    if ([NSThread isMainThread]) {
+      [displayLink invalidate];
+    } else {
+      dispatch_sync(dispatch_get_main_queue(), ^{
+        [displayLink invalidate];
+      });
+    }
+    _onRender = nullptr;
+  }
 }
 
 - (void)_onDisplayLinkTick
 {
-  if (_displayLink != nullptr && _onRender != nullptr) {
+  // Hold a strong reference to the provider during callback execution to prevent
+  // use-after-free during hot reload. The provider must remain alive for the
+  // entire duration of _onRender() since it holds references to the animation
+  // nodes manager and related data structures.
+  auto strongProvider = _nativeAnimatedNodesManagerProvider.lock();
+  if (strongProvider != nullptr && _displayLink != nullptr && _onRender != nullptr) {
     _onRender();
   }
 }
@@ -36,57 +69,61 @@
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const std::string &)name
                                                       jsInvoker:(std::shared_ptr<facebook::react::CallInvoker>)jsInvoker
 {
-  if (facebook::react::ReactNativeFeatureFlags::cxxNativeAnimatedEnabled()) {
-    if (name == facebook::react::AnimatedModule::kModuleName) {
-      __weak RCTAnimatedModuleProvider *weakSelf = self;
-      auto provider = std::make_shared<facebook::react::NativeAnimatedNodesManagerProvider>(
-          [weakSelf](std::function<void()> &&onRender, bool isAsync) {
-            const auto start_render = [weakSelf, onRender]() {
-              RCTAnimatedModuleProvider *strongSelf = weakSelf;
-              if (strongSelf) {
-                strongSelf->_onRender = onRender;
-                if (strongSelf->_displayLink == nil) {
+  if (name == facebook::react::AnimatedModule::kModuleName) {
+    __weak RCTAnimatedModuleProvider *weakSelf = self;
+    auto provider = std::make_shared<facebook::react::NativeAnimatedNodesManagerProvider>(
+        [weakSelf](std::function<void()> &&onRender, bool isAsync) {
+          const auto start_render = [weakSelf, onRender]() {
+            RCTAnimatedModuleProvider *strongSelf = weakSelf;
+            if (strongSelf) {
+              strongSelf->_onRender = onRender;
+              if (strongSelf->_displayLink == nil) {
 #if TARGET_OS_OSX
-                  strongSelf->_displayLink =
-                      [RCTPlatformDisplayLink displayLinkWithTarget:strongSelf selector:@selector(_onDisplayLinkTick)];
+                strongSelf->_displayLink = [RCTPlatformDisplayLink displayLinkWithTarget:strongSelf
+                                                                                selector:@selector(_onDisplayLinkTick)];
 #else
-                  strongSelf->_displayLink = [CADisplayLink displayLinkWithTarget:strongSelf
-                                                                         selector:@selector(_onDisplayLinkTick)];
+                strongSelf->_displayLink = [CADisplayLink displayLinkWithTarget:strongSelf
+                                                                       selector:@selector(_onDisplayLinkTick)];
 #endif
-                  [strongSelf->_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
-                }
+                [strongSelf->_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
               }
-            };
-            if (isAsync) {
-              dispatch_async(dispatch_get_main_queue(), ^{
-                start_render();
-              });
-            } else {
+            }
+          };
+          if (isAsync) {
+            dispatch_async(dispatch_get_main_queue(), ^{
               start_render();
-            }
-          },
-          [weakSelf](bool isAsync) {
-            const auto stop_render = [weakSelf]() {
-              RCTAnimatedModuleProvider *strongSelf = weakSelf;
-              if (strongSelf) {
-                if (strongSelf->_displayLink != nil) {
-                  [strongSelf->_displayLink invalidate];
-                  strongSelf->_displayLink = nil;
-                  strongSelf->_onRender = nullptr;
-                }
+            });
+          } else {
+            start_render();
+          }
+        },
+        [weakSelf](bool isAsync) {
+          const auto stop_render = [weakSelf]() {
+            RCTAnimatedModuleProvider *strongSelf = weakSelf;
+            if (strongSelf) {
+#if TARGET_OS_OSX
+              RCTPlatformDisplayLink *displayLink = strongSelf->_displayLink;
+#else
+              CADisplayLink *displayLink = strongSelf->_displayLink;
+#endif
+              strongSelf->_displayLink = nil;
+              if (displayLink != nil) {
+                [displayLink invalidate];
               }
-            };
-
-            if (isAsync) {
-              dispatch_async(dispatch_get_main_queue(), ^{
-                stop_render();
-              });
-            } else {
-              stop_render();
+              strongSelf->_onRender = nullptr;
             }
-          });
-      return std::make_shared<facebook::react::AnimatedModule>(std::move(jsInvoker), std::move(provider));
-    }
+          };
+
+          if (isAsync) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+              stop_render();
+            });
+          } else {
+            stop_render();
+          }
+        });
+    _nativeAnimatedNodesManagerProvider = provider;
+    return std::make_shared<facebook::react::AnimatedModule>(std::move(jsInvoker), std::move(provider));
   }
   return nullptr;
 }

@@ -27,7 +27,6 @@ static void setUpFeatureFlags() {
   folly::dynamic dynamicFeatureFlags = folly::dynamic::object();
 
   dynamicFeatureFlags["enableBridgelessArchitecture"] = true;
-  dynamicFeatureFlags["cxxNativeAnimatedEnabled"] = true;
 
   if (AppSettings::dynamicFeatureFlags.has_value()) {
     dynamicFeatureFlags.update(AppSettings::dynamicFeatureFlags.value());
@@ -48,6 +47,7 @@ int main(int argc, char* argv[]) {
   auto config = ReactInstanceConfig{
       .appId = "com.meta.reactnative.fantom",
       .deviceName = "RN Fantom",
+      .enableInspector = false,
   };
 
   if (AppSettings::inspectorPort.has_value()) {
@@ -70,7 +70,13 @@ int main(int argc, char* argv[]) {
     std::this_thread::sleep_for(std::chrono::seconds(2));
   }
 
-  appDelegate.loadScript(AppSettings::defaultBundlePath, "");
+  if (AppSettings::interactive) {
+    appDelegate.loadScript(AppSettings::defaultBundlePath, "");
+    appDelegate.runInteractiveLoop();
+    return 0;
+  }
+
+  appDelegate.loadScriptAndRunTests(AppSettings::defaultBundlePath, "");
 
   return 0;
 }

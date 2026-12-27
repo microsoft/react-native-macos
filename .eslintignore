@@ -5,6 +5,7 @@ packages/react-native/flow/
 packages/react-native/sdks/
 packages/react-native/ReactAndroid/build
 packages/react-native/ReactAndroid/hermes-engine/build/
+packages/gradle-plugin/**/build/
 packages/react-native/Libraries/Renderer/*
 packages/react-native/Libraries/vendor/**/*
 node_modules/
@@ -13,6 +14,8 @@ packages/*/dist
 packages/*/types_generated
 packages/debugger-frontend/dist/**/*
 packages/react-native-codegen/lib
+private/react-native-codegen-typescript-test/lib/**/*
 **/Pods/*
 **/*.macos.js
 **/*.windows.js
+**/__fixtures__/**

@@ -15,6 +15,7 @@
 #include <ReactCommon/RuntimeExecutor.h>
 #include <hermes/hermes.h>
 #include <jserrorhandler/JsErrorHandler.h>
+#include <jsi/hermes-interfaces.h>
 #include <jsi/jsi.h>
 #include <react/runtime/ReactInstance.h>
 
@@ -26,9 +27,9 @@ namespace facebook::react {
 
 class MockTimerRegistry : public PlatformTimerRegistry {
  public:
-  MOCK_METHOD2(createTimer, void(uint32_t, double));
-  MOCK_METHOD2(createRecurringTimer, void(uint32_t, double));
-  MOCK_METHOD1(deleteTimer, void(uint32_t));
+  MOCK_METHOD(void, createTimer, (uint32_t, double), (override));
+  MOCK_METHOD(void, createRecurringTimer, (uint32_t, double), (override));
+  MOCK_METHOD(void, deleteTimer, (uint32_t), (override));
 };
 
 class MockMessageQueueThread : public MessageQueueThread {
@@ -117,9 +118,13 @@ class ReactInstanceTest : public ::testing::Test {
  protected:
   ReactInstanceTest() = default;
 
+  virtual ::hermes::vm::RuntimeConfig makeRuntimeConfig() {
+    return {};
+  }
+
   void SetUp() override {
-    auto runtime =
-        std::make_unique<JSIRuntimeHolder>(hermes::makeHermesRuntime());
+    auto runtime = std::make_unique<JSIRuntimeHolder>(
+        hermes::makeHermesRuntime(makeRuntimeConfig()));
     runtime_ = &runtime->getRuntime();
     messageQueueThread_ = std::make_shared<MockMessageQueueThread>();
     auto mockRegistry = std::make_unique<MockTimerRegistry>();
@@ -137,6 +142,12 @@ class ReactInstanceTest : public ::testing::Test {
         timerManager_,
         std::move(onJsError));
     timerManager_->setRuntimeExecutor(instance_->getBufferedRuntimeExecutor());
+
+    // ReactInstance construction defers registering the RuntimeScheduler as the
+    // Hermes IEventLoopControl onto the runtime executor, which enqueues a
+    // callback on messageQueueThread_. Drain it so each test starts from an
+    // empty queue and its step() bookkeeping is unaffected.
+    step();
 
     // Install a C++ error handler
     errorHandler_ = std::make_shared<ErrorUtils>();
@@ -223,12 +234,76 @@ class ReactInstanceTest : public ::testing::Test {
   std::shared_ptr<ErrorUtils> errorHandler_;
 };
 
+TEST_F(ReactInstanceTest, testRegistersRuntimeSchedulerAsEventLoopControl) {
+  auto* setEventLoopControl =
+      jsi::castInterface<facebook::hermes::ISetEventLoopControl>(runtime_);
+  if (setEventLoopControl == nullptr) {
+    // This Hermes build does not implement ISetEventLoopControl, so
+    // ReactInstance's registration is a no-op and there is nothing to observe.
+    GTEST_SKIP()
+        << "Hermes runtime does not expose ISetEventLoopControl in this build";
+  }
+
+  // SetUp() already drained the deferred registration callback, so by now the
+  // RuntimeScheduler is registered as the runtime's event loop control.
+  facebook::hermes::IEventLoopControl* expected =
+      instance_->getRuntimeScheduler().get();
+  EXPECT_EQ(setEventLoopControl->getEventLoopControl(), expected);
+}
+
 TEST_F(ReactInstanceTest, testBridgelessFlagIsSet) {
   auto valBefore = tryEval("RN$Bridgeless === true", "false");
   EXPECT_EQ(valBefore.getBool(), false);
   initializeRuntimeWithScript("");
   auto val = eval("RN$Bridgeless === true");
   EXPECT_EQ(val.getBool(), true);
+}
+
+TEST_F(ReactInstanceTest, testGlobalEvalWithSourceUrlIsInstalled) {
+  auto before =
+      tryEval("typeof globalEvalWithSourceUrl === 'function'", "false");
+  EXPECT_EQ(before.getBool(), false);
+  initializeRuntimeWithScript("");
+  auto isFn = eval("typeof globalEvalWithSourceUrl === 'function'");
+  EXPECT_EQ(isFn.getBool(), true);
+  auto result = eval("globalEvalWithSourceUrl('1 + 2')");
+  EXPECT_EQ(result.getNumber(), 3);
+}
+
+TEST_F(
+    ReactInstanceTest,
+    testGlobalEvalWithSourceUrlMatchesEvalWhenEvalIsEnabled) {
+  initializeRuntimeWithScript("");
+
+  EXPECT_EQ(eval("eval('1 + 2')").getNumber(), 3);
+  EXPECT_EQ(
+      eval("globalEvalWithSourceUrl('1 + 2', 'chunk.js')").getNumber(), 3);
+}
+
+// Hermes gates eval() and the Function constructor behind
+// RuntimeConfig::EnableEval, but Runtime::evaluateJavaScript is not gated.
+// globalEvalWithSourceUrl goes through the latter, which is why the debug
+// bundle loaders prefer it over eval().
+class ReactInstanceWithoutEvalTest : public ReactInstanceTest {
+ protected:
+  ::hermes::vm::RuntimeConfig makeRuntimeConfig() override {
+    return ::hermes::vm::RuntimeConfig::Builder().withEnableEval(false).build();
+  }
+};
+
+TEST_F(
+    ReactInstanceWithoutEvalTest,
+    testGlobalEvalWithSourceUrlWorksWhenEvalIsDisabled) {
+  initializeRuntimeWithScript("");
+
+  auto evalOutcome = eval(
+      "(function() { try { eval('1 + 2'); return 'no error'; } catch (e) { return String(e.message); } })()");
+  EXPECT_THAT(
+      evalOutcome.getString(*runtime_).utf8(*runtime_),
+      HasSubstr("Parsing source code unsupported"));
+
+  EXPECT_EQ(
+      eval("globalEvalWithSourceUrl('1 + 2', 'chunk.js')").getNumber(), 3);
 }
 
 TEST_F(ReactInstanceTest, testProfilingFlag) {
@@ -744,6 +819,88 @@ function getResult() {
                     .getPropertyAsFunction(*runtime_, "getResult")
                     .call(*runtime_);
   EXPECT_EQ(result.getNumber(), 1);
+}
+
+TEST_F(ReactInstanceTest, testCallFunctionOnModule_withArgFactory) {
+  initializeRuntimeWithScript(R"xyz123(
+let result;
+const module = {
+  bar: (a, b) => {
+    result = a + ':' + b;
+  },
+};
+RN$registerCallableModule('foo', () => module);
+function getResult() {
+  return result;
+}
+  )xyz123");
+
+  instance_->callFunctionOnModule(
+      "foo", "bar", [](jsi::Runtime& runtime, std::vector<jsi::Value>& args) {
+        args.emplace_back(jsi::String::createFromAscii(runtime, "baz"));
+        args.emplace_back(2);
+      });
+  step();
+
+  auto result = runtime_->global()
+                    .getPropertyAsFunction(*runtime_, "getResult")
+                    .call(*runtime_);
+  EXPECT_EQ(result.getString(*runtime_).utf8(*runtime_), "baz:2");
+}
+
+TEST_F(ReactInstanceTest, testCallFunctionOnModule_withEmptyArgFactory) {
+  initializeRuntimeWithScript(R"xyz123(
+let result;
+const module = {
+  bar: (...args) => {
+    result = args.length;
+  },
+};
+RN$registerCallableModule('foo', () => module);
+function getResult() {
+  return result;
+}
+  )xyz123");
+
+  instance_->callFunctionOnModule("foo", "bar", ReactInstance::ArgFactory{});
+  step();
+
+  auto result = runtime_->global()
+                    .getPropertyAsFunction(*runtime_, "getResult")
+                    .call(*runtime_);
+  EXPECT_EQ(result.getNumber(), 0);
+}
+
+TEST_F(ReactInstanceTest, testCallFunctionOnModule_withEmptyNames) {
+  initializeRuntimeWithScript(R"xyz123(
+let calls = 0;
+const module = {
+  bar: () => {
+    calls++;
+  },
+};
+RN$registerCallableModule('foo', () => module);
+function getCalls() {
+  return calls;
+}
+  )xyz123");
+
+  bool argFactoryCalled = false;
+  auto argFactory = [&](jsi::Runtime& /*runtime*/,
+                        std::vector<jsi::Value>& /*args*/) {
+    argFactoryCalled = true;
+  };
+  instance_->callFunctionOnModule("", "bar", argFactory);
+  instance_->callFunctionOnModule("foo", "", argFactory);
+  instance_->callFunctionOnModule("", "bar", folly::dynamic::array());
+  instance_->callFunctionOnModule("foo", "", folly::dynamic::array());
+  step();
+
+  EXPECT_FALSE(argFactoryCalled);
+  auto calls = runtime_->global()
+                   .getPropertyAsFunction(*runtime_, "getCalls")
+                   .call(*runtime_);
+  EXPECT_EQ(calls.getNumber(), 0);
 }
 
 } // namespace facebook::react

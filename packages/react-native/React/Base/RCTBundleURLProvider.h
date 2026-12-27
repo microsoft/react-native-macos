@@ -7,20 +7,22 @@
 
 #import <Foundation/Foundation.h>
 
-#import "RCTDefines.h"
+#import <React/RCTDefines.h>
+
+#import "RCTBundleManager.h"
 
 RCT_EXTERN NSString *_Nonnull const RCTBundleURLProviderUpdatedNotification;
 RCT_EXTERN const NSUInteger kRCTBundleURLProviderDefaultPort;
 
-#if RCT_DEV_MENU | RCT_PACKAGER_LOADING_FUNCTIONALITY
 /**
  * Allow/disallow accessing the packager server for various runtime scenario.
  * For instance, if a test run should never access the packager, disable it
  * by calling this function before initializing React Native (RCTBridge etc).
- * By default the access is enabled.
+ * By default the access is enabled. When packager support is compiled out
+ * (neither RCT_DEV_MENU nor RCT_PACKAGER_LOADING_FUNCTIONALITY is set),
+ * calling this function is a no-op.
  */
 RCT_EXTERN void RCTBundleURLProviderAllowPackagerServerAccess(BOOL allowed);
-#endif
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -44,17 +46,49 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSString *)packagerServerHostPort;
 
 /**
+ * Asynchronous version of `packagerServerHost` that does not block the calling thread while it checks whether the
+ * packager is running. The completion handler is called on an arbitrary queue.
+ */
+- (void)packagerServerHostWithCompletion:(void (^)(NSString *__nullable host))completion;
+
+/**
+ * Asynchronous version of `packagerServerHostPort` that does not block the calling thread while it checks whether the
+ * packager is running. The completion handler is called on an arbitrary queue.
+ */
+- (void)packagerServerHostPortWithCompletion:(void (^)(NSString *__nullable hostPort))completion;
+
+/**
  * Returns if there's a packager running at the given host port.
  * The port is optional, if not specified, kRCTBundleURLProviderDefaultPort will be used
  */
-+ (BOOL)isPackagerRunning:(NSString *)hostPort;
++ (BOOL)isPackagerRunning:(NSString *)hostPort
+    __deprecated_msg("Blocks the calling thread. Use isPackagerRunningAsync:completion: instead.");
 
 /**
  * Returns if there's a packager running at the given scheme://host:port.
  * The port is optional, if not specified, kRCTBundleURLProviderDefaultPort will be used
  * The scheme is also optional, if not specified, a default http protocol will be used
  */
-+ (BOOL)isPackagerRunning:(NSString *)hostPort scheme:(NSString *__nullable)scheme;
++ (BOOL)isPackagerRunning:(NSString *)hostPort
+                   scheme:(NSString *__nullable)scheme
+    __deprecated_msg("Blocks the calling thread. Use isPackagerRunningAsync:scheme:completion: instead.");
+
+/**
+ * Asynchronously checks if there's a packager running at the given host:port.
+ * The port is optional, if not specified, kRCTBundleURLProviderDefaultPort will be used
+ * The completion handler is called on an arbitrary queue.
+ */
++ (void)isPackagerRunningAsync:(NSString *)hostPort completion:(void (^)(BOOL isRunning))completion;
+
+/**
+ * Asynchronously checks if there's a packager running at the given scheme://host:port.
+ * The port is optional, if not specified, kRCTBundleURLProviderDefaultPort will be used
+ * The scheme is also optional, if not specified, a default http protocol will be used
+ * The completion handler is called on an arbitrary queue.
+ */
++ (void)isPackagerRunningAsync:(NSString *)hostPort
+                        scheme:(NSString *__nullable)scheme
+                    completion:(void (^)(BOOL isRunning))completion;
 
 /**
  * Returns the jsBundleURL for a given bundle entrypoint and
@@ -89,6 +123,16 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSURL *__nullable)jsBundleURLForFallbackExtension:(NSString *__nullable)extension;
 
 /**
+ * Returns the jsBundleURL for a given bundle entrypoint,
+ * the packager scheme, server host and options updater
+ * for modifying default packager options.
+ */
+- (NSURL *__nullable)jsBundleURLForBundleRoot:(NSString *)bundleRoot
+                         packagerServerScheme:(NSString *)packagerServerScheme
+                           packagerServerHost:(NSString *)packagerServerHost
+                       packagerOptionsUpdater:(RCTPackagerOptionsUpdater)packagerOptionsUpdater;
+
+/**
  * Returns the resourceURL for a given bundle entrypoint and
  * the fallback offline resource file if the packager is not running.
  */
@@ -96,6 +140,19 @@ NS_ASSUME_NONNULL_BEGIN
                                    resourceName:(NSString *)name
                               resourceExtension:(NSString *)extension
                                   offlineBundle:(NSBundle *)offlineBundle;
+
+/**
+ * Returns the query items for given options used to create the jsBundleURL.
+ */
++ (NSArray<NSURLQueryItem *> *)createJSBundleURLQuery:(NSString *)packagerHost
+                                       packagerScheme:(NSString *__nullable)scheme
+                                            enableDev:(BOOL)enableDev
+                                   enableMinification:(BOOL)enableMinification
+                                      inlineSourceMap:(BOOL)inlineSourceMap
+                                          modulesOnly:(BOOL)modulesOnly
+                                            runModule:(BOOL)runModule
+                                    additionalOptions:
+                                        (NSDictionary<NSString *, NSString *> *__nullable)additionalOptions;
 
 /**
  * The IP address or hostname of the packager.

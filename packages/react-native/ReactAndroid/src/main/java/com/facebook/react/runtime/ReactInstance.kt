@@ -7,6 +7,7 @@
 
 package com.facebook.react.runtime
 
+import android.annotation.SuppressLint
 import android.content.res.AssetManager
 import android.view.View
 import com.facebook.common.logging.FLog
@@ -104,6 +105,13 @@ internal class ReactInstance(
   val fabricUIManager: FabricUIManager
   val javaScriptContextHolder: JavaScriptContextHolder
 
+  val nativeModules: Collection<NativeModule>
+    get() = turboModuleManager.modules
+
+  val eventDispatcher: EventDispatcher
+    /** @return The [EventDispatcher] used by [FabricUIManager] to emit UI events to JS. */
+    get() = fabricUIManager.eventDispatcher
+
   init {
     Systrace.beginSection(Systrace.TRACE_TAG_REACT, "ReactInstance.initialize")
 
@@ -160,7 +168,7 @@ internal class ReactInstance(
 
     val reactPackages: MutableList<ReactPackage> = ArrayList<ReactPackage>()
     reactPackages.add(
-        CoreReactPackage(context.devSupportManager, context.defaultHardwareBackBtnHandler)
+        CoreReactPackage(context.devSupportManager, context.defaultHardwareBackBtnHandler),
     )
     if (useDevSupport) {
       reactPackages.add(DebugCorePackage())
@@ -215,12 +223,6 @@ internal class ReactInstance(
       UIConstantsProviderBinding.install(
           // Use unbuffered RuntimeExecutor to install binding
           unbufferedRuntimeExecutor,
-          // Here we are construncting the return value for UManager.getConstants call.
-          // The old architectre relied on the constatnts struct to contain:
-          // 1. Eagerly loaded view configs for all native components.
-          // 2. genericBubblingEventTypes.
-          // 3. genericDirectEventTypes.
-          // We want to match this beahavior.
           { Arguments.makeNativeMap(UIManagerModuleConstantsHelper.defaultExportableEventTypes) },
           ConstantsForViewManagerProvider { viewManagerName: String ->
             val viewManager =
@@ -228,10 +230,16 @@ internal class ReactInstance(
                     ?: return@ConstantsForViewManagerProvider null
             getConstantsForViewManager(viewManager, customDirectEvents)
           },
+          // Here we are constructing the return value for UIManager.getConstants call.
+          // The old architecture relied on the constants struct to contain:
+          // 1. Eagerly loaded view configs for all native components.
+          // 2. genericBubblingEventTypes.
+          // 3. genericDirectEventTypes.
+          // We want to match this behavior. To keep startup fast, only the names of the eager
+          // view managers are sent. JS builds each of their view configs on first use, with
+          // getConstantsForViewManager, which returns the same config.
           {
-            val viewManagers: List<ViewManager<*, *>> =
-                ArrayList(viewManagerResolver.eagerViewManagerMap.values)
-            val constants = createConstants(viewManagers, customDirectEvents)
+            val constants = createConstants(viewManagerResolver.eagerViewManagerMap.keys)
 
             val lazyViewManagers = viewManagerResolver.lazyViewManagerNames
             if (!lazyViewManagers.isEmpty()) {
@@ -278,7 +286,7 @@ internal class ReactInstance(
   }
 
   private inner class ReactJsExceptionHandlerImpl(
-      private val queueThreadExceptionHandler: QueueThreadExceptionHandler
+      private val queueThreadExceptionHandler: QueueThreadExceptionHandler,
   ) : ReactJsExceptionHandler {
 
     override fun reportJsException(errorMap: ProcessedError) {
@@ -286,7 +294,7 @@ internal class ReactInstance(
       try {
         val exceptionsManager =
             checkNotNull(
-                getNativeModule<NativeExceptionsManagerSpec>(NativeExceptionsManagerSpec.NAME)
+                getNativeModule<NativeExceptionsManagerSpec>(NativeExceptionsManagerSpec.NAME),
             )
         exceptionsManager.reportException(data)
       } catch (e: Exception) {
@@ -311,10 +319,6 @@ internal class ReactInstance(
             loadJSBundleFromFile(fileName, sourceURL)
           }
 
-          override fun loadSplitBundleFromFile(fileName: String, sourceURL: String) {
-            loadJSBundleFromFile(fileName, sourceURL)
-          }
-
           override fun loadScriptFromAssets(
               assetManager: AssetManager,
               assetURL: String,
@@ -327,7 +331,7 @@ internal class ReactInstance(
           override fun setSourceURLs(deviceURL: String, remoteURL: String) {
             context.sourceURL = deviceURL
           }
-        }
+        },
     )
     Systrace.endSection(Systrace.TRACE_TAG_REACT)
   }
@@ -340,9 +344,6 @@ internal class ReactInstance(
     return false
   }
 
-  val nativeModules: Collection<NativeModule>
-    get() = turboModuleManager.modules
-
   fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? {
     val annotation = nativeModuleInterface.getAnnotation(ReactModule::class.java)
     if (annotation != null) {
@@ -351,6 +352,7 @@ internal class ReactInstance(
     return null
   }
 
+  @SuppressLint("KotlinGenericsCast")
   fun <T : NativeModule> getNativeModule(nativeModuleName: String): T? {
     synchronized(turboModuleManager) {
       @Suppress("UNCHECKED_CAST")
@@ -390,7 +392,7 @@ internal class ReactInstance(
       ReactSoftExceptionLogger.logSoftException(
           TAG,
           IllegalViewOperationException(
-              "surfaceView's is NOT equal to View.NO_ID before calling startSurface."
+              "surfaceView's is NOT equal to View.NO_ID before calling startSurface.",
           ),
       )
       view.id = View.NO_ID
@@ -452,7 +454,7 @@ internal class ReactInstance(
 
   private external fun getJavaScriptContext(): Long
 
-  external fun callFunctionOnModule(moduleName: String, methodName: String, args: NativeArray)
+  external fun callFunctionOnModule(moduleName: String, methodName: String, args: NativeArray?)
 
   private external fun registerSegmentNative(segmentId: Int, segmentPath: String)
 
@@ -467,15 +469,11 @@ internal class ReactInstance(
       ReactSoftExceptionLogger.logSoftException(
           TAG,
           ReactNoCrashSoftException(
-              "Native method handleMemoryPressureJs is called earlier than librninstance.so got ready."
+              "Native method handleMemoryPressureJs is called earlier than librninstance.so got ready.",
           ),
       )
     }
   }
-
-  val eventDispatcher: EventDispatcher
-    /** @return The [EventDispatcher] used by [FabricUIManager] to emit UI events to JS. */
-    get() = fabricUIManager.eventDispatcher
 
   fun registerSegment(segmentId: Int, path: String) {
     registerSegmentNative(segmentId, path)
@@ -587,18 +585,15 @@ internal class ReactInstance(
     }
 
     private fun createConstants(
-        viewManagers: List<ViewManager<in Nothing, in Nothing>>,
-        customDirectEvents: MutableMap<String, Any>?,
+        eagerViewManagerNames: Collection<String>
     ): MutableMap<String, Any> {
       ReactMarker.logMarker(ReactMarkerConstants.CREATE_UI_MANAGER_MODULE_CONSTANTS_START)
       SystraceMessage.beginSection(Systrace.TRACE_TAG_REACT, "CreateUIManagerConstants")
-          .arg("Lazy", false)
+          .arg("Lazy", true)
           .flush()
       try {
-        return UIManagerModuleConstantsHelper.createConstants(
-            viewManagers,
-            null,
-            customDirectEvents,
+        return UIManagerModuleConstantsHelper.createConstantsWithEagerViewManagerNames(
+            eagerViewManagerNames
         )
       } finally {
         Systrace.endSection(Systrace.TRACE_TAG_REACT)

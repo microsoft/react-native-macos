@@ -33,7 +33,7 @@ ShadowNodeFamily::ShadowNodeFamily(
       componentHandle_(componentDescriptor.getComponentHandle()),
       componentName_(componentDescriptor.getComponentName()) {}
 
-void ShadowNodeFamily::setParent(const ShadowNodeFamily::Shared& parent) const {
+void ShadowNodeFamily::setParent(const ShadowNodeFamily::Shared& parent) {
   react_native_assert(parent_.lock() == nullptr || parent_.lock() == parent);
   if (hasParent_) {
     return;
@@ -59,17 +59,31 @@ ComponentName ShadowNodeFamily::getComponentName() const {
   return componentName_;
 }
 
-void ShadowNodeFamily::setMounted() const {
+void ShadowNodeFamily::setMounted() {
   hasBeenMounted_ = true;
+}
+
+bool ShadowNodeFamily::hasBeenMounted() const {
+  return hasBeenMounted_;
 }
 
 const ComponentDescriptor& ShadowNodeFamily::getComponentDescriptor() const {
   return componentDescriptor_;
 }
 
+void ShadowNodeFamily::onFamilyDestroyed(
+    std::function<void(const ShadowNodeFamily& family)> callback) {
+  onFamilyDestroyedCallback_ = std::move(callback);
+}
+
 void ShadowNodeFamily::onUnmountedFamilyDestroyed(
-    std::function<void(const ShadowNodeFamily& family)> callback) const {
-  onUnmountedFamilyDestroyedCallback_ = std::move(callback);
+    std::function<void(const ShadowNodeFamily& family)> callback) {
+  onFamilyDestroyed(
+      [callback = std::move(callback)](const ShadowNodeFamily& family) {
+        if (!family.hasBeenMounted()) {
+          callback(family);
+        }
+      });
 }
 
 Tag ShadowNodeFamily::getTag() const {
@@ -89,13 +103,13 @@ InstanceHandle::Shared ShadowNodeFamily::getInstanceHandle() const {
 }
 
 void ShadowNodeFamily::setInstanceHandle(
-    InstanceHandle::Shared& instanceHandle) const {
+    InstanceHandle::Shared& instanceHandle) {
   instanceHandle_ = instanceHandle;
 }
 
 ShadowNodeFamily::~ShadowNodeFamily() {
-  if (!hasBeenMounted_ && onUnmountedFamilyDestroyedCallback_ != nullptr) {
-    onUnmountedFamilyDestroyedCallback_(*this);
+  if (onFamilyDestroyedCallback_ != nullptr) {
+    onFamilyDestroyedCallback_(*this);
   }
 }
 
@@ -144,7 +158,7 @@ State::Shared ShadowNodeFamily::getMostRecentState() const {
   return mostRecentState_;
 }
 
-void ShadowNodeFamily::setMostRecentState(const State::Shared& state) const {
+void ShadowNodeFamily::setMostRecentState(const State::Shared& state) {
   std::unique_lock lock(mutex_);
 
   /*
@@ -164,18 +178,9 @@ void ShadowNodeFamily::setMostRecentState(const State::Shared& state) const {
   mostRecentState_ = state;
 }
 
-std::shared_ptr<const State> ShadowNodeFamily::getMostRecentStateIfObsolete(
-    const State& state) const {
-  std::unique_lock lock(mutex_);
-  if (!state.isObsolete_) {
-    return {};
-  }
-  return mostRecentState_;
-}
-
 void ShadowNodeFamily::dispatchRawState(
     StateUpdate&& stateUpdate,
-    EventQueue::UpdateMode updateMode) const {
+    EventQueue::UpdateMode updateMode) {
   auto eventDispatcher = eventDispatcher_.lock();
   if (!eventDispatcher) {
     return;

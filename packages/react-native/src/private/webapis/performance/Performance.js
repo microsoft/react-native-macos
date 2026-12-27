@@ -8,8 +8,7 @@
  * @format
  */
 
-// flowlint unsafe-getters-setters:off
-
+import type {EventCounts} from './EventTiming';
 import type {
   DOMHighResTimeStamp,
   PerformanceEntryList,
@@ -18,51 +17,47 @@ import type {
 import type {
   DetailType,
   PerformanceMarkOptions,
+  PerformanceMeasure,
   PerformanceMeasureInit,
 } from './UserTiming';
 
 import DOMException from '../errors/DOMException';
 import structuredClone from '../structuredClone/structuredClone';
 import {setPlatformObject} from '../webidl/PlatformObjects';
-import {EventCounts} from './EventTiming';
+import setWebInterfaceToStringTag from '../webidl/setWebInterfaceToStringTag';
+import withIllegalConstructor from '../webidl/withIllegalConstructor';
+import {createEventCounts} from './EventTiming';
 import {
   performanceEntryTypeToRaw,
   rawToPerformanceEntry,
 } from './internals/RawPerformanceEntry';
-import {getCurrentTimeStamp} from './internals/Utilities';
 import MemoryInfo from './MemoryInfo';
 import ReactNativeStartupTiming from './ReactNativeStartupTiming';
-import MaybeNativePerformance from './specs/NativePerformance';
-import {PerformanceMark, PerformanceMeasure} from './UserTiming';
-import nullthrows from 'nullthrows';
+import NativePerformance from './specs/NativePerformance';
+import {PerformanceMark, createPerformanceMeasure} from './UserTiming';
 
 export type PerformanceMeasureOptions =
-  | $ReadOnly<{
+  | Readonly<{
       detail?: DetailType,
       start?: DOMHighResTimeStamp | string,
       duration?: DOMHighResTimeStamp,
     }>
-  | $ReadOnly<{
+  | Readonly<{
       detail?: DetailType,
       start?: DOMHighResTimeStamp | string,
       end?: DOMHighResTimeStamp | string,
     }>
-  | $ReadOnly<{
+  | Readonly<{
       detail?: DetailType,
       duration?: DOMHighResTimeStamp | string,
       end?: DOMHighResTimeStamp | string,
     }>;
 
-const ENTRY_TYPES_AVAILABLE_FROM_TIMELINE: $ReadOnlyArray<PerformanceEntryType> =
+const ENTRY_TYPES_AVAILABLE_FROM_TIMELINE: ReadonlyArray<PerformanceEntryType> =
   ['mark', 'measure'];
 
-const NativePerformance = nullthrows(MaybeNativePerformance);
-
-const cachedReportMark = NativePerformance.reportMark;
-const cachedReportMeasure = NativePerformance.reportMeasure;
-const cachedGetMarkTime = NativePerformance.getMarkTime;
-const cachedNativeClearMarks = NativePerformance.clearMarks;
-const cachedNativeClearMeasures = NativePerformance.clearMeasures;
+const {now, reportMark, reportMeasure, getMarkTime, clearMarks, clearMeasures} =
+  NativePerformance;
 let cachedTimeOrigin: ?DOMHighResTimeStamp;
 
 const MARK_OPTIONS_REUSABLE_OBJECT: PerformanceMarkOptions = {
@@ -78,7 +73,7 @@ const MEASURE_OPTIONS_REUSABLE_OBJECT: PerformanceMeasureInit = {
 };
 
 const getMarkTimeForMeasure = (markName: string): number => {
-  const markTime = cachedGetMarkTime(markName);
+  const markTime = getMarkTime(markName);
   if (markTime == null) {
     throw new DOMException(
       `Failed to execute 'measure' on 'Performance': The mark '${markName}' does not exist.`,
@@ -93,14 +88,16 @@ const getMarkTimeForMeasure = (markName: string): number => {
  * corresponding to the standard in
  * https://www.w3.org/TR/user-timing/#extensions-performance-interface
  */
-export default class Performance {
-  #eventCounts: EventCounts = new EventCounts();
+class Performance {
+  #eventCounts: EventCounts = createEventCounts();
 
+  // $FlowFixMe[unsafe-getters-setters]
   get eventCounts(): EventCounts {
     return this.#eventCounts;
   }
 
   // Get the current JS memory information.
+  // $FlowFixMe[unsafe-getters-setters]
   get memory(): MemoryInfo {
     // JSI API implementations may have different variants of names for the JS
     // heap information we need here. We will parse the result based on our
@@ -125,6 +122,7 @@ export default class Performance {
   }
 
   // Startup metrics is not used in web, but only in React Native.
+  // $FlowFixMe[unsafe-getters-setters]
   get rnStartupTiming(): ReactNativeStartupTiming {
     const {
       startTime,
@@ -145,14 +143,10 @@ export default class Performance {
    * performance-related timestamps.
    * https://developer.mozilla.org/en-US/docs/Web/API/Performance/timeOrigin
    */
+  // $FlowFixMe[unsafe-getters-setters]
   get timeOrigin(): DOMHighResTimeStamp {
     if (cachedTimeOrigin == null) {
-      if (NativePerformance.timeOrigin) {
-        cachedTimeOrigin = NativePerformance?.timeOrigin();
-      } else {
-        // Very naive polyfill.
-        cachedTimeOrigin = Date.now() - getCurrentTimeStamp();
-      }
+      cachedTimeOrigin = NativePerformance.timeOrigin();
     }
 
     return cachedTimeOrigin;
@@ -202,7 +196,7 @@ export default class Performance {
         );
       }
     } else {
-      resolvedStartTime = getCurrentTimeStamp();
+      resolvedStartTime = now();
     }
 
     if (detail !== undefined) {
@@ -219,13 +213,13 @@ export default class Performance {
       MARK_OPTIONS_REUSABLE_OBJECT,
     );
 
-    cachedReportMark(resolvedMarkName, resolvedStartTime, entry);
+    reportMark(resolvedMarkName, resolvedStartTime, entry);
 
     return entry;
   }
 
   clearMarks(markName?: string): void {
-    cachedNativeClearMarks(markName);
+    clearMarks(markName);
   }
 
   measure(
@@ -240,7 +234,7 @@ export default class Performance {
     let resolvedMeasureName: string;
     let resolvedStartTime: number;
     let resolvedDuration: number;
-    let resolvedDetail: mixed;
+    let resolvedDetail: unknown;
 
     if (measureName === undefined) {
       throw new TypeError(
@@ -347,7 +341,7 @@ export default class Performance {
             ) {
               resolvedDuration = resolvedEndTime - resolvedStartTime;
             } else {
-              resolvedDuration = getCurrentTimeStamp() - resolvedStartTime;
+              resolvedDuration = now() - resolvedStartTime;
             }
           }
 
@@ -364,7 +358,7 @@ export default class Performance {
             resolvedDuration =
               getMarkTimeForMeasure(endMark) - resolvedStartTime;
           } else {
-            resolvedDuration = getCurrentTimeStamp() - resolvedStartTime;
+            resolvedDuration = now() - resolvedStartTime;
           }
           break;
         }
@@ -375,7 +369,7 @@ export default class Performance {
             resolvedDuration =
               getMarkTimeForMeasure(endMark) - resolvedStartTime;
           } else {
-            resolvedDuration = getCurrentTimeStamp() - resolvedStartTime;
+            resolvedDuration = now() - resolvedStartTime;
           }
         }
       }
@@ -385,7 +379,7 @@ export default class Performance {
       if (endMark !== undefined) {
         resolvedDuration = getMarkTimeForMeasure(endMark) - resolvedStartTime;
       } else {
-        resolvedDuration = getCurrentTimeStamp() - resolvedStartTime;
+        resolvedDuration = now() - resolvedStartTime;
       }
     }
 
@@ -398,9 +392,9 @@ export default class Performance {
     // $FlowExpectedError[cannot-write]
     MEASURE_OPTIONS_REUSABLE_OBJECT.detail = resolvedDetail;
 
-    const entry = new PerformanceMeasure(MEASURE_OPTIONS_REUSABLE_OBJECT);
+    const entry = createPerformanceMeasure(MEASURE_OPTIONS_REUSABLE_OBJECT);
 
-    cachedReportMeasure(
+    reportMeasure(
       resolvedMeasureName,
       resolvedStartTime,
       resolvedDuration,
@@ -411,14 +405,14 @@ export default class Performance {
   }
 
   clearMeasures(measureName?: string): void {
-    cachedNativeClearMeasures(measureName);
+    clearMeasures(measureName);
   }
 
   /**
    * Returns a double, measured in milliseconds.
    * https://developer.mozilla.org/en-US/docs/Web/API/Performance/now
    */
-  now: () => DOMHighResTimeStamp = getCurrentTimeStamp;
+  now: () => DOMHighResTimeStamp = now;
 
   /**
    * An extension that allows to get back to JS all currently logged marks/measures
@@ -462,16 +456,12 @@ export default class Performance {
   }
 }
 
-export const Performance_public: typeof Performance =
-  /* eslint-disable no-shadow */
-  // $FlowExpectedError[incompatible-type]
-  function Performance() {
-    throw new TypeError(
-      "Failed to construct 'Performance': Illegal constructor",
-    );
-  };
+export function createPerformance(): Performance {
+  return new Performance();
+}
 
-// $FlowExpectedError[prop-missing]
-Performance_public.prototype = Performance.prototype;
+export default withIllegalConstructor(Performance) as typeof Performance;
 
 setPlatformObject(Performance);
+
+setWebInterfaceToStringTag(Performance.prototype, 'Performance');

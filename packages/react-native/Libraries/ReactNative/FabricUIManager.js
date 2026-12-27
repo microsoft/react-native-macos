@@ -27,63 +27,92 @@ import defineLazyObjectProperty from '../Utilities/defineLazyObjectProperty';
 
 export type NodeSet = Array<Node>;
 export type NodeProps = {...};
+type EventHandler = (
+  target: ?InternalInstanceHandle,
+  type: string,
+  payload: {[key: string]: unknown},
+) => void;
+type Rect = {
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+};
+type RelativeLayoutMetrics = {
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+};
+type ViewTransition = {
+  ready: Promise<void>,
+  finished: Promise<void>,
+};
 export interface Spec {
-  +createNode: (
+  readonly createNode: (
     reactTag: number,
     viewName: string,
     rootTag: RootTag,
     props: NodeProps,
     instanceHandle: InternalInstanceHandle,
   ) => Node;
-  +cloneNode: (node: Node) => Node;
-  +cloneNodeWithNewChildren: (node: Node) => Node;
-  +cloneNodeWithNewProps: (node: Node, newProps: NodeProps) => Node;
-  +cloneNodeWithNewChildrenAndProps: (node: Node, newProps: NodeProps) => Node;
-  +createChildSet: (rootTag: RootTag) => NodeSet;
-  +appendChild: (parentNode: Node, child: Node) => Node;
-  +appendChildToSet: (childSet: NodeSet, child: Node) => void;
-  +completeRoot: (rootTag: RootTag, childSet: NodeSet) => void;
-  +measure: (
+  readonly cloneNodeWithNewChildren: (node: Node) => Node;
+  readonly cloneNodeWithNewProps: (node: Node, newProps: NodeProps) => Node;
+  readonly cloneNodeWithNewChildrenAndProps: (
+    node: Node,
+    newProps: NodeProps,
+  ) => Node;
+  readonly createChildSet: (rootTag: RootTag) => NodeSet;
+  readonly appendChild: (parentNode: Node, child: Node) => Node;
+  readonly appendChildToSet: (childSet: NodeSet, child: Node) => void;
+  readonly completeRoot: (rootTag: RootTag, childSet: NodeSet) => void;
+  readonly registerEventHandler: (eventHandler: EventHandler) => void;
+  readonly getRelativeLayoutMetrics: (
+    node: Node,
+    ancestorNode: Node,
+  ) => RelativeLayoutMetrics;
+  readonly measure: (
     node: Node | NativeElementReference,
     callback: MeasureOnSuccessCallback,
   ) => void;
-  +measureInWindow: (
+  readonly measureInstance: (node: Node) => Rect;
+  readonly measureInWindow: (
     node: Node | NativeElementReference,
     callback: MeasureInWindowOnSuccessCallback,
   ) => void;
-  +measureLayout: (
+  readonly measureLayout: (
     node: Node | NativeElementReference,
     relativeNode: Node | NativeElementReference,
     onFail: () => void,
     onSuccess: MeasureLayoutOnSuccessCallback,
   ) => void;
-  +configureNextLayoutAnimation: (
+  readonly configureNextLayoutAnimation: (
     config: LayoutAnimationConfig,
     callback: () => void, // check what is returned here
     errorCallback: () => void,
   ) => void;
-  +sendAccessibilityEvent: (node: Node, eventType: string) => void;
-  +findShadowNodeByTag_DEPRECATED: (reactTag: number) => ?Node;
-  +setNativeProps: (
+  readonly sendAccessibilityEvent: (node: Node, eventType: string) => void;
+  readonly findShadowNodeByTag_DEPRECATED: (reactTag: number) => ?Node;
+  readonly setNativeProps: (
     node: Node | NativeElementReference,
     newProps: NodeProps,
   ) => void;
-  +dispatchCommand: (
+  readonly dispatchCommand: (
     node: Node,
     commandName: string,
-    args: Array<mixed>,
+    args: Array<unknown>,
   ) => void;
-  +findNodeAtPoint: (
+  readonly findNodeAtPoint: (
     node: Node,
     locationX: number,
     locationY: number,
     callback: (instanceHandle: ?InternalInstanceHandle) => void,
   ) => void;
-  +compareDocumentPosition: (
+  readonly compareDocumentPosition: (
     node: Node | NativeElementReference,
     otherNode: Node | NativeElementReference,
   ) => number;
-  +getBoundingClientRect: (
+  readonly getBoundingClientRect: (
     node: Node | NativeElementReference,
     includeTransform: boolean,
   ) => ?[
@@ -92,11 +121,35 @@ export interface Spec {
     /* width: */ number,
     /* height: */ number,
   ];
-  +unstable_DefaultEventPriority: number;
-  +unstable_DiscreteEventPriority: number;
-  +unstable_ContinuousEventPriority: number;
-  +unstable_IdleEventPriority: number;
-  +unstable_getCurrentEventPriority: () => number;
+  readonly setIsJSResponder: (
+    node: Node | NativeElementReference,
+    isJSResponder: boolean,
+    blockNativeResponder: boolean,
+  ) => void;
+  readonly applyViewTransitionName: (
+    node: Node,
+    transitionName: string,
+    className: string,
+  ) => void;
+  readonly createViewTransitionInstance: (
+    transitionName: string,
+    pseudoElementTag: number,
+  ) => void;
+  readonly cancelViewTransitionName: (
+    node: Node,
+    transitionName: string,
+  ) => void;
+  readonly restoreViewTransitionName: (node: Node) => void;
+  readonly suspendOnActiveViewTransition: () => void;
+  readonly startViewTransitionReadyFinished: () => void;
+  readonly startViewTransition: (
+    mutationCallback: () => void,
+  ) => ?ViewTransition;
+  readonly unstable_DefaultEventPriority: number;
+  readonly unstable_DiscreteEventPriority: number;
+  readonly unstable_ContinuousEventPriority: number;
+  readonly unstable_IdleEventPriority: number;
+  readonly unstable_getCurrentEventPriority: () => number;
 }
 
 let nativeFabricUIManagerProxy: ?Spec;
@@ -104,9 +157,8 @@ let nativeFabricUIManagerProxy: ?Spec;
 // This is a list of all the methods in global.nativeFabricUIManager that we'll
 // cache in JavaScript, as the current implementation of the binding
 // creates a new host function every time methods are accessed.
-const CACHED_PROPERTIES = [
+const CACHED_PROPERTIES: ReadonlyArray<keyof Spec> = [
   'createNode',
-  'cloneNode',
   'cloneNodeWithNewChildren',
   'cloneNodeWithNewProps',
   'cloneNodeWithNewChildrenAndProps',
@@ -114,7 +166,10 @@ const CACHED_PROPERTIES = [
   'appendChild',
   'appendChildToSet',
   'completeRoot',
+  'registerEventHandler',
+  'getRelativeLayoutMetrics',
   'measure',
+  'measureInstance',
   'measureInWindow',
   'measureLayout',
   'configureNextLayoutAnimation',
@@ -122,8 +177,17 @@ const CACHED_PROPERTIES = [
   'findShadowNodeByTag_DEPRECATED',
   'setNativeProps',
   'dispatchCommand',
+  'findNodeAtPoint',
   'compareDocumentPosition',
   'getBoundingClientRect',
+  'setIsJSResponder',
+  'applyViewTransitionName',
+  'createViewTransitionInstance',
+  'cancelViewTransitionName',
+  'restoreViewTransitionName',
+  'suspendOnActiveViewTransition',
+  'startViewTransitionReadyFinished',
+  'startViewTransition',
   'unstable_DefaultEventPriority',
   'unstable_DiscreteEventPriority',
   'unstable_ContinuousEventPriority',
@@ -154,12 +218,11 @@ export function getFabricUIManager(): ?Spec {
  */
 function createProxyWithCachedProperties(
   implementation: Spec,
-  propertiesToCache: $ReadOnlyArray<string>,
+  propertiesToCache: ReadonlyArray<keyof Spec>,
 ): Spec {
   const proxy = Object.create(implementation);
   for (const propertyName of propertiesToCache) {
     defineLazyObjectProperty(proxy, propertyName, {
-      // $FlowExpectedError[prop-missing]
       get: () => implementation[propertyName],
     });
   }

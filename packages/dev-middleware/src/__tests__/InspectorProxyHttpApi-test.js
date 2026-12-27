@@ -12,8 +12,8 @@ import type {
   JsonPagesListResponse,
   JsonVersionResponse,
 } from '../inspector-proxy/types';
+import type {DevToolLauncher} from '../types/DevToolLauncher';
 
-import DefaultBrowserLauncher from '../utils/DefaultBrowserLauncher';
 import {fetchJson, requestLocal} from './FetchUtils';
 import {createDeviceMock} from './InspectorDeviceUtils';
 import {withAbortSignalForEachTest} from './ResourceUtils';
@@ -24,9 +24,19 @@ const PAGES_POLLING_DELAY = 2100;
 
 jest.useFakeTimers();
 
+const mockDevToolLauncher: DevToolLauncher = {
+  launchDebuggerAppWindow: jest
+    .fn<[string], Promise<void>>()
+    .mockImplementation(() => Promise.resolve()),
+};
+
 describe('inspector proxy HTTP API', () => {
   const serverRef = withServerForEachTest({
     logger: undefined,
+    unstable_experiments: {
+      enableStandaloneFuseboxShell: false,
+    },
+    unstable_toolLauncher: mockDevToolLauncher,
   });
   const autoCleanup = withAbortSignalForEachTest();
   afterEach(() => {
@@ -61,7 +71,6 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
         ]);
 
@@ -76,7 +85,6 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app',
             id: 'page1-updated',
             title: 'bar-title-updated',
-            vm: 'bar-vm-updated',
           },
         ]);
 
@@ -90,7 +98,6 @@ describe('inspector proxy HTTP API', () => {
           expect.objectContaining({
             id: 'device1-page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           }),
         ]);
 
@@ -98,7 +105,6 @@ describe('inspector proxy HTTP API', () => {
           expect.objectContaining({
             id: 'device1-page1-updated',
             title: 'bar-title-updated',
-            vm: 'bar-vm-updated',
           }),
         ]);
       } finally {
@@ -117,7 +123,6 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
         ]);
 
@@ -137,7 +142,6 @@ describe('inspector proxy HTTP API', () => {
           expect.objectContaining({
             id: 'device1-page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           }),
         ]);
 
@@ -158,7 +162,6 @@ describe('inspector proxy HTTP API', () => {
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         },
       ]);
 
@@ -194,7 +197,6 @@ describe('inspector proxy HTTP API', () => {
             },
             title: 'bar-title',
             type: 'node',
-            vm: 'bar-vm',
             webSocketDebuggerUrl: expect.any(String),
           },
           {
@@ -229,13 +231,11 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
           {
             app: 'bar-app-other',
             id: 'page1',
             title: 'bar-title-other',
-            vm: 'bar-vm-other',
           },
         ]);
 
@@ -249,7 +249,6 @@ describe('inspector proxy HTTP API', () => {
           expect.objectContaining({
             id: 'device1-page1',
             title: 'bar-title-other',
-            vm: 'bar-vm-other',
           }),
         ]);
       } finally {
@@ -268,7 +267,6 @@ describe('inspector proxy HTTP API', () => {
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
         };
 
         let deviceHttp, deviceHttps;
@@ -317,7 +315,6 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app 📱',
             id: 'page1 🛂',
             title: 'bar-title 📰',
-            vm: 'bar-vm 🤖',
           },
         ]);
 
@@ -332,7 +329,6 @@ describe('inspector proxy HTTP API', () => {
             deviceName: 'foo',
             id: 'device1-page1 🛂',
             title: 'bar-title 📰',
-            vm: 'bar-vm 🤖',
           }),
         ]);
       } finally {
@@ -353,7 +349,6 @@ describe('inspector proxy HTTP API', () => {
             app: 'bar-app',
             id: 'page1',
             title: 'bar-title',
-            vm: 'bar-vm',
           },
         ]);
 
@@ -381,7 +376,6 @@ describe('inspector proxy HTTP API', () => {
           app: 'bar-app',
           id: 'page1',
           title: 'bar-title',
-          vm: 'bar-vm',
           capabilities: {
             // Ensure the device target can be found when launching the debugger
             nativePageReloads: true,
@@ -389,11 +383,6 @@ describe('inspector proxy HTTP API', () => {
         },
       ]);
       jest.advanceTimersByTime(PAGES_POLLING_DELAY);
-
-      // Hook into `DefaultBrowserLauncher.launchDebuggerAppWindow` to ensure debugger was launched
-      const launchDebuggerSpy = jest
-        .spyOn(DefaultBrowserLauncher, 'launchDebuggerAppWindow')
-        .mockResolvedValueOnce();
 
       try {
         // Fetch the target information for the device
@@ -419,7 +408,9 @@ describe('inspector proxy HTTP API', () => {
         // Ensure the request was handled properly
         expect(response.statusCode).toBe(200);
         // Ensure the debugger was launched
-        expect(launchDebuggerSpy).toHaveBeenCalledWith(expect.any(String));
+        expect(
+          mockDevToolLauncher.launchDebuggerAppWindow,
+        ).toHaveBeenCalledWith(expect.any(String));
       } finally {
         device.close();
       }

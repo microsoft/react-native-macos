@@ -7,22 +7,17 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <array>
 #include <unordered_map>
 
+#include <React/Debug.h>
+#include <React/Graphics.h>
+#include <React/RendererDebug.h>
 #include <glog/logging.h>
-#include <react/debug/react_native_expect.h>
 #include <react/renderer/core/PropsParserContext.h>
 #include <react/renderer/core/RawProps.h>
-#include <react/renderer/debug/DebugStringConvertible.h>
-#include <react/renderer/graphics/Color.h>
-#include <react/renderer/graphics/Float.h>
-#include <react/renderer/graphics/PlatformColorParser.h>
-#include <react/renderer/graphics/Point.h>
-#include <react/renderer/graphics/Rect.h>
-#include <react/renderer/graphics/RectangleCorners.h>
-#include <react/renderer/graphics/RectangleEdges.h>
-#include <react/renderer/graphics/Size.h>
 
 #ifdef RN_SERIALIZABLE_STATE
 #include <yoga/Yoga.h>
@@ -83,7 +78,7 @@ inline folly::dynamic toDynamic(const Point &point)
 }
 #endif
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, Point &result)
+inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, Point &result)
 {
   if (value.hasType<std::unordered_map<std::string, Float>>()) {
     auto map = (std::unordered_map<std::string, Float>)value;
@@ -112,7 +107,7 @@ inline void fromRawValue(const PropsParserContext &context, const RawValue &valu
   }
 }
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, Size &result)
+inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, Size &result)
 {
   if (value.hasType<std::unordered_map<std::string, Float>>()) {
     auto map = (std::unordered_map<std::string, Float>)value;
@@ -144,7 +139,7 @@ inline void fromRawValue(const PropsParserContext &context, const RawValue &valu
   }
 }
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, EdgeInsets &result)
+inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, EdgeInsets &result)
 {
   if (value.hasType<Float>()) {
     auto number = (Float)value;
@@ -198,7 +193,7 @@ inline folly::dynamic toDynamic(const EdgeInsets &edgeInsets)
 }
 #endif
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, CornerInsets &result)
+inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, CornerInsets &result)
 {
   if (value.hasType<Float>()) {
     auto number = (Float)value;

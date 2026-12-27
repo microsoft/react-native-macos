@@ -30,13 +30,6 @@
         "identifier" : "ACC52F54299ECB8A002A2B0B",
         "name" : "RNTester-macOSUnitTests"
       }
-    },
-    {
-      "target" : {
-        "containerPath" : "container:RNTesterPods.xcodeproj",
-        "identifier" : "ACC52F61299ECB97002A2B0B",
-        "name" : "RNTester-macOSIntegrationTests"
-      }
     }
   ],
   "version" : 1

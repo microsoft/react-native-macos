@@ -22,7 +22,7 @@ let testViews: React.MixedElement;
 const NUMBER_OF_VIEWS = 100;
 const NUMBER_OF_ITERATIONS = 1000;
 
-component Noop(children: React.Node, style?: mixed) {
+component Noop(children: React.Node, style?: unknown) {
   return children;
 }
 
@@ -31,7 +31,7 @@ Noop.displayName = 'Noop';
 Fantom.unstable_benchmark
   .suite('View vs. ViewNativeComponent', {minIterations: NUMBER_OF_ITERATIONS})
   .test.each(
-    [Noop, ViewNativeComponent, View],
+    [Noop, ViewNativeComponent, View] as const,
     Component =>
       `render ${NUMBER_OF_VIEWS} views (${Component.displayName ?? Component.name ?? 'ViewNativeComponent'})`,
     () => {
