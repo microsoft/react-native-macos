@@ -29,6 +29,9 @@ $RN_PLATFORMS = %w[iOS macOS visionOS]
 
 IN_CI = ENV['CI'] == 'true'
 
+# RN-Tester builds with the C++ stable API enforced. Run `RN_STRICT_API=0 pod install` to opt out.
+ENV['RN_STRICT_API'] ||= '1'
+
 @prefix_path = "../react-native"
 
 linkage = ENV['USE_FRAMEWORKS']
@@ -69,13 +72,7 @@ end
 
 target 'RNTesterUnitTests' do
   pods('RNTesterUnitTests')
-  pod 'React-RCTTest', :path => "./RCTTest"
   pod 'OCMock', '~> 3.9.1'
-end
-
-target 'RNTesterIntegrationTests' do
-  pods('RNTesterIntegrationTests')
-  pod 'React-RCTTest', :path => "./RCTTest"
 end
 
 # [macOS
@@ -87,14 +84,7 @@ end
 target 'RNTester-macOSUnitTests' do
   platform :macos, min_macos_version_supported # [macOS]
   pods('RNTester-macOSUnitTests', native_tabs: false)
-  pod 'React-RCTTest', :path => "./RCTTest"
   pod 'OCMock', '~> 3.9.1'
-end
-
-target 'RNTester-macOSIntegrationTests' do
-  platform :macos, min_macos_version_supported # [macOS]
-  pods('RNTester-macOSIntegrationTests', native_tabs: false)
-  pod 'React-RCTTest', :path => "./RCTTest"
 end
 # macOS]
 
@@ -109,6 +99,16 @@ post_install do |installer|
   react_native_post_install(installer, @prefix_path, :mac_catalyst_enabled => false)
 
   # [macOS
+  # macOS code does not follow the C++ stable API yet. The flag is set for the
+  # whole project, so clear it for each macOS target.
+  installer.pods_project.native_targets.each do |target|
+    next unless target.platform_name == :osx
+    target.build_configurations.each do |config|
+      ReactNativePodsUtils.set_flag_in_config(config, "-URN_STRICT_API")
+    end
+  end
+  installer.pods_project.save
+
   # Disambiguate same-named per-platform framework targets. Without
   # SUPPORTED_PLATFORMS, Xcode can pull multiple Hermes targets into one build
   # and their script phases declare duplicate outputs.

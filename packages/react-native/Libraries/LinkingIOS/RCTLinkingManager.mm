@@ -8,7 +8,6 @@
 #import <React/RCTLinkingManager.h>
 
 #import <FBReactNativeSpec/FBReactNativeSpec.h>
-#import <React/RCTBridge.h>
 #import <React/RCTConvert.h>
 #import <React/RCTLog.h>
 #import <React/RCTUtils.h>
@@ -55,6 +54,8 @@ static void postNotificationWithURL(NSString *url, id sender)
 @implementation RCTLinkingManager
 
 RCT_EXPORT_MODULE()
+
+@synthesize launchOptions = _launchOptions;
 
 #if !TARGET_OS_OSX // [macOS]
 + (void)postNotificationWithURL:(NSURL *)URL
@@ -253,11 +254,10 @@ RCT_EXPORT_MODULE()
   NSURL *initialURL = nil;
 #pragma clang diagnostic push // [macOS]
 #pragma clang diagnostic ignored "-Wdeprecated-declarations" // [macOS]
-  if (self.bridge.launchOptions[UIApplicationLaunchOptionsURLKey] != nullptr) {
-    initialURL = self.bridge.launchOptions[UIApplicationLaunchOptionsURLKey];
+  if (self.launchOptions[UIApplicationLaunchOptionsURLKey] != nullptr) {
+    initialURL = self.launchOptions[UIApplicationLaunchOptionsURLKey];
   } else {
-    NSDictionary *userActivityDictionary =
-        self.bridge.launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
+    NSDictionary *userActivityDictionary = self.launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
     if ([userActivityDictionary[UIApplicationLaunchOptionsUserActivityTypeKey] isEqual:NSUserActivityTypeBrowsingWeb]) {
       initialURL = ((NSUserActivity *)userActivityDictionary[@"UIApplicationLaunchOptionsUserActivityKey"]).webpageURL;
     }
