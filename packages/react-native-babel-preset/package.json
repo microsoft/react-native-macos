@@ -75,5 +75,8 @@
   "peerDependencies": {
     "@babel/core": "*"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@babel/plugin-syntax-flow": "^7.25.0"
+  }
 }
