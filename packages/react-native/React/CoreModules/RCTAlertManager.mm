@@ -211,7 +211,7 @@ RCT_EXPORT_MODULE()
     [alertController show:YES completion:nil];
   });
 #else // [macOS
-  
+  RCTExecuteOnMainQueue(^{
   NSAlert *alert = [NSAlert new];
   if (title.length > 0) {
     alert.messageText = title;
@@ -292,16 +292,17 @@ RCT_EXPORT_MODULE()
     }
   };
   
-  if (!_alertControllers) {
-    _alertControllers = [NSHashTable weakObjectsHashTable];
+  if (!self->_alertControllers) {
+    self->_alertControllers = [NSHashTable weakObjectsHashTable];
   }
-  [_alertControllers addObject:alert];
+  [self->_alertControllers addObject:alert];
   
   if (modal) {
     callbacksHandlers([alert runModal]);
   } else {
     [alert beginSheetModalForWindow:[NSApp keyWindow] completionHandler:callbacksHandlers];
   }
+  });
 #endif // macOS]
 }
 
