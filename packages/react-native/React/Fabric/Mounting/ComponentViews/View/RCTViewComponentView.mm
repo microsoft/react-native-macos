@@ -214,8 +214,8 @@ static NSAccessibilityRole RCTAccessibilityRoleFromString(NSString *role, BOOL u
 // `accessibilityRole`, and the element's default role is used when neither is set.
 static NSAccessibilityRole RCTAccessibilityRoleFromViewProps(const ViewProps &props, NSView *element)
 {
-  if (props.role != Role::None) {
-    return RCTAccessibilityRoleFromString(RCTNSStringFromString(toString(props.role)), YES);
+  if (props.role.value_or(Role::None) != Role::None) {
+    return RCTAccessibilityRoleFromString(RCTNSStringFromString(toString(*props.role)), YES);
   }
   if (!props.accessibilityRole.empty()) {
     return RCTAccessibilityRoleFromString(RCTNSStringFromString(props.accessibilityRole), NO);
