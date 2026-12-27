@@ -211,7 +211,8 @@ static RCTUIView *RCTUIViewCommonInit(RCTUIView *self)
 {
   if (_backgroundColor) {
     [_backgroundColor set];
-    NSRectFill(rect);
+    // AppKit can pass a dirty rect that is larger than a view that does not clip to its bounds.
+    NSRectFill(NSIntersectionRect(rect, self.bounds));
   }
   [super drawRect:rect];
 }
