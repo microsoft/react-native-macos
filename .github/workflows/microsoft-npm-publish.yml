@@ -102,6 +102,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Build generated types
+        run: yarn build-types --skip-snapshot
+
       - name: Verify release config
         id: configure-publish
         run: node .ado/scripts/configure-publish.mts --verbose
