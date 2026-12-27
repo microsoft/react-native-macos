@@ -825,10 +825,6 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   return YES;
 }
 
-- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
-  return YES;
-}
-
 - (BOOL)textInputShouldHandleDeleteForward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
   return YES;
 }
@@ -854,6 +850,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 }
 
 #endif // macOS]
+
+// [macOS
+- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
+  return YES;
+}
+// macOS]
 
 #pragma mark - RCTBackedTextInputDelegate (UIScrollViewDelegate)
 
