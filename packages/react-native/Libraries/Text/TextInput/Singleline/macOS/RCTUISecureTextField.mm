@@ -85,6 +85,18 @@
   return RCTUISecureTextFieldCell.class;
 }
 
+// NSSecureTextView throws on focus unless its delegate answers as an NSSecureTextField.
+- (BOOL)isKindOfClass:(Class)aClass
+{
+  return aClass == [NSSecureTextField class] || [super isKindOfClass:aClass];
+}
+
+// Required by NSSecureTextView when drawing a delegate that answers as NSSecureTextField.
+- (BOOL)_shouldShowIndicators
+{
+  return NO;
+}
+
 @end
 
 #endif // TARGET_OS_OSX
