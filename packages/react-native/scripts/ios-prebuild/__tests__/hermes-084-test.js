@@ -25,6 +25,7 @@ const {
   hermesCommitAtMergeBase,
 } = require('../microsoft-hermes');
 const {execFileSync} = require('node:child_process');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -110,6 +111,9 @@ beforeEach(() => {
     if (options?.method === 'HEAD') {
       return {status: 200};
     }
+    if (url.endsWith('.sha256')) {
+      return {ok: true, text: async () => sha256('artifact archive')};
+    }
     return {ok: true, body: Readable.from(['artifact archive'])};
   });
 });
@@ -126,6 +130,19 @@ afterEach(() => {
   });
   fs.rmSync(tmp, {recursive: true, force: true});
 });
+
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+// Artifact requests without the abort signals and the checksum requests, which hermes-integrity-test.js covers.
+function fetchCalls() {
+  return global.fetch.mock.calls
+    .filter(([url]) => !url.endsWith('.sha256'))
+    .map(([url, options]) =>
+      options?.method == null ? [url] : [url, {method: options.method}],
+    );
+}
 
 function releaseUrl(version) {
   return `https://repo1.maven.org/maven2/com/facebook/hermes/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-debug.tar.gz`;
@@ -164,7 +181,7 @@ test('flag 1 downloads the single pin without a source tag lookup', async () => 
   properties =
     'HERMES_VERSION_NAME=250829098.0.1\nHERMES_V1_VERSION_NAME=1000.0.0';
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
+  expect(fetchCalls()).toEqual([
     [releaseUrl('250829098.0.1'), {method: 'HEAD'}],
     [releaseUrl('250829098.0.1')],
   ]);
@@ -177,7 +194,7 @@ test('flag 1 downloads the single pin without a source tag lookup', async () => 
 test('concrete selected metadata stays an artifact pin on RN main', async () => {
   properties = 'HERMES_VERSION_NAME=0.14.0';
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
+  expect(fetchCalls()).toEqual([
     [releaseUrl('0.14.0'), {method: 'HEAD'}],
     [releaseUrl('0.14.0')],
   ]);
@@ -200,7 +217,7 @@ test.each(['123.4.56'])(
     process.env.HERMES_VERSION = version;
     properties = new Error('missing metadata');
     await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-    expect(global.fetch.mock.calls).toEqual([
+    expect(fetchCalls()).toEqual([
       [releaseUrl(version), {method: 'HEAD'}],
       [releaseUrl(version)],
     ]);
@@ -235,7 +252,7 @@ test('explicit nightly resolves the npm tag', async () => {
     json: async () => ({version: '123.4.57'}),
   });
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
+  expect(fetchCalls()).toEqual([
     ['https://registry.npmjs.org/hermes-compiler/nightly'],
     [releaseUrl('123.4.57'), {method: 'HEAD'}],
     [releaseUrl('123.4.57')],
@@ -255,7 +272,7 @@ test('source cache respects flavor and does not satisfy an explicit artifact ove
   expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(3);
   process.env.HERMES_VERSION = '123.4.56';
   await prepareHermesArtifactsAsync('0.84.0', 'Debug');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('123.4.56'));
+  expect(fetchCalls()).toContainEqual([releaseUrl('123.4.56')]);
   expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(3);
   delete process.env.HERMES_VERSION;
   await prepareHermesArtifactsAsync('0.84.0', 'Debug');

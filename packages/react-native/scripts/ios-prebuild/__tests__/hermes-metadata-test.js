@@ -12,7 +12,7 @@
 
 'use strict';
 
-const {parseHermesMetadata, readHermesMetadata} = require('../hermes-version');
+const {parseHermesMetadata, readHermesMetadata} = require('../hermes-metadata');
 const ini = require('ini');
 const fs = require('node:fs');
 const path = require('node:path');

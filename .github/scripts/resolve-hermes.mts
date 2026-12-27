@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 const {
   readHermesMetadata,
   selectHermesMetadata,
-} = require('../../packages/react-native/scripts/ios-prebuild/hermes-version.js');
+} = require('../../packages/react-native/scripts/ios-prebuild/hermes-metadata.js');
 const {
   computeNightlyTarballURL,
 } = require('../../packages/react-native/scripts/ios-prebuild/utils.js');

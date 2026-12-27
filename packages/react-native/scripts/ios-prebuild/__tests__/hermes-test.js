@@ -22,6 +22,7 @@ jest.mock('../microsoft-hermes', () => ({
 const {hermesCommitAtMergeBase} = require('../microsoft-hermes');
 const ini = require('ini');
 const {execFileSync} = require('node:child_process');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -91,6 +92,9 @@ beforeEach(() => {
     if (options?.method === 'HEAD') {
       return {status: 200};
     }
+    if (url.endsWith('.sha256')) {
+      return {ok: true, text: async () => sha256('mock Hermes archive')};
+    }
     return {ok: true, body: Readable.from(['mock Hermes archive'])};
   });
   hermesCommitAtMergeBase.mockReturnValue({
@@ -133,6 +137,19 @@ afterEach(() => {
   fs.rmSync(tmp, {recursive: true, force: true});
 });
 
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+// Artifact requests without the abort signals and the checksum requests, which hermes-integrity-test.js covers.
+function fetchCalls() {
+  return global.fetch.mock.calls
+    .filter(([url]) => !url.endsWith('.sha256'))
+    .map(([url, options]) =>
+      options?.method == null ? [url] : [url, {method: options.method}],
+    );
+}
+
 function releaseUrl(version, flavor = 'debug') {
   return `https://repo1.maven.org/maven2/com/facebook/hermes/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-${flavor}.tar.gz`;
 }
@@ -165,7 +182,7 @@ test.each(['Debug', 'Release'])(
       artifacts,
     );
     const url = releaseUrl(version, flavor.toLowerCase());
-    expect(global.fetch.mock.calls).toEqual([[url, {method: 'HEAD'}], [url]]);
+    expect(fetchCalls()).toEqual([[url, {method: 'HEAD'}], [url]]);
     expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
     expect(readFileSync(versionFile, 'utf8')).toBe(`${version}-${flavor}`);
     expect(fs.existsSync(path.join(artifacts, 'hermes-ios.download'))).toBe(
@@ -188,7 +205,7 @@ test.each([undefined, '0', '1', '', 'true'])(
       process.env.RCT_HERMES_V1_ENABLED = flag;
     }
     await prepareHermesArtifactsAsync('0.87.0', 'Debug');
-    expect(global.fetch.mock.calls).toEqual([
+    expect(fetchCalls()).toEqual([
       [releaseUrl('234.5.67'), {method: 'HEAD'}],
       [releaseUrl('234.5.67')],
     ]);
@@ -200,7 +217,7 @@ test('flag 0 uses the single key without a second metadata key', async () => {
   process.env.RCT_HERMES_V1_ENABLED = '0';
   properties = 'HERMES_VERSION_NAME=123.4.56';
   await prepareHermesArtifactsAsync('0.87.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
+  expect(fetchCalls()).toEqual([
     [releaseUrl('123.4.56'), {method: 'HEAD'}],
     [releaseUrl('123.4.56')],
   ]);
@@ -255,7 +272,7 @@ test.each(['123.4.56'])(
     process.env.HERMES_VERSION = version;
     properties = new Error('missing metadata');
     await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-    expect(global.fetch.mock.calls).toEqual([
+    expect(fetchCalls()).toEqual([
       [releaseUrl(version), {method: 'HEAD'}],
       [releaseUrl(version)],
     ]);
@@ -274,7 +291,7 @@ test.each(['nightly', 'latest-v1'])(
       json: async () => ({version: '123.4.57'}),
     });
     await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-    expect(global.fetch.mock.calls).toEqual([
+    expect(fetchCalls()).toEqual([
       [`https://registry.npmjs.org/hermes-compiler/${tag}`],
       [releaseUrl('123.4.57'), {method: 'HEAD'}],
       [releaseUrl('123.4.57')],
@@ -295,7 +312,7 @@ test.each(['nightly', 'latest-v1'])(
     await expect(
       prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
     ).rejects.toThrow("Couldn't get a response from NPM: 503 Unavailable");
-    expect(global.fetch.mock.calls).toEqual([
+    expect(fetchCalls()).toEqual([
       [`https://registry.npmjs.org/hermes-compiler/${tag}`],
     ]);
     expect(execFileSync).not.toHaveBeenCalled();
@@ -341,10 +358,13 @@ test('uses the selected pin for snapshot metadata and download', async () => {
     if (options?.method === 'HEAD') {
       return {status: target === url ? 200 : 404};
     }
+    if (target.endsWith('.sha256')) {
+      return {ok: true, text: async () => sha256('snapshot archive')};
+    }
     return {ok: true, body: Readable.from(['snapshot archive'])};
   });
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
+  expect(fetchCalls()).toEqual([
     [releaseUrl('234.5.67'), {method: 'HEAD'}],
     [`${base}/maven-metadata.xml`],
     [url, {method: 'HEAD'}],
@@ -356,12 +376,12 @@ test('uses the selected pin for snapshot metadata and download', async () => {
 test('preserves the enterprise repository override', async () => {
   process.env.ENTERPRISE_REPOSITORY = 'https://mirror.example/maven';
   await prepareHermesArtifactsAsync('0.83.1', 'Release');
-  expect(global.fetch).toHaveBeenCalledWith(
+  expect(fetchCalls()).toContainEqual([
     releaseUrl('123.4.56', 'release').replace(
       'https://repo1.maven.org/maven2',
       process.env.ENTERPRISE_REPOSITORY,
     ),
-  );
+  ]);
 });
 
 test('the cache respects the single pin and flavor but ignores the obsolete flag', async () => {
@@ -375,9 +395,9 @@ test('the cache respects the single pin and flavor but ignores the obsolete flag
   ]);
   properties = 'HERMES_VERSION_NAME=234.5.68\nHERMES_V1_VERSION_NAME=123.4.56';
   await prepareHermesArtifactsAsync('0.83.1', 'Debug');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('234.5.68'));
+  expect(fetchCalls()).toContainEqual([releaseUrl('234.5.68')]);
   await prepareHermesArtifactsAsync('0.83.1', 'Release');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('234.5.68', 'release'));
+  expect(fetchCalls()).toContainEqual([releaseUrl('234.5.68', 'release')]);
   global.fetch.mockClear();
   execFileSync.mockClear();
   process.env.RCT_HERMES_V1_ENABLED = '0';

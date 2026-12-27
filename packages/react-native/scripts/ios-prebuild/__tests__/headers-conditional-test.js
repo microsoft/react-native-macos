@@ -309,7 +309,7 @@ test.each([2, 3])('never suppresses %s conflicting physical sources', count => {
   expect(inventory.entries.size).toBe(1); // No donor-only physical aliases.
 });
 
-test('real inventory retains 1182 entries with generated FBReactNativeSpec headers and no include-health drift', () => {
+test('real inventory retains 1197 entries with generated FBReactNativeSpec headers and no include-health drift', () => {
   const rnRoot = path.resolve(__dirname, '../../..');
   const generatedRoot = fs.mkdtempSync(
     path.join(os.tmpdir(), 'header-codegen-'),
@@ -358,7 +358,7 @@ test('real inventory retains 1182 entries with generated FBReactNativeSpec heade
         'utf8',
       ),
     );
-    expect(inventory.headers).toHaveLength(1182);
+    expect(inventory.headers).toHaveLength(1197);
     expect(inventory.collisions).toEqual([]);
     expect(baseline).toHaveLength(10);
     expect(

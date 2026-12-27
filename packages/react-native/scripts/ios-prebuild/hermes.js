@@ -10,7 +10,8 @@
  */
 
 const {recomposeHermesXCFramework} = require('./hermes-framework'); // [macOS]
-const {readHermesMetadata, validateHermesVersion} = require('./hermes-version'); // [macOS]
+const {readHermesMetadata} = require('./hermes-metadata'); // [macOS]
+const {validateHermesVersion} = require('./hermes-version');
 const {hermesCommitAtMergeBase} = require('./microsoft-hermes'); // [macOS]
 const {
   computeNightlyTarballURL,

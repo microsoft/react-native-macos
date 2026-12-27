@@ -12,6 +12,10 @@ jest.mock('node:child_process', () => ({
   ...jest.requireActual('node:child_process'),
   execFileSync: jest.fn(),
 }));
+// [macOS] The archive fixture has no frameworks to add the macOS slice to.
+jest.mock('../hermes-framework', () => ({
+  recomposeHermesXCFramework: jest.fn(),
+}));
 
 const {prepareHermesArtifactsAsync} = require('../hermes');
 const {execFileSync} = require('node:child_process');

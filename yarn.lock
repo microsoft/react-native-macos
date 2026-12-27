@@ -6401,6 +6401,7 @@ __metadata:
     tinyglobby: "npm:^0.2.15"
     typescript: "npm:^6.0.3"
     ws: "npm:^7.5.10"
+    yaml: "npm:^2.8.3"
     yargs: "npm:^17.6.2"
     zx: "npm:^8.2.4"
   languageName: unknown

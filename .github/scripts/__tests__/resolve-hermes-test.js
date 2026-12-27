@@ -14,7 +14,7 @@
 
 const {
   readHermesMetadata,
-} = require('../../../packages/react-native/scripts/ios-prebuild/hermes-version');
+} = require('../../../packages/react-native/scripts/ios-prebuild/hermes-metadata');
 const {spawnSync} = require('child_process');
 const fs = require('fs');
 const os = require('os');
