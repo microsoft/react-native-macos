@@ -242,6 +242,7 @@ RCT_EXPORT_MODULE()
                                                 styleMask:NSWindowStyleMaskBorderless
                                                   backing:NSBackingStoreBuffered
                                                     defer:YES];
+      self->_window.releasedWhenClosed = NO; // ARC owns the window; dealloc closes it
       self->_window.backgroundColor = [NSColor clearColor];
       self->_window.opaque = NO;
       [self->_window setIdentifier:sRCTDevLoadingViewWindowIdentifier];
