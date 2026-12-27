@@ -8,7 +8,7 @@
 #import <Foundation/Foundation.h>
 #import <QuartzCore/QuartzCore.h>
 #import <React/Graphics.h>
-#import <UIKit/UIKit.h>
+#import <React/RCTUIKit.h> // [macOS]
 
 @interface RCTBackgroundImageUtils : NSObject
 
@@ -25,6 +25,6 @@
                                backgroundRepeat:(const facebook::react::BackgroundRepeat &)backgroundRepeat
                                       itemLayer:(CALayer *)itemLayer;
 
-+ (CALayer *)createURLImageLayerWithImage:(UIImage *)image size:(CGSize)size;
++ (CALayer *)createURLImageLayerWithImage:(RCTPlatformImage *)image size:(CGSize)size; // [macOS]
 
 @end

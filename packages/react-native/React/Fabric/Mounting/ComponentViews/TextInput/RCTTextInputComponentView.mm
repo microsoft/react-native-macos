@@ -380,9 +380,11 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   // Without the call to reloadInputViews, a change to the capitalization, autocorrection or spell checking of the
   // focused field (the first responder) doesn't reach the keyboard until the field loses and regains focus. One
   // reload covers all three when they change together.
+#if !TARGET_OS_OSX // [macOS]
   if (needsReloadInputViews && _backedTextInputView.isFirstResponder) {
     [_backedTextInputView reloadInputViews];
   }
+#endif // [macOS]
 #else // [macOS
   if (newTextInputProps.traits.spellCheck != oldTextInputProps.traits.spellCheck && newTextInputProps.traits.spellCheck.has_value()) {
     _backedTextInputView.continuousSpellCheckingEnabled =

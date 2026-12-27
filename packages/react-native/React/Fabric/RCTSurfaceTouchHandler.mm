@@ -191,6 +191,7 @@ struct PointerHasher {
   std::unordered_map<NSInteger, ActiveTouch> _activeTouches;
 #endif // macOS]
 
+#if !TARGET_OS_OSX // [macOS]
   /*
    * The touches that `cancelTouchesInView:` cancelled and that have not ended.
    * UIKit keeps reporting them, and their events are dropped.
@@ -201,6 +202,7 @@ struct PointerHasher {
    * The view whose touches were cancelled last.
    */
   __weak UIView *_cancelledTouchesView;
+#endif // [macOS]
 
   /*
    * We hold the view weakly to prevent a retain cycle.
@@ -546,7 +548,9 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 {
   [super reset];
 
+#if !TARGET_OS_OSX // [macOS]
   _cancelledTouches.clear();
+#endif // [macOS]
 
   if (!_activeTouches.empty()) {
     std::vector<ActiveTouch> activeTouches;
@@ -605,6 +609,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
 
 #pragma mark -
 
+#if !TARGET_OS_OSX // [macOS]
 - (void)cancelTouchesInView:(UIView *)view
 {
   NSMutableSet<UITouch *> *touches = [NSMutableSet new];
@@ -665,6 +670,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithTarget : (id)target action : (SEL)act
   }
   return remainingTouches;
 }
+#endif // [macOS]
 
 - (void)_cancelTouches
 {

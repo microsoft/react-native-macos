@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface RCTSurfaceTouchHandler (Internal)
 
+#if !TARGET_OS_OSX // [macOS]
 /*
  * Cancels the touches that began inside `view`. JavaScript receives
  * `touchcancel` for them, and `pointercancel` when W3C pointer events are on,
@@ -20,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
  * a gesture away from JavaScript calls this.
  */
 - (void)cancelTouchesInView:(UIView *)view;
+#endif // [macOS]
 
 @end
 

@@ -1644,7 +1644,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
       // those layers would shift every later mount by one.
       NSArray<RCTPlatformView *> *subviews = _containerView.subviews; // [macOS]
       for (NSUInteger index = 0; index < subviews.count; index++) {
-        [effectiveContentView insertSubview:subviews[index] atIndex:index];
+        [(RCTUIView *)effectiveContentView insertSubview:subviews[index] atIndex:index]; // [macOS]
       }
       effectiveContentView.clipsToBounds = _containerView.clipsToBounds;
       effectiveContentView.layer.mask = _containerView.layer.mask;
@@ -1961,7 +1961,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
 
       CGSize itemIntrinsicSize = backgroundPositioningArea.size;
       BOOL itemHasIntrinsicRatio = NO;
-      UIImage *urlImage = nil;
+      RCTPlatformImage *urlImage = nil; // [macOS]
       if (const auto *urlBackgroundImage = std::get_if<URLBackgroundImage>(&backgroundImage)) {
         urlImage = [_backgroundImageURLLoader imageForURI:urlBackgroundImage->uri];
         // Bundled assets send their natural size in layout units. A plain url

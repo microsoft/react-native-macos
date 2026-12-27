@@ -26,7 +26,7 @@ using namespace facebook::react;
 @interface RCTBackgroundImageURLEntry : NSObject <RCTImageResponseDelegate>
 
 @property (nonatomic, readonly) std::string uri;
-@property (nonatomic, readonly, nullable) UIImage *image;
+@property (nonatomic, readonly, nullable) RCTPlatformImage *image; // [macOS]
 
 - (instancetype)initWithURI:(std::string)uri onLoad:(void (^)(void))onLoad;
 - (void)startWithImageManager:(const ImageManager &)imageManager surfaceId:(SurfaceId)surfaceId;
@@ -80,7 +80,7 @@ using namespace facebook::react;
 
 #pragma mark - RCTImageResponseDelegate
 
-- (void)didReceiveImage:(UIImage *)image metadata:(id)metadata fromObserver:(const void *)observer
+- (void)didReceiveImage:(RCTPlatformImage *)image metadata:(id)metadata fromObserver:(const void *)observer // [macOS]
 {
   if (_cancelled) {
     return;
@@ -174,7 +174,7 @@ using namespace facebook::react;
   }
 }
 
-- (UIImage *)imageForURI:(const std::string &)uri
+- (RCTPlatformImage *)imageForURI:(const std::string &)uri // [macOS]
 {
   return [self entryForURI:uri].image;
 }

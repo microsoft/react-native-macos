@@ -381,6 +381,7 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
 #endif // macOS]
   CGImageRelease(imageRef);
 
+#if !TARGET_OS_OSX // [macOS] NSImage has no equivalent of imageByPreparingForDisplay
   // A full-size image from `CGImageSourceCreateImageAtIndex` is decoded lazily, which Core Animation
   // does on the main thread the first time the image is drawn. This function runs on a background
   // queue, so decode it here instead. A thumbnail is already decoded. Without a destination size the
@@ -391,6 +392,7 @@ RCTPlatformImage *__nullable RCTDecodeImageWithData(NSData *data, CGSize destSiz
       image = preparedImage;
     }
   }
+#endif // [macOS]
   return image;
 }
 

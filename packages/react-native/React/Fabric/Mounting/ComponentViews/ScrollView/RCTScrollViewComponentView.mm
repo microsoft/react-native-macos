@@ -936,7 +936,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
  */
 - (void)_cancelTouchesUnderScrollViewJSResponder
 {
-#if !TARGET_OS_TV
+#if !TARGET_OS_TV && !TARGET_OS_OSX // [macOS] scroll gestures are not touches on macOS
   UIView *ancestorView = [self _ancestorJSResponder];
   if (![ancestorView isKindOfClass:[RCTScrollViewComponentView class]]) {
     return;
@@ -1431,7 +1431,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
 - (void)scrollViewWillBeginZooming:(RCTUIScrollView *)scrollView withView:(nullable RCTUIView *)view // [macOS]
 {
-#if !TARGET_OS_TV
+#if !TARGET_OS_TV && !TARGET_OS_OSX // [macOS]
   // Cancel only for a pinch. UIKit also calls this method for a zoom that a command animates.
   UIGestureRecognizerState pinchState = scrollView.pinchGestureRecognizer.state;
   if (pinchState == UIGestureRecognizerStateBegan || pinchState == UIGestureRecognizerStateChanged) {

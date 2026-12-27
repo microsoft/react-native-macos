@@ -149,10 +149,15 @@
 }
 
 // Layers draw the `CGImage`, which ignores `imageOrientation`, so a transform orients it.
-+ (CALayer *)createURLImageLayerWithImage:(UIImage *)image size:(CGSize)size
++ (CALayer *)createURLImageLayerWithImage:(RCTPlatformImage *)image size:(CGSize)size // [macOS]
 {
   CALayer *itemLayer = [CALayer layer];
   itemLayer.frame = CGRectMake(0, 0, size.width, size.height);
+#if TARGET_OS_OSX // [macOS
+  // NSImage has no orientation, its CGImage is already upright.
+  itemLayer.contents = (__bridge id)UIImageGetCGImageRef(image);
+  return itemLayer;
+#else // macOS]
   if (image.imageOrientation == UIImageOrientationUp) {
     itemLayer.contents = (__bridge id)image.CGImage;
     return itemLayer;
@@ -197,6 +202,7 @@
   imageLayer.transform = transform;
   [itemLayer addSublayer:imageLayer];
   return itemLayer;
+#endif // [macOS]
 }
 
 + (CGSize)calculateBackgroundImageSize:(const CGRect &)positioningArea

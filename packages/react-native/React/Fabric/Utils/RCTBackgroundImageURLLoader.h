@@ -7,7 +7,7 @@
 
 #import <React/Graphics.h>
 #import <React/RendererCore.h>
-#import <UIKit/UIKit.h>
+#import <React/RCTUIKit.h> // [macOS]
 
 #include <memory>
 #include <string>
@@ -41,7 +41,7 @@ NS_ASSUME_NONNULL_BEGIN
 /*
  * Returns nil until the image for `uri` has loaded.
  */
-- (nullable UIImage *)imageForURI:(const std::string &)uri;
+- (nullable RCTPlatformImage *)imageForURI:(const std::string &)uri; // [macOS]
 
 @end
 
