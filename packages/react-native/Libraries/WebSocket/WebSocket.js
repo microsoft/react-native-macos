@@ -19,6 +19,7 @@ import {
 } from '../../src/private/webapis/dom/events/EventHandlerAttributes';
 import EventTarget from '../../src/private/webapis/dom/events/EventTarget';
 import MessageEvent from '../../src/private/webapis/html/events/MessageEvent';
+import setWebInterfaceToStringTag from '../../src/private/webapis/webidl/setWebInterfaceToStringTag';
 import CloseEvent from '../../src/private/webapis/websockets/events/CloseEvent';
 import Blob from '../Blob/Blob';
 import BlobManager from '../Blob/BlobManager';
@@ -86,10 +87,11 @@ class WebSocket extends EventTarget {
 
   _socketId: number;
   _eventEmitter: NativeEventEmitter<WebSocketEventDefinitions>;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _subscriptions: Array<EventSubscription>;
   _binaryType: ?BinaryType;
 
-  bufferedAmount: number;
+  bufferedAmount: number | undefined;
   extension: ?string;
   protocol: ?string;
   readyState: number = CONNECTING;
@@ -339,5 +341,7 @@ class WebSocket extends EventTarget {
     setEventHandlerAttribute(this, 'open', listener);
   }
 }
+
+setWebInterfaceToStringTag(WebSocket.prototype, 'WebSocket');
 
 export default WebSocket;

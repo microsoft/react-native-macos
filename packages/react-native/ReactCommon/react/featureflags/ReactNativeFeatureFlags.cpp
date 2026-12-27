@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<a545aa6d68025a0d974f734e94671f15>>
+ * @generated SignedSource<<b5e2c6af0efb00fcdd595eb364d1210e>>
  */
 
 /**
@@ -32,10 +32,6 @@ bool ReactNativeFeatureFlags::commonTestFlag() {
 
 bool ReactNativeFeatureFlags::cdpInteractionMetricsEnabled() {
   return getAccessor().cdpInteractionMetricsEnabled();
-}
-
-bool ReactNativeFeatureFlags::cxxNativeAnimatedEnabled() {
-  return getAccessor().cxxNativeAnimatedEnabled();
 }
 
 bool ReactNativeFeatureFlags::deferPreparedLayoutReactTagsToMountAndroid() {
@@ -72,6 +68,10 @@ bool ReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid() {
 
 bool ReactNativeFeatureFlags::enableAliasedTextRoleInheritance() {
   return getAccessor().enableAliasedTextRoleInheritance();
+}
+
+bool ReactNativeFeatureFlags::enableAnimatedTransformsInLayoutQueries() {
+  return getAccessor().enableAnimatedTransformsInLayoutQueries();
 }
 
 bool ReactNativeFeatureFlags::enableAsyncDiskCacheCheckInMultiSourceImageAndroid() {
@@ -122,6 +122,10 @@ bool ReactNativeFeatureFlags::enableFabricLogs() {
   return getAccessor().enableFabricLogs();
 }
 
+bool ReactNativeFeatureFlags::enableFlexItemPercentMinMaxAgainstContainerInStrictMode() {
+  return getAccessor().enableFlexItemPercentMinMaxAgainstContainerInStrictMode();
+}
+
 bool ReactNativeFeatureFlags::enableFlexboxAutoMinSizeInStrictMode() {
   return getAccessor().enableFlexboxAutoMinSizeInStrictMode();
 }
@@ -142,8 +146,20 @@ bool ReactNativeFeatureFlags::enableIOSTextBaselineOffsetPerLine() {
   return getAccessor().enableIOSTextBaselineOffsetPerLine();
 }
 
+bool ReactNativeFeatureFlags::enableIOSTextStorageWithoutNotifications() {
+  return getAccessor().enableIOSTextStorageWithoutNotifications();
+}
+
 bool ReactNativeFeatureFlags::enableIOSViewClipToPaddingBox() {
   return getAccessor().enableIOSViewClipToPaddingBox();
+}
+
+bool ReactNativeFeatureFlags::enableIOSViewNativeUniformBorder() {
+  return getAccessor().enableIOSViewNativeUniformBorder();
+}
+
+bool ReactNativeFeatureFlags::enableIdleTimerStopAndroid() {
+  return getAccessor().enableIdleTimerStopAndroid();
 }
 
 bool ReactNativeFeatureFlags::enableImagePrefetchingAndroid() {
@@ -218,8 +234,16 @@ bool ReactNativeFeatureFlags::enableNativeCSSParsing() {
   return getAccessor().enableNativeCSSParsing();
 }
 
+bool ReactNativeFeatureFlags::enablePercentHeightAgainstDefiniteOwnerInStrictMode() {
+  return getAccessor().enablePercentHeightAgainstDefiniteOwnerInStrictMode();
+}
+
 bool ReactNativeFeatureFlags::enablePreallocatedPropsDiffOnInsertAndroid() {
   return getAccessor().enablePreallocatedPropsDiffOnInsertAndroid();
+}
+
+bool ReactNativeFeatureFlags::enablePreparedTextAccessibilityCharacterLocations() {
+  return getAccessor().enablePreparedTextAccessibilityCharacterLocations();
 }
 
 bool ReactNativeFeatureFlags::enablePreparedTextLayout() {
@@ -236,6 +260,10 @@ bool ReactNativeFeatureFlags::enableResizeObserverByDefault() {
 
 bool ReactNativeFeatureFlags::enableSwiftUIBasedFilters() {
   return getAccessor().enableSwiftUIBasedFilters();
+}
+
+bool ReactNativeFeatureFlags::enableTimerSleepAndroid() {
+  return getAccessor().enableTimerSleepAndroid();
 }
 
 bool ReactNativeFeatureFlags::enableViewCulling() {
@@ -350,6 +378,10 @@ bool ReactNativeFeatureFlags::redBoxV2IOS() {
   return getAccessor().redBoxV2IOS();
 }
 
+bool ReactNativeFeatureFlags::serializeModalPresentationIOS() {
+  return getAccessor().serializeModalPresentationIOS();
+}
+
 bool ReactNativeFeatureFlags::shouldPressibilityUseW3CPointerEventsForHover() {
   return getAccessor().shouldPressibilityUseW3CPointerEventsForHover();
 }
@@ -392,6 +424,10 @@ bool ReactNativeFeatureFlags::updateRuntimeShadowNodeReferencesOnCommitThread() 
 
 bool ReactNativeFeatureFlags::useFabricInterop() {
   return getAccessor().useFabricInterop();
+}
+
+bool ReactNativeFeatureFlags::useJavaPreparedLayoutCacheAndroid() {
+  return getAccessor().useJavaPreparedLayoutCacheAndroid();
 }
 
 bool ReactNativeFeatureFlags::useNativeViewConfigsInBridgelessMode() {

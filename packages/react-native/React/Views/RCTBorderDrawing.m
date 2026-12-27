@@ -212,6 +212,124 @@ RCTMakeUIGraphicsImageRenderer(CGSize size, RCTPlatformColor *backgroundColor, B
   return renderer;
 }
 
+#if !TARGET_OS_OSX // [macOS] The cache keys on colors resolved with UITraitCollection
+// Colors are resolved before they get here, so the key is the colors that are drawn.
+static id RCTSolidBorderImageCacheColor(UIColor *color)
+{
+  return color ?: [NSNull null];
+}
+
+static UIColor *RCTResolvedBorderColor(UIColor *color, UITraitCollection *traitCollection)
+{
+  return color != nil ? [color resolvedColorWithTraitCollection:traitCollection] : nil;
+}
+
+// Key of the solid border image cache. It hashes the radii and widths itself: NSArray hashes by count
+// and NSValue gives every struct of a custom type the same hash.
+@interface RCTSolidBorderImageCacheKey : NSObject
+@end
+
+@implementation RCTSolidBorderImageCacheKey {
+  RCTCornerRadii _cornerRadii;
+  UIEdgeInsets _borderInsets;
+  NSArray *_colors;
+  BOOL _drawToEdge;
+  NSUInteger _hash;
+}
+
+- (instancetype)initWithCornerRadii:(RCTCornerRadii)cornerRadii
+                       borderInsets:(UIEdgeInsets)borderInsets
+                             colors:(NSArray *)colors
+                         drawToEdge:(BOOL)drawToEdge
+{
+  if (self = [super init]) {
+    _cornerRadii = cornerRadii;
+    _borderInsets = borderInsets;
+    _colors = colors;
+    _drawToEdge = drawToEdge;
+    const CGFloat values[] = {
+        cornerRadii.topLeftHorizontal,
+        cornerRadii.topLeftVertical,
+        cornerRadii.topRightHorizontal,
+        cornerRadii.topRightVertical,
+        cornerRadii.bottomLeftHorizontal,
+        cornerRadii.bottomLeftVertical,
+        cornerRadii.bottomRightHorizontal,
+        cornerRadii.bottomRightVertical,
+        borderInsets.top,
+        borderInsets.left,
+        borderInsets.bottom,
+        borderInsets.right,
+    };
+    NSUInteger hash = drawToEdge;
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+      uint64_t bits;
+      memcpy(&bits, &values[i], sizeof(bits));
+      hash = hash * 31 + (NSUInteger)(bits ^ (bits >> 32));
+    }
+    for (id color in colors) {
+      hash = hash * 31 + [color hash];
+    }
+    _hash = hash;
+  }
+  return self;
+}
+
+- (NSUInteger)hash
+{
+  return _hash;
+}
+
+- (BOOL)isEqual:(id)object
+{
+  if (![object isKindOfClass:[RCTSolidBorderImageCacheKey class]]) {
+    return NO;
+  }
+  RCTSolidBorderImageCacheKey *other = object;
+  return _hash == other->_hash && _drawToEdge == other->_drawToEdge &&
+      memcmp(&_cornerRadii, &other->_cornerRadii, sizeof(RCTCornerRadii)) == 0 &&
+      memcmp(&_borderInsets, &other->_borderInsets, sizeof(UIEdgeInsets)) == 0 &&
+      [_colors isEqualToArray:other->_colors];
+}
+
+@end
+
+// A stretchable border image doesn't depend on the view size, only on these inputs, so views with the
+// same border can share one image instead of each drawing its own.
+static RCTSolidBorderImageCacheKey *RCTSolidBorderImageCacheKeyFor(
+    RCTCornerRadii cornerRadii,
+    UIEdgeInsets borderInsets,
+    RCTBorderColors borderColors,
+    UIColor *backgroundColor,
+    BOOL drawToEdge)
+{
+  id top = RCTSolidBorderImageCacheColor(borderColors.top);
+  id left = RCTSolidBorderImageCacheColor(borderColors.left);
+  id bottom = RCTSolidBorderImageCacheColor(borderColors.bottom);
+  id right = RCTSolidBorderImageCacheColor(borderColors.right);
+  id background = RCTSolidBorderImageCacheColor(backgroundColor);
+  return [[RCTSolidBorderImageCacheKey alloc] initWithCornerRadii:cornerRadii
+                                                     borderInsets:borderInsets
+                                                           colors:@[ top, left, bottom, right, background ]
+                                                       drawToEdge:drawToEdge];
+}
+
+// Stretchable images grow with the corner radii, so the cache is bounded by bytes, not only by count.
+static const NSUInteger RCTSolidBorderImageCacheMaxImageCost = 512 * 1024;
+
+static NSCache<RCTSolidBorderImageCacheKey *, UIImage *> *RCTSolidBorderImageCache(void)
+{
+  static NSCache<RCTSolidBorderImageCacheKey *, UIImage *> *cache;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    cache = [NSCache new];
+    cache.countLimit = 64;
+    cache.totalCostLimit = 4 * 1024 * 1024;
+  });
+  return cache;
+}
+#endif // [macOS]
+
 static RCTUIImage *RCTGetSolidBorderImage( // [macOS]
     RCTCornerRadii cornerRadii,
     CGSize viewSize,
@@ -220,8 +338,26 @@ static RCTUIImage *RCTGetSolidBorderImage( // [macOS]
     RCTPlatformColor *backgroundColor, // [macOS]
     BOOL drawToEdge)
 {
+#if !TARGET_OS_OSX // [macOS]
+  // Resolve dynamic colors (PlatformColor, DynamicColorIOS) once, with the current traits, so the image is
+  // drawn with the same colors it is cached under. Views with the same dynamic border share an image per
+  // appearance instead of each drawing its own.
+  UITraitCollection *const traitCollection = [UITraitCollection currentTraitCollection];
+  borderColors = (RCTBorderColors){
+      .top = RCTResolvedBorderColor(borderColors.top, traitCollection),
+      .left = RCTResolvedBorderColor(borderColors.left, traitCollection),
+      .bottom = RCTResolvedBorderColor(borderColors.bottom, traitCollection),
+      .right = RCTResolvedBorderColor(borderColors.right, traitCollection),
+  };
+  backgroundColor = RCTResolvedBorderColor(backgroundColor, traitCollection);
+#endif // [macOS]
+
   const BOOL hasCornerRadii = RCTCornerRadiiAreAboveThreshold(cornerRadii);
   const RCTCornerInsets cornerInsets = RCTGetCornerInsets(cornerRadii, borderInsets);
+#if !TARGET_OS_OSX // [macOS]
+  // Keyed by the widths as passed in, since the corner insets above are computed from them before rounding.
+  const UIEdgeInsets unroundedBorderInsets = borderInsets;
+#endif // [macOS]
 
   // Incorrect render for borders that are not proportional to device pixel: borders get stretched and become
   // significantly bigger than expected.
@@ -237,6 +373,18 @@ static RCTUIImage *RCTGetSolidBorderImage( // [macOS]
        viewSize.height) &&
       (borderInsets.top + cornerInsets.topRight.height + borderInsets.bottom + cornerInsets.bottomLeft.height <=
        viewSize.height);
+
+#if !TARGET_OS_OSX // [macOS]
+  RCTSolidBorderImageCacheKey *const cacheKey = makeStretchable
+      ? RCTSolidBorderImageCacheKeyFor(cornerRadii, unroundedBorderInsets, borderColors, backgroundColor, drawToEdge)
+      : nil;
+  if (cacheKey != nil) {
+    UIImage *cachedImage = [RCTSolidBorderImageCache() objectForKey:cacheKey];
+    if (cachedImage != nil) {
+      return cachedImage;
+    }
+  }
+#endif // [macOS]
 
   UIEdgeInsets edgeInsets =
       (UIEdgeInsets){borderInsets.top + MAX(cornerInsets.topLeft.height, cornerInsets.topRight.height),
@@ -416,6 +564,13 @@ static RCTUIImage *RCTGetSolidBorderImage( // [macOS]
   if (makeStretchable) {
 #if !TARGET_OS_OSX // [macOS]
     image = [image resizableImageWithCapInsets:edgeInsets];
+    if (cacheKey != nil) {
+      CGImageRef cgImage = image.CGImage;
+      const NSUInteger cost = CGImageGetBytesPerRow(cgImage) * CGImageGetHeight(cgImage);
+      if (cost <= RCTSolidBorderImageCacheMaxImageCost) {
+        [RCTSolidBorderImageCache() setObject:image forKey:cacheKey cost:cost];
+      }
+    }
 #else // [macOS
     image.capInsets = edgeInsets;
 #endif // macOS]

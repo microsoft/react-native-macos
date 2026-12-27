@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
@@ -33,21 +34,16 @@ const path = require('node:path');
 // exercises these paths through the jest integration tests).
 const CP_FLAGS = process.platform === 'darwin' ? '-Rc' : '-R';
 
-/*::
-export type StubSlice = {
-  name: string, // human label
-  sdk: string, // xcrun --sdk name
-  targets: Array<string>, // clang -target triples (lipo'd when > 1)
-};
-*/
-
 // SupportedPlatform(+variant) from an xcframework Info.plist -> stub recipe.
 // The min OS version in the triple only shapes the stub object file; slice
 // identity (what create-xcframework groups by) comes from platform + variant
 // + archs.
-const PLATFORM_STUB_RECIPES /*: {
-  [key: string]: {sdk: string, os: string, suffix: string},
-} */ = {
+/**
+ * @type {{
+ *   [key: string]: {sdk: string, os: string, suffix: string},
+ * }}
+ */
+const PLATFORM_STUB_RECIPES = {
   ios: {sdk: 'iphoneos', os: 'ios15.0', suffix: ''},
   'ios-simulator': {
     sdk: 'iphonesimulator',
@@ -69,10 +65,10 @@ const PLATFORM_STUB_RECIPES /*: {
 /**
  * Derives stub slices matching an existing (binary) xcframework's slice set,
  * so a headers-only sidecar resolves for every platform the binary does.
+ *
+ * @type {(xcfwPath: string) => Array<import('./types').StubSlice>}
  */
-function stubSlicesFromXcframework(
-  xcfwPath /*: string */,
-) /*: Array<StubSlice> */ {
+function stubSlicesFromXcframework(xcfwPath) {
   let plist;
   try {
     plist = JSON.parse(
@@ -98,7 +94,8 @@ function stubSlicesFromXcframework(
       `headers-xcframework: ${xcfwPath} must have a non-empty AvailableLibraries array.`,
     );
   }
-  const seen /*: Set<string> */ = new Set();
+  /** @type {Set<string>} */
+  const seen = new Set();
   return plist.AvailableLibraries.map(lib => {
     if (
       lib == null ||
@@ -153,13 +150,10 @@ function stubSlicesFromXcframework(
  * Headers stage dir: one stub static archive per slice, then
  * `xcodebuild -create-xcframework` pairing every archive with the stage.
  * The caller owns (and cleans) the stage dir.
+ *
+ * @type {(outDir: string, name: string, stage: string, slices: Array<import('./types').StubSlice>) => string}
  */
-function composeHeadersOnlyXcframework(
-  outDir /*: string */,
-  name /*: string */,
-  stage /*: string */,
-  slices /*: Array<StubSlice> */,
-) /*: string */ {
+function composeHeadersOnlyXcframework(outDir, name, stage, slices) {
   if (!Array.isArray(slices) || slices.length === 0) {
     throw new Error(`headers-xcframework: ${name} requires non-empty slices.`);
   }
@@ -236,13 +230,10 @@ const DEPS_HEADERS_XCFRAMEWORK_NAME = 'ReactNativeDependenciesHeaders';
  * enforced fail-closed in BOTH directions: a declared namespace missing from
  * `depsHeaders` would ship a silently-broken sidecar; an undeclared dir means
  * a new third-party dep was added without a spec decision.
+ *
+ * @type {(outDir: string, depsHeaders: string, namespaces: Array<string>, slices: Array<import('./types').StubSlice>) => string}
  */
-function buildDepsHeadersXcframework(
-  outDir /*: string */,
-  depsHeaders /*: string */,
-  namespaces /*: Array<string> */,
-  slices /*: Array<StubSlice> */,
-) /*: string */ {
+function buildDepsHeadersXcframework(outDir, depsHeaders, namespaces, slices) {
   const found = fs
     .readdirSync(depsHeaders, {withFileTypes: true})
     .filter(e => e.isDirectory())

@@ -26,6 +26,11 @@ class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlags
   }
 #endif // macOS]
 
+  bool enableImmediateUpdateModeForScrollContentView() override
+  {
+    return true;
+  }
+
   bool optimizedAnimatedPropUpdates() override
   {
     return true;

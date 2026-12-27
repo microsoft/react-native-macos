@@ -9,6 +9,7 @@
 
 #import <Foundation/Foundation.h>
 #import <React/RCTUIKit.h> // [macOS]
+#import <react/renderer/graphics/AppleSemanticColorLookup.h>
 #import <react/renderer/graphics/HostPlatformColor.h>
 #import <react/utils/ManagedObjectWrapper.h>
 
@@ -261,18 +262,15 @@ static RCTPlatformColor *_Nullable _UIColorFromSemanticString(NSString *semantic
   NSDictionary<NSString *, id> *colorInfo = platformColorSelectorsDict[platformColorString];
   if (colorInfo != nullptr) {
 #if !TARGET_OS_OSX // [macOS]
-    SEL objcColorSelector = NSSelectorFromString([platformColorString stringByAppendingString:kColorSuffix]);
-    if (![RCTPlatformColor respondsToSelector:objcColorSelector]) { // [macOS]
+    NSString *selectorName = [platformColorString stringByAppendingString:kColorSuffix];
+    if (![UIColor respondsToSelector:NSSelectorFromString(selectorName)]) {
       NSNumber *fallbackRGB = colorInfo[kFallbackARGBKey];
       if (fallbackRGB != nullptr) {
         return _UIColorFromHexValue(fallbackRGB);
       }
     } else {
-      Class uiColorClass = [RCTPlatformColor class]; // [macOS]
-      IMP imp = [uiColorClass methodForSelector:objcColorSelector];
-      id (*getUIColor)(id, SEL) = ((id (*)(id, SEL))imp);
-      id colorObject = getUIColor(uiColorClass, objcColorSelector);
-      if ([colorObject isKindOfClass:[RCTPlatformColor class]]) { // [macOS]
+      id colorObject = facebook::react::apple::callClassColorSelector([UIColor class], selectorName);
+      if ([colorObject isKindOfClass:[UIColor class]]) {
         return colorObject;
       }
     }
@@ -317,12 +315,23 @@ static RCTPlatformColor *_Nullable _UIColorFromSemanticString(NSString *semantic
   return nil;
 }
 
-static inline NSString *_NSStringFromCString(
-    const std::string &string,
-    const NSStringEncoding &encoding = NSUTF8StringEncoding)
-{
-  return [NSString stringWithCString:string.c_str() encoding:encoding];
-}
+namespace {
+
+struct UIKitColorPolicy {
+  using ColorType = RCTPlatformColor; // [macOS]
+
+  static RCTPlatformColor *_Nullable colorNamed(NSString *name) // [macOS]
+  {
+    return [RCTPlatformColor colorNamed:name]; // [macOS]
+  }
+
+  static RCTPlatformColor *_Nullable systemColorNamed(NSString *name) // [macOS]
+  {
+    return _UIColorFromSemanticString(name);
+  }
+};
+
+} // namespace
 
 static inline facebook::react::ColorComponents _ColorComponentsFromUIColor(RCTPlatformColor *color) // [macOS]
 {
@@ -338,19 +347,7 @@ facebook::react::ColorComponents RCTPlatformColorComponentsFromSemanticItems(std
 
 RCTPlatformColor *_Nullable RCTPlatformColorFromSemanticItemsOrNil(std::vector<std::string> &semanticItems) // [macOS]
 {
-  for (const auto &semanticCString : semanticItems) {
-    NSString *semanticNSString = _NSStringFromCString(semanticCString);
-    RCTPlatformColor *uiColor = [RCTPlatformColor colorNamed:semanticNSString]; // [macOS]
-    if (uiColor != nil) {
-      return uiColor;
-    }
-    uiColor = _UIColorFromSemanticString(semanticNSString);
-    if (uiColor != nil) {
-      return uiColor;
-    }
-  }
-
-  return nil;
+  return facebook::react::apple::colorFromSemanticItemsOrNil<UIKitColorPolicy>(semanticItems);
 }
 
 RCTPlatformColor *RCTPlatformColorFromSemanticItems(std::vector<std::string> &semanticItems) // [macOS]

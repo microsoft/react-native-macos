@@ -18,7 +18,7 @@ namespace facebook::yoga {
 enum class ExperimentalFeature : uint8_t {
   WebFlexBasis = YGExperimentalFeatureWebFlexBasis,
   FixFlexBasisFitContent = YGExperimentalFeatureFixFlexBasisFitContent,
-  MinContentHeightAtGivenWidth = YGExperimentalFeatureMinContentHeightAtGivenWidth,
+  GridLanes = YGExperimentalFeatureGridLanes,
 };
 
 template <>

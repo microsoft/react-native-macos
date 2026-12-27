@@ -10,7 +10,7 @@
 
 'use strict';
 
-import type {HeadersSpecPlan} from '../headers-spec';
+import type {HeadersSpecPlan} from '../types';
 
 const resources = require('../framework-resources');
 const {

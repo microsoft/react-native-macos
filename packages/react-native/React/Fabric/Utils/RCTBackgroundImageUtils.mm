@@ -43,6 +43,18 @@
         (availableWidth - backgroundPosition.right->resolve(static_cast<float>(availableWidth))) + gradientFrameX;
   }
 
+  // A tile that covers the painting area exactly is the only one drawn, whatever background-repeat
+  // says, so it doesn't need repeat layers; the container still clips it to the View's shape.
+  // (Clipping the item layer itself instead was faster to mount but measured more GPU time while
+  // animating.)
+  const CGRect itemFrame = CGRectMake(gradientFrameX, gradientFrameY, itemSize.width, itemSize.height);
+  if (CGRectEqualToRect(itemFrame, paintingArea)) {
+    itemLayer.frame = itemFrame;
+    CALayer *backgroundImageLayer = [CALayer layer];
+    [backgroundImageLayer addSublayer:itemLayer];
+    return backgroundImageLayer;
+  }
+
   CALayer *tiledLayer = itemLayer;
   CAReplicatorLayer *replicatorX = nil;
   CGFloat finalX = gradientFrameX;
@@ -246,7 +258,18 @@
   // An `auto` dimension keeps the image's aspect ratio. Without a ratio (gradients), it stays at its intrinsic size.
   bool keepsRatio = itemHasIntrinsicRatio && itemIntrinsicSize.width > 0 && itemIntrinsicSize.height > 0;
   CGFloat ratio = keepsRatio ? itemIntrinsicSize.width / itemIntrinsicSize.height : 0;
-  if (keepsRatio && !xAuto && yAuto) {
+  if (keepsRatio && std::holds_alternative<facebook::react::BackgroundSizeKeyword>(backgroundSize)) {
+    // https://www.w3.org/TR/css-images-3/#cover-contain
+    // Neither axis is auto when background-repeat: round adjusts the tile.
+    xAuto = false;
+    yAuto = false;
+    CGFloat widthScale = positioningAreaSize.width / itemIntrinsicSize.width;
+    CGFloat heightScale = positioningAreaSize.height / itemIntrinsicSize.height;
+    auto keyword = std::get<facebook::react::BackgroundSizeKeyword>(backgroundSize);
+    CGFloat scale = keyword == facebook::react::BackgroundSizeKeyword::Cover ? std::max(widthScale, heightScale)
+                                                                             : std::min(widthScale, heightScale);
+    itemFinalSize = CGSizeMake(itemIntrinsicSize.width * scale, itemIntrinsicSize.height * scale);
+  } else if (keepsRatio && !xAuto && yAuto) {
     itemFinalSize.height = itemFinalSize.width / ratio;
   } else if (keepsRatio && xAuto && !yAuto) {
     itemFinalSize.width = itemFinalSize.height * ratio;

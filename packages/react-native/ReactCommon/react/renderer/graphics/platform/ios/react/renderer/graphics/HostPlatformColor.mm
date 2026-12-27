@@ -11,6 +11,7 @@
 #import <React/RCTUIKit.h> // [macOS]
 #import <objc/runtime.h>
 #import <react/renderer/graphics/Color.h> // [macOS]
+#import <react/renderer/graphics/AppleColorPrimitives.h>
 #import <react/renderer/graphics/RCTPlatformColorUtils.h>
 #import <react/utils/ManagedObjectWrapper.h>
 #import <cmath>
@@ -54,15 +55,7 @@ namespace {
 bool UIColorIsP3ColorSpace(const std::shared_ptr<void> &uiColor)
 {
   RCTPlatformColor *color = unwrapManagedObject(uiColor); // [macOS]
-  CGColorSpaceRef colorSpace = CGColorGetColorSpace(color.CGColor);
-
-  if (CGColorSpaceGetModel(colorSpace) == kCGColorSpaceModelRGB) {
-    CFStringRef name = CGColorSpaceGetName(colorSpace);
-    if (name != NULL && (CFEqual(name, kCGColorSpaceDisplayP3) != 0u)) {
-      return true;
-    }
-  }
-  return false;
+  return apple::isDisplayP3ColorSpace(color.CGColor);
 }
 
 RCTPlatformColor *_Nullable UIColorFromInt32(int32_t intColor) // [macOS]
@@ -136,16 +129,6 @@ RCTPlatformColor *_Nullable UIColorFromDynamicColor(const facebook::react::Dynam
   return nil;
 }
 
-int32_t ColorFromColorComponents(const facebook::react::ColorComponents &components)
-{
-  float ratio = 255;
-  auto color = ((int32_t)std::round((float)components.alpha * ratio) & 0xff) << 24 |
-      ((int)std::round((float)components.red * ratio) & 0xff) << 16 |
-      ((int)std::round((float)components.green * ratio) & 0xff) << 8 |
-      ((int)std::round((float)components.blue * ratio) & 0xff);
-  return color;
-}
-
 int32_t ColorFromUIColor(RCTPlatformColor *color) // [macOS]
 {
   CGFloat rgba[4];
@@ -154,7 +137,7 @@ int32_t ColorFromUIColor(RCTPlatformColor *color) // [macOS]
 #else // [macOS
   [[color colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]] getRed:&rgba[0] green:&rgba[1] blue:&rgba[2] alpha: &rgba[3]];
 #endif // macOS]
-  return ColorFromColorComponents(
+  return apple::int32FromColorComponents(
       {.red = (float)rgba[0], .green = (float)rgba[1], .blue = (float)rgba[2], .alpha = (float)rgba[3]});
 }
 
@@ -298,7 +281,7 @@ Color::Color(const ColorComponents &components)
 {
   uiColor_ = wrapManagedObject(UIColorFromComponentsColor(components));
   uiColorHashValue_ = facebook::react::hash_combine(
-      ColorFromColorComponents(components), components.colorSpace == ColorSpace::DisplayP3);
+      apple::int32FromColorComponents(components), components.colorSpace == ColorSpace::DisplayP3);
 }
 
 Color::Color(std::shared_ptr<void> uiColor)

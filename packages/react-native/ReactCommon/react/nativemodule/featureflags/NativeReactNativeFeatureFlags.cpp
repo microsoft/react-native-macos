@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<2aa93184dc624b12bd05a5bbe028ceb1>>
+ * @generated SignedSource<<92af03c0bc41e2b84d8f902f091f56de>>
  */
 
 /**
@@ -54,11 +54,6 @@ bool NativeReactNativeFeatureFlags::cdpInteractionMetricsEnabled(
   return ReactNativeFeatureFlags::cdpInteractionMetricsEnabled();
 }
 
-bool NativeReactNativeFeatureFlags::cxxNativeAnimatedEnabled(
-    jsi::Runtime& /*runtime*/) {
-  return ReactNativeFeatureFlags::cxxNativeAnimatedEnabled();
-}
-
 bool NativeReactNativeFeatureFlags::deferPreparedLayoutReactTagsToMountAndroid(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::deferPreparedLayoutReactTagsToMountAndroid();
@@ -102,6 +97,11 @@ bool NativeReactNativeFeatureFlags::enableAccumulatedUpdatesInRawPropsAndroid(
 bool NativeReactNativeFeatureFlags::enableAliasedTextRoleInheritance(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::enableAliasedTextRoleInheritance();
+}
+
+bool NativeReactNativeFeatureFlags::enableAnimatedTransformsInLayoutQueries(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enableAnimatedTransformsInLayoutQueries();
 }
 
 bool NativeReactNativeFeatureFlags::enableAsyncDiskCacheCheckInMultiSourceImageAndroid(
@@ -164,6 +164,11 @@ bool NativeReactNativeFeatureFlags::enableFabricLogs(
   return ReactNativeFeatureFlags::enableFabricLogs();
 }
 
+bool NativeReactNativeFeatureFlags::enableFlexItemPercentMinMaxAgainstContainerInStrictMode(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enableFlexItemPercentMinMaxAgainstContainerInStrictMode();
+}
+
 bool NativeReactNativeFeatureFlags::enableFlexboxAutoMinSizeInStrictMode(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::enableFlexboxAutoMinSizeInStrictMode();
@@ -189,9 +194,24 @@ bool NativeReactNativeFeatureFlags::enableIOSTextBaselineOffsetPerLine(
   return ReactNativeFeatureFlags::enableIOSTextBaselineOffsetPerLine();
 }
 
+bool NativeReactNativeFeatureFlags::enableIOSTextStorageWithoutNotifications(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enableIOSTextStorageWithoutNotifications();
+}
+
 bool NativeReactNativeFeatureFlags::enableIOSViewClipToPaddingBox(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::enableIOSViewClipToPaddingBox();
+}
+
+bool NativeReactNativeFeatureFlags::enableIOSViewNativeUniformBorder(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enableIOSViewNativeUniformBorder();
+}
+
+bool NativeReactNativeFeatureFlags::enableIdleTimerStopAndroid(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enableIdleTimerStopAndroid();
 }
 
 bool NativeReactNativeFeatureFlags::enableImagePrefetchingAndroid(
@@ -284,9 +304,19 @@ bool NativeReactNativeFeatureFlags::enableNativeCSSParsing(
   return ReactNativeFeatureFlags::enableNativeCSSParsing();
 }
 
+bool NativeReactNativeFeatureFlags::enablePercentHeightAgainstDefiniteOwnerInStrictMode(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enablePercentHeightAgainstDefiniteOwnerInStrictMode();
+}
+
 bool NativeReactNativeFeatureFlags::enablePreallocatedPropsDiffOnInsertAndroid(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::enablePreallocatedPropsDiffOnInsertAndroid();
+}
+
+bool NativeReactNativeFeatureFlags::enablePreparedTextAccessibilityCharacterLocations(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::enablePreparedTextAccessibilityCharacterLocations();
 }
 
 bool NativeReactNativeFeatureFlags::enablePreparedTextLayout(
@@ -449,6 +479,11 @@ bool NativeReactNativeFeatureFlags::redBoxV2IOS(
   return ReactNativeFeatureFlags::redBoxV2IOS();
 }
 
+bool NativeReactNativeFeatureFlags::serializeModalPresentationIOS(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::serializeModalPresentationIOS();
+}
+
 bool NativeReactNativeFeatureFlags::shouldPressibilityUseW3CPointerEventsForHover(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::shouldPressibilityUseW3CPointerEventsForHover();
@@ -502,6 +537,11 @@ bool NativeReactNativeFeatureFlags::updateRuntimeShadowNodeReferencesOnCommitThr
 bool NativeReactNativeFeatureFlags::useFabricInterop(
     jsi::Runtime& /*runtime*/) {
   return ReactNativeFeatureFlags::useFabricInterop();
+}
+
+bool NativeReactNativeFeatureFlags::useJavaPreparedLayoutCacheAndroid(
+    jsi::Runtime& /*runtime*/) {
+  return ReactNativeFeatureFlags::useJavaPreparedLayoutCacheAndroid();
 }
 
 bool NativeReactNativeFeatureFlags::useNativeViewConfigsInBridgelessMode(

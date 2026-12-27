@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<5b0fdb0872dba3e33f77513fb7c885ae>>
+ * @generated SignedSource<<a10df1c641f4db160c089f35db8d0839>>
  */
 
 /**
@@ -19,7 +19,7 @@
 
 package com.facebook.react.internal.featureflags
 
-public open class ReactNativeFeatureFlagsOverrides_RNOSS_Canary_Android : ReactNativeFeatureFlagsDefaults() {
+public open class ReactNativeFeatureFlagsOverrides_RNOSS_Canary_Android : ReactNativeFeatureFlagsOverrides_RNOSS_Stable_Android() {
   // We could use JNI to get the defaults from C++,
   // but that is more expensive than just duplicating the defaults here.
 
@@ -27,13 +27,9 @@ public open class ReactNativeFeatureFlagsOverrides_RNOSS_Canary_Android : ReactN
 
   override fun enableFlushSync(): Boolean = true
 
-  override fun enableImperativeEvents(): Boolean = true
-
   override fun enableIntersectionObserverByDefault(): Boolean = true
 
   override fun enableResizeObserverByDefault(): Boolean = true
-
-  override fun enableSwiftUIBasedFilters(): Boolean = true
 
   override fun fixBorderlessRippleAndroid(): Boolean = true
 
@@ -42,6 +38,8 @@ public open class ReactNativeFeatureFlagsOverrides_RNOSS_Canary_Android : ReactN
   override fun fixTextInlineViewLineHeight(): Boolean = true
 
   override fun optimizedAnimatedPropUpdates(): Boolean = true
+
+  override fun serializeModalPresentationIOS(): Boolean = true
 
   override fun useNativeViewConfigsInBridgelessMode(): Boolean = true
 

@@ -11,6 +11,7 @@
 #import <react/renderer/components/iostextinput/TextInputComponentDescriptor.h>
 #import <react/renderer/textlayoutmanager/RCTAttributedTextUtils.h>
 #import <react/renderer/textlayoutmanager/TextLayoutManager.h>
+#import <react/utils/FollyConvert.h>
 
 #import <React/RCTBackedTextInputViewProtocol.h>
 #import <React/RCTLocalizedString.h>
@@ -51,15 +52,18 @@ static NSString *kEscapeKeyCode = @"\x1B";
 using namespace facebook::react;
 
 #if !TARGET_OS_OSX // [macOS]
-@protocol RCTBackedTextInputViewPendingEdit <NSObject>
+@protocol RCTBackedTextInputViewInternal <NSObject>
 - (void)rct_invalidatePendingTextInputEdit;
 - (void)rct_enqueueTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (void)rct_setHandlesInputSuggestions:(BOOL)handlesInputSuggestions;
+#endif
 @end
 
-@interface RCTUITextField (PendingTextInputEdit) <RCTBackedTextInputViewPendingEdit>
+@interface RCTUITextField (Internal) <RCTBackedTextInputViewInternal>
 @end
 
-@interface RCTUITextView (PendingTextInputEdit) <RCTBackedTextInputViewPendingEdit>
+@interface RCTUITextView (Internal) <RCTBackedTextInputViewInternal>
 @end
 
 @interface RCTTextInputComponentView () <
@@ -84,7 +88,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 @implementation RCTTextInputComponentView {
   TextInputShadowNode::ConcreteState::Shared _state;
 #if !TARGET_OS_OSX // [macOS]
-  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewPendingEdit> *_backedTextInputView;
+  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewInternal> *_backedTextInputView;
 #else // [macOS
   RCTPlatformView<RCTBackedTextInputViewProtocol> *_backedTextInputView;
 #endif // macOS]
@@ -313,8 +317,23 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     [self _setMultiline:newTextInputProps.multiline];
   }
 
-
 #if !TARGET_OS_OSX // [macOS]
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+  if (@available(iOS 18.4, *)) {
+    const auto &context = newTextInputProps.conversationContext;
+    if (context != oldTextInputProps.conversationContext || (context && !oldProps)) {
+      UIConversationContext *conversationContext =
+          context ? RCTTextInputConversationContextFromJSON(convertFollyDynamicToId(*context)) : nil;
+      _backedTextInputView.conversationContext = conversationContext;
+      // The keyboard reads the context on open, so notify UIKit if the input is already focused.
+      if (_backedTextInputView.isFirstResponder) {
+        [_backedTextInputView.inputDelegate conversationContext:conversationContext didChange:_backedTextInputView];
+      }
+    }
+    [_backedTextInputView rct_setHandlesInputSuggestions:newTextInputProps.onInsertInputSuggestion];
+  }
+#endif
+
   if (newTextInputProps.traits.autocapitalizationType != oldTextInputProps.traits.autocapitalizationType) {
     _backedTextInputView.autocapitalizationType =
         RCTUITextAutocapitalizationTypeFromAutocapitalizationType(newTextInputProps.traits.autocapitalizationType);
@@ -600,6 +619,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   _ghostTextPosition = 0;
 #endif // macOS]
   [_backedTextInputView resignFirstResponder];
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+  if (@available(iOS 18.4, *)) {
+    [_backedTextInputView rct_setHandlesInputSuggestions:NO];
+    _backedTextInputView.conversationContext = nil;
+  }
+#endif
 }
 
 #pragma mark - RCTBackedTextInputDelegate
@@ -962,6 +987,43 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   return YES;
 }
 // macOS]
+
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (void)textInputDidInsertInputSuggestion:(UIInputSuggestion *)suggestion API_AVAILABLE(ios(18.4))
+{
+  if (!_eventEmitter) {
+    return;
+  }
+
+  TextInputEventEmitter::InputSuggestionMetrics metrics;
+  if ([suggestion isKindOfClass:[UISmartReplySuggestion class]]) {
+    metrics.kind = TextInputEventEmitter::InputSuggestionKind::SmartReply;
+    metrics.smartReply = RCTStringFromNSString(((UISmartReplySuggestion *)suggestion).smartReply ?: @"");
+  } else {
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270000
+    if (@available(iOS 27.0, *)) {
+      if ([suggestion isKindOfClass:[UIPhotoSearchSuggestion class]]) {
+        UIPhotoSearchSuggestion *photoSearch = (UIPhotoSearchSuggestion *)suggestion;
+        auto toVector = [](NSArray<NSString *> *values) {
+          std::vector<std::string> result;
+          result.reserve(values.count);
+          for (NSString *value in values) {
+            result.push_back(RCTStringFromNSString(value));
+          }
+          return result;
+        };
+        metrics.kind = TextInputEventEmitter::InputSuggestionKind::PhotoSearch;
+        metrics.whoValues = toVector(photoSearch.whoValues);
+        metrics.whatValues = toVector(photoSearch.whatValues);
+        metrics.whereValues = toVector(photoSearch.whereValues);
+        metrics.whenValues = toVector(photoSearch.whenValues);
+      }
+    }
+#endif
+  }
+  static_cast<const TextInputEventEmitter &>(*_eventEmitter).onInsertInputSuggestion(metrics);
+}
+#endif
 
 #pragma mark - RCTBackedTextInputDelegate (UIScrollViewDelegate)
 
@@ -1495,9 +1557,10 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
 - (void)_setMultiline:(BOOL)multiline
 {
+  RCTPlatformView *containerView = _backedTextInputView.superview ?: self; // [macOS]
   [_backedTextInputView removeFromSuperview];
 #if !TARGET_OS_OSX // [macOS]
-  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewPendingEdit> *backedTextInputView =
+  RCTUIView<RCTBackedTextInputViewProtocol, RCTBackedTextInputViewInternal> *backedTextInputView =
       multiline ? [RCTUITextView new] : [RCTUITextField new];
 #else // [macOS
   RCTPlatformView<RCTBackedTextInputViewProtocol> *backedTextInputView = multiline ? [RCTWrappedTextView new] : [RCTUITextField new];
@@ -1505,7 +1568,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   backedTextInputView.frame = _backedTextInputView.frame;
   RCTCopyBackedTextInput(_backedTextInputView, backedTextInputView);
   _backedTextInputView = backedTextInputView;
-  [self addSubview:_backedTextInputView];
+  [containerView addSubview:_backedTextInputView];
 }
 
 #if !TARGET_OS_OSX // [macOS]

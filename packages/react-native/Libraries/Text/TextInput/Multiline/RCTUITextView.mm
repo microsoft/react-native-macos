@@ -19,6 +19,12 @@
 @end
 #endif // [macOS]
 
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+@interface RCTBackedTextViewDelegateAdapter (InputSuggestion) <UITextViewDelegate>
+@property (nonatomic, assign) BOOL handlesInputSuggestions;
+@end
+#endif
+
 @implementation RCTUITextView {
 #if !TARGET_OS_OSX // [macOS]
   UILabel *_placeholderView;
@@ -435,6 +441,19 @@ static RCTPlatformColor *defaultPlaceholderColor(void) // [macOS]
 }
 
 #if !TARGET_OS_OSX // [macOS]
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (void)rct_setHandlesInputSuggestions:(BOOL)handlesInputSuggestions
+{
+  if (_textInputDelegateAdapter.handlesInputSuggestions == handlesInputSuggestions) {
+    return;
+  }
+  _textInputDelegateAdapter.handlesInputSuggestions = handlesInputSuggestions;
+  // UIKit caches which optional methods its delegate implements.
+  [super setDelegate:nil];
+  [super setDelegate:_textInputDelegateAdapter];
+}
+#endif
+
 - (void)rct_invalidatePendingTextInputEdit
 {
   [_textInputDelegateAdapter invalidatePendingTextInputEdit];

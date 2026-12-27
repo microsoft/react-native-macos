@@ -45,7 +45,7 @@ flow-typed/
 packages/react-native/flow/
 
 [options]
-experimental.tslib_syntax=true
+experimental.strict_property_initialization=true
 builtin_lib=core-only
 
 emoji=true
@@ -121,4 +121,4 @@ untyped-import
 untyped-type-import
 
 [version]
-^0.346.0
+^0.349.0

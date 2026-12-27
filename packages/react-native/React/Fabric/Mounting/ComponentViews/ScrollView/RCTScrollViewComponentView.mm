@@ -9,7 +9,6 @@
 
 #import <React/RCTAssert.h>
 #import <React/RCTConstants.h>
-#import <React/RCTScrollEvent.h>
 #import <React/RCTSurfaceTouchHandler+Internal.h>
 #import <React/RCTUtils.h>
 
@@ -29,10 +28,6 @@
 #import "RCTVirtualViewContainerState.h"
 
 using namespace facebook::react;
-
-static NSString *kOnScrollEvent = @"onScroll";
-
-static NSString *kOnScrollEndEvent = @"onScrollEnded";
 
 static const CGFloat kClippingLeeway = 44.0;
 // Well past UIKit's fixed-duration `setContentOffset:animated:` animation.
@@ -65,32 +60,6 @@ static UIScrollViewIndicatorStyle RCTUIScrollViewIndicatorStyleFromProps(const S
   }
 }
 #endif // [macOS]
-
-// Once Fabric implements proper NativeAnimationDriver, this should be removed.
-// This is just a workaround to allow animations based on onScroll event.
-// This is only used to animate sticky headers in ScrollViews, and only the contentOffset and tag is used.
-// TODO: T116850910 [Fabric][iOS] Make Fabric not use legacy RCTEventDispatcher for native-driven AnimatedEvents
-static void
-RCTSendScrollEventForNativeAnimations_DEPRECATED(RCTUIScrollView *scrollView, NSInteger tag, NSString *eventName) // [macOS]
-{
-  if (ReactNativeFeatureFlags::cxxNativeAnimatedEnabled()) {
-    return;
-  }
-  static uint16_t coalescingKey = 0;
-  RCTScrollEvent *scrollEvent = [[RCTScrollEvent alloc] initWithEventName:eventName
-                                                                 reactTag:[NSNumber numberWithInt:tag]
-                                                  scrollViewContentOffset:scrollView.contentOffset
-                                                   scrollViewContentInset:scrollView.contentInset
-                                                    scrollViewContentSize:scrollView.contentSize
-                                                          scrollViewFrame:scrollView.frame
-                                                      scrollViewZoomScale:scrollView.zoomScale
-                                                                 userData:nil
-                                                            coalescingKey:coalescingKey];
-  NSDictionary *userInfo = [NSDictionary dictionaryWithObjectsAndKeys:scrollEvent, @"event", nil];
-  [[NSNotificationCenter defaultCenter] postNotificationName:RCTNotifyEventDispatcherObserversOfEvent_DEPRECATED
-                                                      object:nil
-                                                    userInfo:userInfo];
-}
 
 #if TARGET_OS_OSX // [macOS
 // AppKit works out where a view's layer goes, flipped or not, when the view's frame is set.
@@ -1108,6 +1077,8 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   // container frame after zoomScale reset (which may have mutated it in RTL).
   _contentSize = CGSizeZero;
   ((RCTEnhancedScrollView *)_scrollView).baseContentInset = RCTUIEdgeInsetsFromEdgeInsets(props.contentInset);
+  // The keyboard handler sets the vertical indicator inset directly, outside _props.
+  _scrollView.scrollIndicatorInsets = RCTUIEdgeInsetsFromEdgeInsets(props.scrollIndicatorInsets);
   // We set the default behavior to "never" so that iOS
   // doesn't do weird things to UIScrollView insets automatically
   // and keeps it as an opt-in behavior.
@@ -1190,8 +1161,6 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     if (_eventEmitter) {
       static_cast<const ScrollViewEventEmitter &>(*_eventEmitter).onScroll(scrollMetrics);
     }
-
-    RCTSendScrollEventForNativeAnimations_DEPRECATED(scrollView, self.tag, kOnScrollEvent);
   }
 
   [self _remountChildrenIfNeeded];
@@ -1253,7 +1222,6 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
     // ScrollView will not decelerate and `scrollViewDidEndDecelerating` will not be called.
     // `_isUserTriggeredScrolling` must be set to NO here.
     _isUserTriggeredScrolling = NO;
-    RCTSendScrollEventForNativeAnimations_DEPRECATED(scrollView, self.tag, kOnScrollEndEvent);
   }
 }
 
@@ -1279,8 +1247,6 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
   static_cast<const ScrollViewEventEmitter &>(*_eventEmitter).onMomentumScrollEnd([self _scrollViewMetrics]);
   [self _updateStateWithContentOffset];
   _isUserTriggeredScrolling = NO;
-
-  RCTSendScrollEventForNativeAnimations_DEPRECATED(scrollView, self.tag, kOnScrollEndEvent);
 }
 
 - (void)scrollViewDidEndScrollingAnimation:(RCTUIScrollView *)scrollView // [macOS]

@@ -18,6 +18,10 @@ let REMOVE_LEGACY_MODULE_INTEROP =
 let REMOVE_LEGACY_COMPONENT_INTEROP =
   ProcessInfo.processInfo.environment["RCT_REMOVE_LEGACY_COMPONENT_INTEROP"] == "1"
 
+// Compiles React Native's Perfetto integration, which records traces from the dev menu.
+// `RCT_ENABLE_PERFETTO=1 node scripts/ios-prebuild -s` downloads the Perfetto SDK it builds.
+let ENABLE_PERFETTO = ProcessInfo.processInfo.environment["RCT_ENABLE_PERFETTO"] == "1"
+
 /**
  This is the `Package.swift` file that allows to build React Native core using Swift PM.
  To build React Native, you need to follow these steps:
@@ -139,8 +143,15 @@ let reactFeatureFlags = RNTarget(
 let reactPerfLogger = RNTarget(
   name: .reactPerfLogger,
   path: "ReactCommon/reactperflogger",
-  excludedPaths: ["fusebox"],
+  excludedPaths: [ENABLE_PERFETTO ? "fusebox/tests" : "fusebox"],
   dependencies: [.reactDebug, .reactNativeDependencies]
+    + (ENABLE_PERFETTO ? [.perfetto, .hermesPrebuilt, .jsi] : [])
+)
+
+/// The Perfetto SDK, built only when ENABLE_PERFETTO is set.
+let perfetto = RNTarget(
+  name: .perfetto,
+  path: ".build/artifacts/perfetto/sdk"
 )
 
 /// React-logger.podspec
@@ -263,7 +274,11 @@ let reactPerformanceTimeline = RNTarget(
   name: .reactPerformanceTimeline,
   path: "ReactCommon/react/performance/timeline",
   excludedPaths: ["tests"],
-  dependencies: [.reactNativeDependencies, .reactFeatureFlags, .reactJsInspectorTracing, .reactPerfLogger]
+  dependencies: [.reactNativeDependencies, .reactFeatureFlags, .reactJsInspectorTracing, .reactPerfLogger],
+  defines: [
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED", to: "1", .when(configuration: BuildConfiguration.debug)),
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED_DEVONLY", to: "1", .when(configuration: BuildConfiguration.debug)),
+  ]
 )
 
 /// React-runtimescheduler.podspec
@@ -304,6 +319,7 @@ let reactRendererCss = RNTarget(
 let reactGraphicsApple = RNTarget(
   name: .reactGraphicsApple,
   path: "ReactCommon/react/renderer/graphics/platform/ios",
+  searchPaths: ["ReactCommon/react/renderer/graphics/platform/apple"],
   linkedFrameworks: ["CoreGraphics"],
   // [macOS] UIKit/AppKit linked conditionally for cross-compilation
   platformLinkerSettings: [
@@ -317,7 +333,7 @@ let reactGraphicsApple = RNTarget(
 let reactGraphics = RNTarget(
   name: .reactGraphics,
   path: "ReactCommon/react/renderer/graphics",
-  excludedPaths: ["platform", "tests"],
+  excludedPaths: ["platform", "tests", "iostests"],
   dependencies: [.reactNativeDependencies, .jsi, .reactJsiExecutor, .reactRendererDebug, .reactUtils, .reactGraphicsApple, .reactRendererCss]
 )
 
@@ -426,9 +442,11 @@ let reactCoreModules = RNTarget(
   path: "React/CoreModules",
   linkedFrameworks: ["Accessibility"],
   excludedPaths: ["PlatformStubs/RCTStatusBarManager.mm"],
-  dependencies: [.reactNativeDependencies, .jsi, .yoga, .reactTurboModuleCore, .reactFeatureFlags],
+  dependencies: [.reactNativeDependencies, .jsi, .yoga, .reactTurboModuleCore, .reactFeatureFlags]
+    + (ENABLE_PERFETTO ? [.reactPerfLogger] : []),
   defines: [
-    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED_DEVONLY", to: "1", .when(configuration: BuildConfiguration.debug))
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED", to: "1", .when(configuration: BuildConfiguration.debug)),
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED_DEVONLY", to: "1", .when(configuration: BuildConfiguration.debug)),
   ]
 )
 
@@ -440,7 +458,9 @@ let reactRuntime = RNTarget(
   excludedPaths: ["tests", "iostests", "platform"],
   dependencies: [.reactNativeDependencies, .jsi, .reactJsiExecutor, .reactCxxReact, .reactJsErrorHandler, .reactPerformanceTimeline, .reactUtils, .reactFeatureFlags, .reactJsInspector, .reactJsiTooling, .reactHermes, .reactRuntimeScheduler, .hermesPrebuilt],
   defines: [
-    CXXSetting.define("HERMES_ENABLE_DEBUGGER", to: "1", .when(configuration: BuildConfiguration.debug))
+    CXXSetting.define("HERMES_ENABLE_DEBUGGER", to: "1", .when(configuration: BuildConfiguration.debug)),
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED", to: "1", .when(configuration: BuildConfiguration.debug)),
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED_DEVONLY", to: "1", .when(configuration: BuildConfiguration.debug)),
   ]
 )
 
@@ -451,7 +471,8 @@ let reactRuntimeApple = RNTarget(
   excludedPaths: ["ReactCommon/RCTJscInstance.mm", "ReactCommon/metainternal"],
   dependencies: [.reactNativeDependencies, .jsi, .reactPerfLogger, .reactCxxReact, .rctDeprecation, .yoga, .reactRuntime, .reactRCTFabric, .reactCoreModules, .reactTurboModuleCore, .hermesPrebuilt, .reactUtils],
   defines: [
-    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED", to: "1", .when(configuration: BuildConfiguration.debug))
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED", to: "1", .when(configuration: BuildConfiguration.debug)),
+    CXXSetting.define("REACT_NATIVE_DEBUGGER_ENABLED_DEVONLY", to: "1", .when(configuration: BuildConfiguration.debug)),
   ]
 )
 
@@ -483,6 +504,7 @@ let reactFabric = RNTarget(
   excludedPaths: [
     "animated/tests",
     "animationbackend/tests",
+    "animationbackend/iostests",
     "animations/tests",
     "attributedstring/tests",
     "core/tests",
@@ -718,7 +740,7 @@ let reactRCTUIKit = RNTarget(
 // macOS]
 
 // MARK: Target list
-let targets = [
+var targets = [
   reactDebug,
   jsi,
   logger,
@@ -794,6 +816,9 @@ let targets = [
   reactRuntimeExecutor,
   reactRCTUIKit, // [macOS]
 ]
+if ENABLE_PERFETTO {
+  targets.append(perfetto)
+}
 
 // MARK: Package object
 
@@ -915,6 +940,7 @@ extension String {
   static let reactUtils = "React-utils"
   static let reactFeatureFlags = "React-featureflags"
   static let reactPerfLogger = "React-perflogger"
+  static let perfetto = "perfetto"
   static let reactJsInspectorNetwork = "React-jsinspectornetwork"
   static let reactRuntimeExecutor = "React-runtimeexecutor"
   static let reactOSCompat = "React-oscompat"
@@ -1028,6 +1054,8 @@ extension Target {
       (REMOVE_LEGACY_MODULE_INTEROP ? [.define("RCT_REMOVE_LEGACY_MODULE_INTEROP", to: "1")] : [])
       + (REMOVE_LEGACY_COMPONENT_INTEROP ? [.define("RCT_REMOVE_LEGACY_COMPONENT_INTEROP", to: "1")] : [])
 
+    let perfettoDefines: [CXXSetting] = ENABLE_PERFETTO ? [.define("WITH_PERFETTO", to: "1")] : []
+
     // Every target built through this factory is React Native's own, so RN_BUILDING
     // keeps the react/cxxstableapi guards inert for internal sources. cxxSettings are
     // per-target and are not inherited by packages that depend on React, so this does
@@ -1041,7 +1069,7 @@ extension Target {
         .define("RCT_REMOVE_LEGACY_ARCH", to: "1"),
         .define("HERMES_V1_ENABLED", to: "1"),
         .define("RN_BUILDING", to: "1"),
-      ] + legacyInteropDefines + defines + cxxCommonHeaderPaths
+      ] + legacyInteropDefines + perfettoDefines + defines + cxxCommonHeaderPaths
 
     return .target(
       name: name,

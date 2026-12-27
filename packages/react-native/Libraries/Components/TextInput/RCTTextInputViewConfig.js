@@ -89,6 +89,9 @@ const RCTTextInputViewConfig: PartialViewConfigWithoutName = {
     },
   },
   directEventTypes: {
+    topInsertInputSuggestion: {
+      registrationName: 'onInsertInputSuggestion',
+    },
     topScroll: {
       registrationName: 'onScroll',
     },
@@ -190,6 +193,8 @@ const RCTTextInputViewConfig: PartialViewConfigWithoutName = {
     tooltip: true,
     cursorColor: {process: require('../../StyleSheet/processColor').default},
     // macOS]
+    conversationContext: true,
+    onInsertInputSuggestion: true,
     ...ConditionallyIgnoredEventHandlers({
       onChange: true,
       onSelectionChange: true,

@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<39435989a7b708ece7f2bd31c9c9d113>>
+ * @generated SignedSource<<a3e84f25499078197606506f75119a9a>>
  */
 
 /**
@@ -27,8 +27,6 @@ public interface ReactNativeFeatureFlagsProvider {
 
   @DoNotStrip public fun cdpInteractionMetricsEnabled(): Boolean
 
-  @DoNotStrip public fun cxxNativeAnimatedEnabled(): Boolean
-
   @DoNotStrip public fun deferPreparedLayoutReactTagsToMountAndroid(): Boolean
 
   @DoNotStrip public fun deferTextInputTruncationIOS(): Boolean
@@ -46,6 +44,8 @@ public interface ReactNativeFeatureFlagsProvider {
   @DoNotStrip public fun enableAccumulatedUpdatesInRawPropsAndroid(): Boolean
 
   @DoNotStrip public fun enableAliasedTextRoleInheritance(): Boolean
+
+  @DoNotStrip public fun enableAnimatedTransformsInLayoutQueries(): Boolean
 
   @DoNotStrip public fun enableAsyncDiskCacheCheckInMultiSourceImageAndroid(): Boolean
 
@@ -71,6 +71,8 @@ public interface ReactNativeFeatureFlagsProvider {
 
   @DoNotStrip public fun enableFabricLogs(): Boolean
 
+  @DoNotStrip public fun enableFlexItemPercentMinMaxAgainstContainerInStrictMode(): Boolean
+
   @DoNotStrip public fun enableFlexboxAutoMinSizeInStrictMode(): Boolean
 
   @DoNotStrip public fun enableFlushSync(): Boolean
@@ -81,7 +83,13 @@ public interface ReactNativeFeatureFlagsProvider {
 
   @DoNotStrip public fun enableIOSTextBaselineOffsetPerLine(): Boolean
 
+  @DoNotStrip public fun enableIOSTextStorageWithoutNotifications(): Boolean
+
   @DoNotStrip public fun enableIOSViewClipToPaddingBox(): Boolean
+
+  @DoNotStrip public fun enableIOSViewNativeUniformBorder(): Boolean
+
+  @DoNotStrip public fun enableIdleTimerStopAndroid(): Boolean
 
   @DoNotStrip public fun enableImagePrefetchingAndroid(): Boolean
 
@@ -119,7 +127,11 @@ public interface ReactNativeFeatureFlagsProvider {
 
   @DoNotStrip public fun enableNativeCSSParsing(): Boolean
 
+  @DoNotStrip public fun enablePercentHeightAgainstDefiniteOwnerInStrictMode(): Boolean
+
   @DoNotStrip public fun enablePreallocatedPropsDiffOnInsertAndroid(): Boolean
+
+  @DoNotStrip public fun enablePreparedTextAccessibilityCharacterLocations(): Boolean
 
   @DoNotStrip public fun enablePreparedTextLayout(): Boolean
 
@@ -128,6 +140,8 @@ public interface ReactNativeFeatureFlagsProvider {
   @DoNotStrip public fun enableResizeObserverByDefault(): Boolean
 
   @DoNotStrip public fun enableSwiftUIBasedFilters(): Boolean
+
+  @DoNotStrip public fun enableTimerSleepAndroid(): Boolean
 
   @DoNotStrip public fun enableViewCulling(): Boolean
 
@@ -185,6 +199,8 @@ public interface ReactNativeFeatureFlagsProvider {
 
   @DoNotStrip public fun redBoxV2IOS(): Boolean
 
+  @DoNotStrip public fun serializeModalPresentationIOS(): Boolean
+
   @DoNotStrip public fun shouldPressibilityUseW3CPointerEventsForHover(): Boolean
 
   @DoNotStrip public fun shouldTriggerResponderTransferOnScrollAndroid(): Boolean
@@ -206,6 +222,8 @@ public interface ReactNativeFeatureFlagsProvider {
   @DoNotStrip public fun updateRuntimeShadowNodeReferencesOnCommitThread(): Boolean
 
   @DoNotStrip public fun useFabricInterop(): Boolean
+
+  @DoNotStrip public fun useJavaPreparedLayoutCacheAndroid(): Boolean
 
   @DoNotStrip public fun useNativeViewConfigsInBridgelessMode(): Boolean
 

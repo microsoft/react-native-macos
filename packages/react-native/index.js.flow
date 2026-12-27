@@ -167,6 +167,8 @@ export type {
   TextContentType,
   TextInputAndroidProps,
   TextInputInstance,
+  TextInputConversationContext,
+  TextInputInsertInputSuggestionEvent,
   TextInputIOSProps,
   TextInputProps,
   TextInputBlurEvent,

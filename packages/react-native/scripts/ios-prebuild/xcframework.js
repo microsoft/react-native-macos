@@ -4,11 +4,10 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
-
-/*:: import type {BuildFlavor} from './types'; */
 
 const {
   generateFBReactNativeSpecIOS,
@@ -25,10 +24,8 @@ const {createLogger, findFirst} = utils;
 
 const frameworkLog = createLogger('XCFramework');
 
-function resolveHermesHeaders(
-  buildFolder /*: string */,
-  required /*: boolean */,
-) /*: ?string */ {
+/** @type {(buildFolder: string, required: boolean) => string | null | undefined} */
+function resolveHermesHeaders(buildFolder, required) {
   const hermesArtifacts = path.join(buildFolder, 'artifacts', 'hermes');
   const baseInclude = path.join(hermesArtifacts, 'destroot', 'include');
   if (fs.existsSync(path.join(baseInclude, 'hermes', 'hermes.h'))) {
@@ -54,12 +51,12 @@ function resolveHermesHeaders(
 }
 
 function buildXCFrameworks(
-  rootFolder /*: string */,
-  buildFolder /*: string */,
-  frameworkFolders /*: Array<string> */,
-  buildType /*: BuildFlavor */,
-  identity /*: ?string */,
-  requireHermes /*: boolean */ = false,
+  /** @type {string} */ rootFolder,
+  /** @type {string} */ buildFolder,
+  /** @type {Array<string>} */ frameworkFolders,
+  /** @type {import('./types').BuildFlavor} */ buildType,
+  /** @type {string | null | undefined} */ identity,
+  /** @type {boolean} */ requireHermes = false,
 ) {
   // Let's run codegen for FBReactNativeSpec otherwise some headers will be missing
   generateFBReactNativeSpecIOS('.');
@@ -228,10 +225,8 @@ function buildXCFrameworks(
   }
 }
 
-function copySymbols(
-  outputPath /*:string*/,
-  frameworkFolders /*:Array<string>*/,
-) /*: Array<string> */ {
+/** @type {(outputPath: string, frameworkFolders: Array<string>) => Array<string>} */
+function copySymbols(outputPath, frameworkFolders) {
   frameworkLog('Copying symbols to symbols folder...');
   const targetArchFolders = fs
     .readdirSync(outputPath)
@@ -295,7 +290,7 @@ function copySymbols(
   return symbolicatedSlices;
 }
 
-function getArchsFromFramework(frameworkPath /*:string*/) {
+function getArchsFromFramework(/** @type {string} */ frameworkPath) {
   try {
     // [macOS
     return execFileSync('vtool', ['-show-build', frameworkPath])
@@ -312,8 +307,8 @@ function getArchsFromFramework(frameworkPath /*:string*/) {
 }
 
 function signXCFramework(
-  identity /*: string */,
-  xcframeworkPath /*: string */,
+  /** @type {string} */ identity,
+  /** @type {string} */ xcframeworkPath,
 ) {
   frameworkLog('Signing XCFramework...');
   // [macOS

@@ -20,6 +20,7 @@ import static com.facebook.react.uimanager.UIManagerHelper.PADDING_TOP_INDEX;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.AssetManager;
 import android.graphics.Point;
 import android.os.SystemClock;
 import android.view.View;
@@ -95,6 +96,7 @@ import com.facebook.react.uimanager.events.FabricEventDispatcher;
 import com.facebook.react.uimanager.events.RCTEventEmitter;
 import com.facebook.react.uimanager.events.SynchronousEventReceiver;
 import com.facebook.react.views.text.PreparedLayout;
+import com.facebook.react.views.text.PreparedLayoutCache;
 import com.facebook.react.views.text.ReactTextViewManager;
 import com.facebook.react.views.text.ReactTextViewManagerCallback;
 import com.facebook.react.views.text.ReactTypefaceUtils;
@@ -188,6 +190,10 @@ public class FabricUIManager
   private final ViewManagerRegistry mViewManagerRegistry;
 
   private final TextEffectRegistry mTextEffectRegistry = new TextEffectRegistry();
+  private volatile @Nullable ReactTextViewManagerCallback mReactTextViewManagerCallback = null;
+  private volatile boolean mReactTextViewManagerCallbackResolved = false;
+  private volatile @Nullable AssetManager mCachedAssets = null;
+  private volatile @Nullable PreparedLayoutCache mPreparedLayoutCache;
 
   private final BatchEventDispatchedListener mBatchEventDispatchedListener;
 
@@ -219,8 +225,6 @@ public class FabricUIManager
    * Catalyst instance is being destroyed, we should cease all operation here.
    */
   private volatile boolean mDestroyed = false;
-
-  private volatile boolean mDriveCxxAnimations = false;
 
   private @Nullable ViewTransitionSnapshotManager mViewTransitionSnapshotManager;
 
@@ -510,6 +514,13 @@ public class FabricUIManager
     mDestroyed = true;
     // Before the teardown hooks below, which can throw and would otherwise leak the context.
     TextLayoutManager.destroySpannableCache(mReactApplicationContext);
+    synchronized (this) {
+      PreparedLayoutCache preparedLayoutCache = mPreparedLayoutCache;
+      if (preparedLayoutCache != null) {
+        preparedLayoutCache.close();
+      }
+      mPreparedLayoutCache = null;
+    }
 
     mEventDispatcher.removeBatchEventDispatchedListener(mBatchEventDispatchedListener);
     mEventDispatcher.invalidate();
@@ -663,6 +674,28 @@ public class FabricUIManager
         null);
   }
 
+  private @Nullable ReactTextViewManagerCallback getReactTextViewManagerCallback() {
+    if (!mReactTextViewManagerCallbackResolved) {
+      ViewManager<?, ?> textViewManager =
+          mViewManagerRegistry.get(ReactTextViewManager.REACT_CLASS);
+      mReactTextViewManagerCallback =
+          textViewManager instanceof ReactTextViewManagerCallback
+              ? (ReactTextViewManagerCallback) textViewManager
+              : null;
+      mReactTextViewManagerCallbackResolved = true;
+    }
+    return mReactTextViewManagerCallback;
+  }
+
+  private AssetManager getCachedAssets() {
+    AssetManager assets = mCachedAssets;
+    if (assets == null) {
+      assets = mReactApplicationContext.getAssets();
+      mCachedAssets = assets;
+    }
+    return assets;
+  }
+
   @AnyThread
   @ThreadConfined(ANY)
   @UnstableReactNativeAPI
@@ -674,11 +707,8 @@ public class FabricUIManager
       float minHeight,
       float maxHeight,
       @Nullable float[] attachmentsPositions) {
-
-    ViewManager<?, ?> textViewManager = mViewManagerRegistry.get(ReactTextViewManager.REACT_CLASS);
-
     return TextLayoutManager.measureText(
-        mReactApplicationContext.getAssets(),
+        getCachedAssets(),
         ReactTypefaceUtils.getFontWeightAdjustment(mReactApplicationContext),
         attributedString,
         paragraphAttributes,
@@ -686,9 +716,7 @@ public class FabricUIManager
         getYogaMeasureMode(minWidth, maxWidth),
         getYogaSize(minHeight, maxHeight),
         getYogaMeasureMode(minHeight, maxHeight),
-        textViewManager instanceof ReactTextViewManagerCallback
-            ? (ReactTextViewManagerCallback) textViewManager
-            : null,
+        getReactTextViewManagerCallback(),
         attachmentsPositions,
         mTextEffectRegistry,
         mReactApplicationContext);
@@ -704,10 +732,8 @@ public class FabricUIManager
       float maxWidth,
       float minHeight,
       float maxHeight) {
-    ViewManager<?, ?> textViewManager = mViewManagerRegistry.get(ReactTextViewManager.REACT_CLASS);
-
     return TextLayoutManager.createPreparedLayout(
-        mReactApplicationContext.getAssets(),
+        getCachedAssets(),
         ReactTypefaceUtils.getFontWeightAdjustment(mReactApplicationContext),
         attributedString,
         paragraphAttributes,
@@ -715,9 +741,7 @@ public class FabricUIManager
         getYogaMeasureMode(minWidth, maxWidth),
         getYogaSize(minHeight, maxHeight),
         getYogaMeasureMode(minHeight, maxHeight),
-        textViewManager instanceof ReactTextViewManagerCallback
-            ? (ReactTextViewManagerCallback) textViewManager
-            : null,
+        getReactTextViewManagerCallback(),
         mTextEffectRegistry);
   }
 
@@ -752,6 +776,72 @@ public class FabricUIManager
         getYogaMeasureMode(minWidth, maxWidth),
         getYogaSize(minHeight, maxHeight),
         getYogaMeasureMode(minHeight, maxHeight));
+  }
+
+  private @Nullable PreparedLayoutCache getOrCreatePreparedLayoutCache() {
+    if (mDestroyed) {
+      return null;
+    }
+    PreparedLayoutCache cache = mPreparedLayoutCache;
+    if (cache == null) {
+      synchronized (this) {
+        if (mDestroyed) {
+          return null;
+        }
+        cache = mPreparedLayoutCache;
+        if (cache == null) {
+          cache = new PreparedLayoutCache();
+          mPreparedLayoutCache = cache;
+        }
+      }
+    }
+    return cache;
+  }
+
+  @AnyThread
+  @ThreadConfined(ANY)
+  private float[] prepareAndMeasureTextLayoutToCache(
+      long cacheId,
+      ReadableMapBuffer attributedString,
+      ReadableMapBuffer paragraphAttributes,
+      float minWidth,
+      float maxWidth,
+      float minHeight,
+      float maxHeight,
+      @Nullable long[] evictIds) {
+    PreparedLayoutCache cache = getOrCreatePreparedLayoutCache();
+    if (cache != null && evictIds != null) {
+      cache.removeAll(evictIds);
+    }
+    PreparedLayout preparedLayout =
+        prepareTextLayout(
+            attributedString, paragraphAttributes, minWidth, maxWidth, minHeight, maxHeight);
+    float[] measurements =
+        measurePreparedLayout(preparedLayout, minWidth, maxWidth, minHeight, maxHeight);
+    if (cache != null) {
+      cache.put(cacheId, preparedLayout);
+    }
+    return measurements;
+  }
+
+  @AnyThread
+  @ThreadConfined(ANY)
+  private @Nullable float[] measurePreparedLayoutById(
+      long cacheId, float minWidth, float maxWidth, float minHeight, float maxHeight) {
+    PreparedLayoutCache cache = mPreparedLayoutCache;
+    PreparedLayout preparedLayout = cache != null ? cache.get(cacheId) : null;
+    if (preparedLayout == null) {
+      return null;
+    }
+    return measurePreparedLayout(preparedLayout, minWidth, maxWidth, minHeight, maxHeight);
+  }
+
+  @AnyThread
+  @ThreadConfined(ANY)
+  private @Nullable PreparedLayout getPreparedLayoutFromCache(
+      long cacheId, @Nullable int[] reactTags, @Nullable long[] evictIds) {
+    PreparedLayoutCache cache = mPreparedLayoutCache;
+    return cache != null ? cache.getWithReactTags(cacheId, reactTags, evictIds) : null;
   }
 
   @UnstableReactNativeAPI
@@ -1339,10 +1429,12 @@ public class FabricUIManager
       UiThreadUtil.assertOnUiThread();
       EventEmitterWrapper eventEmitter = mMountingManager.getEventEmitter(surfaceId, reactTag);
       if (eventEmitter != null) {
-        // add() returns true only if there are no equivalent events already in the set
-        boolean firstEventForFrame =
-            mSynchronousEvents.add(new SynchronousEvent(surfaceId, reactTag, eventName));
-        if (firstEventForFrame) {
+        // Deduplicate coalescable events within the same frame, but never drop non-coalescable
+        // ones.
+        boolean shouldDispatch =
+            !canCoalesceEvent
+                || mSynchronousEvents.add(new SynchronousEvent(surfaceId, reactTag, eventName));
+        if (shouldDispatch) {
           eventEmitter.dispatchEventSynchronously(eventName, params, eventTimestamp);
         }
         return;
@@ -1541,7 +1633,6 @@ public class FabricUIManager
   // Called from Binding.cpp
   @AnyThread
   public void onAnimationStarted() {
-    mDriveCxxAnimations = true;
     if (ReactNativeFeatureFlags.disableIdleMountItemFrameCallbackRearmAndroid()) {
       // A C++ animation session may begin while the DISPATCH_UI frame callback is disarmed at
       // idle and no mount items are pending yet; re-arm it for the first tick.
@@ -1551,9 +1642,7 @@ public class FabricUIManager
 
   // Called from Binding.cpp
   @AnyThread
-  public void onAllAnimationsComplete() {
-    mDriveCxxAnimations = false;
-  }
+  public void onAllAnimationsComplete() {}
 
   @Override
   public Map<String, Long> getPerformanceCounters() {
@@ -1754,14 +1843,12 @@ public class FabricUIManager
         }
       }
 
-      // Drive any animations from C++.
-      if ((mDriveCxxAnimations || ReactNativeFeatureFlags.cxxNativeAnimatedEnabled())
-          && mBinding != null) {
-        mBinding.driveCxxAnimations();
-      }
-
-      if (mBinding != null) {
-        mBinding.drainPreallocateViewsQueue();
+      // Read mBinding once: invalidate() can null it from the ReactHost thread mid-frame.
+      FabricUIManagerBinding binding = mBinding;
+      if (binding != null) {
+        // Drive any animations from C++.
+        binding.driveCxxAnimations();
+        binding.drainPreallocateViewsQueue();
       }
 
       try {
@@ -1777,19 +1864,9 @@ public class FabricUIManager
         mIsMountingEnabled = false;
         throw ex;
       } finally {
-        // Keep the Choreographer armed while items remain pending or a C++ animation driver
-        // needs per-frame ticks from this callback (driveCxxAnimations and
-        // driveAnimationBackend run here). Queueing new items re-arms it via
-        // MountItemDispatcher.onItemsQueued, and onAnimationStarted re-arms it when the C++
-        // side begins an animation session. The two flags below drive animations from this
-        // callback unconditionally, so they disable the idle optimization entirely.
-        if (!ReactNativeFeatureFlags.disableIdleMountItemFrameCallbackRearmAndroid()
-            || mMountItemDispatcher.hasPendingItems()
-            || mDriveCxxAnimations
-            || ReactNativeFeatureFlags.cxxNativeAnimatedEnabled()
-            || ReactNativeFeatureFlags.useSharedAnimatedBackend()) {
-          schedule();
-        }
+        // C++ Native Animated drives animations from this callback every frame
+        // (driveCxxAnimations above), so keep the Choreographer armed.
+        schedule();
       }
 
       if (ReactNativeFeatureFlags.useSharedAnimatedBackend() && mBinding != null) {

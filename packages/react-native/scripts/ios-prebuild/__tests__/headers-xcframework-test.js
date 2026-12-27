@@ -28,7 +28,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 describe('buildDepsHeadersXcframework set-equality gate', () => {
-  let tmp /*: string */ = '';
+  let tmp: string = '';
   beforeEach(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deps-headers-test-'));
   });
@@ -36,7 +36,7 @@ describe('buildDepsHeadersXcframework set-equality gate', () => {
     fs.rmSync(tmp, {recursive: true, force: true});
   });
 
-  const mkHeaders = (namespaces /*: Array<string> */) => {
+  const mkHeaders = (namespaces: Array<string>) => {
     const dir = path.join(tmp, 'Headers');
     fs.mkdirSync(dir, {recursive: true});
     for (const ns of namespaces) {
@@ -74,7 +74,7 @@ describe('stubSlicesFromXcframework', () => {
   // The plist shape is a pure function of plutil's JSON; mock it so the
   // SupportedPlatform/Variant -> key mapping and the unknown-slice guard can be
   // tested without a real xcframework or macOS tooling.
-  const mockPlist = (obj /*: unknown */) =>
+  const mockPlist = (obj: unknown) =>
     mockExecFileSync.mockReturnValue(
       Buffer.from(JSON.stringify(obj) ?? '', 'utf8'),
     );

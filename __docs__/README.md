@@ -52,6 +52,7 @@ TODO: Explain the different components of React Native at a high level.
       - Layout
       - Mounting
       - [Animation Backend](../packages/react-native/ReactCommon/react/renderer/animationbackend/__docs__/AnimationBackend.md)
+        - [Animated transforms in layout queries](../packages/react-native/ReactCommon/react/renderer/animationbackend/__docs__/AnimatedTransformsInLayoutQueries.md)
       - [Native Animated](../packages/react-native/ReactCommon/react/renderer/animated/__docs__/NativeAnimated.md)
     - Native Modules / TurboModules
     - JS Runtime
@@ -60,6 +61,7 @@ TODO: Explain the different components of React Native at a high level.
       - Error handling
     - Developer Tools
       - React Native DevTools
+        - [Debugger Build Flags](../packages/react-native/ReactCommon/jsinspector-modern/__docs__/BuildFlags.md)
         - Infrastructure
           - [Inspector proxy protocol](../packages/dev-middleware/src/inspector-proxy/__docs__/README.md)
       - LogBox

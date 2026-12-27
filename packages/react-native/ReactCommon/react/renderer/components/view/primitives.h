@@ -137,7 +137,7 @@ enum class Cursor : uint8_t {
   SWResize,
   Text,
   Url,
-  VerticalText, // [macOS]
+  VerticalText,
   WResize,
   Wait,
   ZoomIn,

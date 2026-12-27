@@ -4,11 +4,10 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
-
-/*:: import type {BuildFlavor} from './types'; */
 
 const {
   findMatchingHermesVersion,
@@ -30,21 +29,25 @@ const {promisify} = require('node:util');
 const pipeline = promisify(stream.pipeline);
 
 const dependencyLog = createLogger('ReactNativeDependencies');
-const artifactExistenceCache /*: Map<string, boolean> */ = new Map();
+/** @type {Map<string, boolean>} */
+const artifactExistenceCache = new Map();
 
 /**
  * Downloads ReactNativeDependencies artifacts from the specified version and build type. If you want to specify a specific
  * version of ReactNativeDependencies, use the RN_DEP_VERSION environment variable. The path to the artifacts will be inside
  * the packages/react-native/third-party folder.
+ *
+ * @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>}
  */
 async function prepareReactNativeDependenciesArtifactsAsync(
-  version /*:string*/,
-  buildType /*: BuildFlavor */,
-) /*: Promise<string> */ {
+  version,
+  buildType,
+) {
   dependencyLog(`Preparing ReactNativeDependencies...`);
 
   // Create artifacts folder
-  const artifactsPath /*: string*/ = path.resolve(process.cwd(), 'third-party');
+  /** @type {string} */
+  const artifactsPath = path.resolve(process.cwd(), 'third-party');
 
   // Ensure that the artifacts folder exists
   fs.mkdirSync(artifactsPath, {recursive: true});
@@ -175,8 +178,10 @@ async function prepareReactNativeDependenciesArtifactsAsync(
   return artifactsPath;
 }
 
-async function getNightlyVersionFromNPM() /*: Promise<string> */ {
-  const npmResponse /*: Response */ = await fetch(
+/** @type {() => Promise<string>} */
+async function getNightlyVersionFromNPM() {
+  /** @type {Response} */
+  const npmResponse = await fetch(
     'https://registry.npmjs.org/react-native/nightly',
   );
 
@@ -192,16 +197,11 @@ async function getNightlyVersionFromNPM() /*: Promise<string> */ {
   return latestNightly;
 }
 
-/*::
-type ReactNativeDependenciesEngineSourceType =
-  | 'download_prebuild_tarball'
-  | 'download_prebuilt_nightly_tarball'
-*/
-
-const ReactNativeDependenciesEngineSourceTypes /*: {
+/** @type {{
   readonly DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
   readonly DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball"
-} */ = {
+}} */
+const ReactNativeDependenciesEngineSourceTypes = {
   DOWNLOAD_PREBUILD_TARBALL: 'download_prebuild_tarball',
   DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: 'download_prebuilt_nightly_tarball',
 };
@@ -211,10 +211,10 @@ const ReactNativeDependenciesEngineSourceTypes /*: {
  * Returns true if the artifacts are up to date, false otherwise.
  */
 function checkExistingVersion(
-  versionFilePath /*: string */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
+  /** @type {string} */ versionFilePath,
+  /** @type {string} */ version,
+  /** @type {import('./types').BuildFlavor} */ buildType,
+  /** @type {string} */ artifactsPath,
 ) {
   const resolvedVersion = `${version}-${buildType}`;
   const rndepXCFramework = path.join(
@@ -260,10 +260,8 @@ function checkExistingVersion(
   return false;
 }
 
-async function getTarballUrl(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>} */
+async function getTarballUrl(version, buildType) {
   const existingUrl = await findExistingTarballUrl(version, buildType);
   if (existingUrl != null) {
     return existingUrl;
@@ -272,10 +270,8 @@ async function getTarballUrl(
   return getTarballUrls(version, buildType)[0];
 }
 
-async function findExistingTarballUrl(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<?string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string | null | undefined>} */
+async function findExistingTarballUrl(version, buildType) {
   if (!isMavenArtifactVersionPublished(version)) {
     return null;
   }
@@ -289,10 +285,8 @@ async function findExistingTarballUrl(
   return null;
 }
 
-function getTarballUrls(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Array<string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Array<string>} */
+function getTarballUrls(version, buildType) {
   const namespace = 'com/facebook/react';
   return getMavenRepositoryUrls().map(
     mavenRepoUrl =>
@@ -300,10 +294,8 @@ function getTarballUrls(
   );
 }
 
-async function getNightlyTarballUrl(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<string>} */
+async function getNightlyTarballUrl(version, buildType) {
   const coordinate = 'react-native-artifacts';
   const artifactName = `reactnative-dependencies-${buildType.toLowerCase()}.tar.gz`;
 
@@ -318,17 +310,18 @@ async function getNightlyTarballUrl(
 
 /**
  * Checks if a ReactNativeDependencies artifact exists at the given URL using fetch instead of curl
+ *
+ * @type {(tarballUrl: string) => Promise<boolean>}
  */
-async function reactNativeDependenciesArtifactExists(
-  tarballUrl /*: string */,
-) /*: Promise<boolean> */ {
+async function reactNativeDependenciesArtifactExists(tarballUrl) {
   const cached = artifactExistenceCache.get(tarballUrl);
   if (cached != null) {
     return cached;
   }
 
   try {
-    const response /*: Response */ = await fetch(tarballUrl, {
+    /** @type {Response} */
+    const response = await fetch(tarballUrl, {
       method: 'HEAD',
     });
 
@@ -343,11 +336,10 @@ async function reactNativeDependenciesArtifactExists(
 
 /**
  * Determines the source type for ReactNativeDependencies based on availability
+ *
+ * @type {(version: string, buildType: import('./types').BuildFlavor) => Promise<'download_prebuild_tarball' | 'download_prebuilt_nightly_tarball'>}
  */
-async function reactNativeDependenciesSourceType(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-) /*: Promise<ReactNativeDependenciesEngineSourceType> */ {
+async function reactNativeDependenciesSourceType(version, buildType) {
   if ((await findExistingTarballUrl(version, buildType)) != null) {
     dependencyLog(`Using download prebuild ${buildType} tarball`);
     return ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL;
@@ -366,12 +358,13 @@ async function reactNativeDependenciesSourceType(
   return ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILT_NIGHTLY_TARBALL;
 }
 
+/** @type {(sourceType: 'download_prebuild_tarball' | 'download_prebuilt_nightly_tarball', version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function resolveSourceFromSourceType(
-  sourceType /*: ReactNativeDependenciesEngineSourceType */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
+  sourceType,
+  version,
+  buildType,
+  artifactsPath,
+) {
   switch (sourceType) {
     case ReactNativeDependenciesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL:
       return downloadPrebuildTarball(version, buildType, artifactsPath);
@@ -385,11 +378,8 @@ async function resolveSourceFromSourceType(
   }
 }
 
-async function downloadPrebuildTarball(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
+async function downloadPrebuildTarball(version, buildType, artifactsPath) {
   const url = await getTarballUrl(version, buildType);
   dependencyLog(`Using release tarball from URL: ${url}`);
   return downloadStableReactNativeDependencies(
@@ -399,11 +389,12 @@ async function downloadPrebuildTarball(
   );
 }
 
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function downloadPrebuiltNightlyTarball(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
-) /*: Promise<string> */ {
+  version,
+  buildType,
+  artifactsPath,
+) {
   const url = await getNightlyTarballUrl(version, buildType);
   dependencyLog(`Using nightly tarball from URL: ${url}`);
   return downloadReactNativeDependenciesTarball(
@@ -414,11 +405,12 @@ async function downloadPrebuiltNightlyTarball(
   );
 }
 
+/** @type {(version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>} */
 async function downloadStableReactNativeDependencies(
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
-) /*: Promise<string> */ {
+  version,
+  buildType,
+  artifactsPath,
+) {
   const tarballUrl = await getTarballUrl(version, buildType);
   return downloadReactNativeDependenciesTarball(
     tarballUrl,
@@ -430,13 +422,15 @@ async function downloadStableReactNativeDependencies(
 
 /**
  * Downloads a ReactNativeDependencies tarball using fetch instead of curl
+ *
+ * @type {(tarballUrl: string, version: string, buildType: import('./types').BuildFlavor, artifactsPath: string) => Promise<string>}
  */
 async function downloadReactNativeDependenciesTarball(
-  tarballUrl /*: string */,
-  version /*: string */,
-  buildType /*: BuildFlavor */,
-  artifactsPath /*: string */,
-) /*: Promise<string> */ {
+  tarballUrl,
+  version,
+  buildType,
+  artifactsPath,
+) {
   const destPath = buildType
     ? `${artifactsPath}/reactnative-dependencies-${version}-${buildType}.tar.gz`
     : `${artifactsPath}/reactnative-dependencies-${version}.tar.gz`;
@@ -454,7 +448,8 @@ async function downloadReactNativeDependenciesTarball(
         `Downloading ReactNativeDependencies tarball from ${tarballUrl}`,
       );
 
-      const response /*: Response */ = await fetch(tarballUrl);
+      /** @type {Response} */
+      const response = await fetch(tarballUrl);
 
       if (!response.ok) {
         throw new Error(
@@ -490,7 +485,7 @@ async function downloadReactNativeDependenciesTarball(
   return destPath;
 }
 
-function abort(message /*: string */) {
+function abort(/** @type {string} */ message) {
   dependencyLog(message, 'error');
   throw new Error(message);
 }

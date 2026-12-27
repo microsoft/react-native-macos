@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<be3732c618dcc2478e4795d1b064bd90>>
+ * @generated SignedSource<<395e9b9a27296d51539ce95cc63c8c59>>
  */
 
 /**
@@ -27,8 +27,6 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun cdpInteractionMetricsEnabled(): Boolean = false
 
-  override fun cxxNativeAnimatedEnabled(): Boolean = true
-
   override fun deferPreparedLayoutReactTagsToMountAndroid(): Boolean = false
 
   override fun deferTextInputTruncationIOS(): Boolean = false
@@ -47,7 +45,9 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableAliasedTextRoleInheritance(): Boolean = false
 
-  override fun enableAsyncDiskCacheCheckInMultiSourceImageAndroid(): Boolean = false
+  override fun enableAnimatedTransformsInLayoutQueries(): Boolean = false
+
+  override fun enableAsyncDiskCacheCheckInMultiSourceImageAndroid(): Boolean = true
 
   override fun enableBridgelessArchitecture(): Boolean = true
 
@@ -71,6 +71,8 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableFabricLogs(): Boolean = false
 
+  override fun enableFlexItemPercentMinMaxAgainstContainerInStrictMode(): Boolean = false
+
   override fun enableFlexboxAutoMinSizeInStrictMode(): Boolean = false
 
   override fun enableFlushSync(): Boolean = false
@@ -81,7 +83,13 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableIOSTextBaselineOffsetPerLine(): Boolean = false
 
+  override fun enableIOSTextStorageWithoutNotifications(): Boolean = true
+
   override fun enableIOSViewClipToPaddingBox(): Boolean = false
+
+  override fun enableIOSViewNativeUniformBorder(): Boolean = false
+
+  override fun enableIdleTimerStopAndroid(): Boolean = false
 
   override fun enableImagePrefetchingAndroid(): Boolean = false
 
@@ -93,7 +101,7 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableImmediateUpdateModeForScrollContentView(): Boolean = false
 
-  override fun enableImperativeEvents(): Boolean = false
+  override fun enableImperativeEvents(): Boolean = true
 
   override fun enableImperativeFocus(): Boolean = false
 
@@ -119,7 +127,11 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableNativeCSSParsing(): Boolean = false
 
+  override fun enablePercentHeightAgainstDefiniteOwnerInStrictMode(): Boolean = false
+
   override fun enablePreallocatedPropsDiffOnInsertAndroid(): Boolean = false
+
+  override fun enablePreparedTextAccessibilityCharacterLocations(): Boolean = false
 
   override fun enablePreparedTextLayout(): Boolean = true
 
@@ -127,7 +139,9 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun enableResizeObserverByDefault(): Boolean = false
 
-  override fun enableSwiftUIBasedFilters(): Boolean = false
+  override fun enableSwiftUIBasedFilters(): Boolean = true
+
+  override fun enableTimerSleepAndroid(): Boolean = false
 
   override fun enableViewCulling(): Boolean = false
 
@@ -185,6 +199,8 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
 
   override fun redBoxV2IOS(): Boolean = false
 
+  override fun serializeModalPresentationIOS(): Boolean = false
+
   override fun shouldPressibilityUseW3CPointerEventsForHover(): Boolean = false
 
   override fun shouldTriggerResponderTransferOnScrollAndroid(): Boolean = false
@@ -206,6 +222,8 @@ public open class ReactNativeFeatureFlagsDefaults : ReactNativeFeatureFlagsProvi
   override fun updateRuntimeShadowNodeReferencesOnCommitThread(): Boolean = false
 
   override fun useFabricInterop(): Boolean = true
+
+  override fun useJavaPreparedLayoutCacheAndroid(): Boolean = false
 
   override fun useNativeViewConfigsInBridgelessMode(): Boolean = false
 

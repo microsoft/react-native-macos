@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<f284a52a1c58d2e89878dda96dbe65a8>>
+ * @generated SignedSource<<61680bacc6de25d774aa8c906f0c4f8e>>
  */
 
 /**
@@ -52,11 +52,6 @@ class ReactNativeFeatureFlags {
   RN_EXPORT static bool cdpInteractionMetricsEnabled();
 
   /**
-   * Use a C++ implementation of Native Animated instead of the platform implementation.
-   */
-  RN_EXPORT static bool cxxNativeAnimatedEnabled();
-
-  /**
    * When enabled, cached PreparedLayout objects are shared across ParagraphShadowNodes without creating new JNI global references for differing React tags; new React tags are attached via a local JNI reference on mount.
    */
   RN_EXPORT static bool deferPreparedLayoutReactTagsToMountAndroid();
@@ -100,6 +95,11 @@ class ReactNativeFeatureFlags {
    * When enabled, a text fragment that sets either `role` or `accessibilityRole` (the two are aliases) inherits neither.
    */
   RN_EXPORT static bool enableAliasedTextRoleInheritance();
+
+  /**
+   * When enabled, layout queries (measure, measureInWindow, getBoundingClientRect, findNodeAtPoint) take into account the transforms that the Animation Backend applied to the mounted views without a ShadowTree commit, so that they match the mounted views.
+   */
+  RN_EXPORT static bool enableAnimatedTransformsInLayoutQueries();
 
   /**
    * Runs multi-source image disk-cache checks asynchronously on Android.
@@ -162,6 +162,11 @@ class ReactNativeFeatureFlags {
   RN_EXPORT static bool enableFabricLogs();
 
   /**
+   * Resolves a flex item's percentage minimum and maximum sizes against its container in strict layout conformance. When disabled, Yoga uses the container's owner during flex sizing.
+   */
+  RN_EXPORT static bool enableFlexItemPercentMinMaxAgainstContainerInStrictMode();
+
+  /**
    * Enables CSS Flexbox §4.5 automatic minimum sizing under strict layout conformance. When enabled, a flex item with an undefined main-axis `min-width`/`min-height` under strict conformance receives a content-derived minimum size (per spec) instead of an undefined (0) minimum. Defaults off so the behaviour can be ramped independently of strict conformance.
    */
   RN_EXPORT static bool enableFlexboxAutoMinSizeInStrictMode();
@@ -187,9 +192,24 @@ class ReactNativeFeatureFlags {
   RN_EXPORT static bool enableIOSTextBaselineOffsetPerLine();
 
   /**
+   * Lays text out on iOS with a text storage that posts no text storage notifications, so that measuring text on the JavaScript thread does not wait for an observer on the main queue.
+   */
+  RN_EXPORT static bool enableIOSTextStorageWithoutNotifications();
+
+  /**
    * iOS Views will clip to their padding box vs border box
    */
   RN_EXPORT static bool enableIOSViewClipToPaddingBox();
+
+  /**
+   * iOS Views draw a solid border with one width, one color and equal circular corners with Core Animation instead of a border image, also when the View does not clip its content.
+   */
+  RN_EXPORT static bool enableIOSViewNativeUniformBorder();
+
+  /**
+   * On Android, stop polling frame callbacks for JavaScript timers when the queue is empty.
+   */
+  RN_EXPORT static bool enableIdleTimerStopAndroid();
 
   /**
    * When enabled, Android will build and initiate image prefetch requests on ImageShadowNode::layout
@@ -282,9 +302,19 @@ class ReactNativeFeatureFlags {
   RN_EXPORT static bool enableNativeCSSParsing();
 
   /**
+   * Resolves percentage heights only against a definite owner height under strict layout conformance. When disabled, Yoga can resolve them against the available height of an indefinite owner.
+   */
+  RN_EXPORT static bool enablePercentHeightAgainstDefiniteOwnerInStrictMode();
+
+  /**
    * When enabled together with `enableAccumulatedUpdatesInRawPropsAndroid`, the Insert of a preallocated view only sends the difference between the props the view was preallocated with and the inserted props, instead of sending all props again on every Insert.
    */
   RN_EXPORT static bool enablePreallocatedPropsDiffOnInsertAndroid();
+
+  /**
+   * Expose accessibility character locations for prepared text on Android 14 and later.
+   */
+  RN_EXPORT static bool enablePreparedTextAccessibilityCharacterLocations();
 
   /**
    * Enables caching text layout artifacts for later reuse
@@ -305,6 +335,11 @@ class ReactNativeFeatureFlags {
    * When enabled, it will use SwiftUI for filter effects like blur on iOS.
    */
   RN_EXPORT static bool enableSwiftUIBasedFilters();
+
+  /**
+   * On Android, stop polling frame callbacks while JavaScript timers wait for a distant deadline.
+   */
+  RN_EXPORT static bool enableTimerSleepAndroid();
 
   /**
    * Enables View Culling: as soon as a view goes off screen, it can be reused anywhere in the UI and pieced together with other items to create new UI elements.
@@ -447,6 +482,11 @@ class ReactNativeFeatureFlags {
   RN_EXPORT static bool redBoxV2IOS();
 
   /**
+   * Queue overlapping iOS Modal presentations per presenting view controller until the active modal finishes dismissing.
+   */
+  RN_EXPORT static bool serializeModalPresentationIOS();
+
+  /**
    * Function used to enable / disable Pressibility from using W3C Pointer Events for its hover callbacks
    */
   RN_EXPORT static bool shouldPressibilityUseW3CPointerEventsForHover();
@@ -500,6 +540,11 @@ class ReactNativeFeatureFlags {
    * Should this application enable the Fabric Interop Layer for Android? If yes, the application will behave so that it can accept non-Fabric components and render them on Fabric. This toggle is controlling extra logic such as custom event dispatching that are needed for the Fabric Interop Layer to work correctly.
    */
   RN_EXPORT static bool useFabricInterop();
+
+  /**
+   * When enabled, PreparedLayout instances are stored in a Java-heap cache keyed by opaque ID (managed by C++ handle lifetime) rather than held via JNI global references.
+   */
+  RN_EXPORT static bool useJavaPreparedLayoutCacheAndroid();
 
   /**
    * When enabled, the native view configs are used in bridgeless mode.

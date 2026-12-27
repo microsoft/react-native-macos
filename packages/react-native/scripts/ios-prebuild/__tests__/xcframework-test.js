@@ -16,9 +16,9 @@ const SLICES = [
   'ios-arm64_x86_64-maccatalyst',
 ];
 
-const mockCalls /*: Array<string> */ = [];
+const mockCalls: Array<string> = [];
 const mockSignedSlices = new Set(['ios-arm64_x86_64-simulator']);
-const mockSliceOf = (p /*: string */) /*: ?string */ =>
+const mockSliceOf = (p: string): ?string =>
   SLICES.find(slice => p.split('/').includes(slice));
 
 jest.mock(
@@ -31,7 +31,7 @@ jest.mock('../headers-compose', () => ({
     mockCalls.push('emitReactFrameworkHeaders');
   }),
   buildReactNativeHeadersXcframework: jest.fn(
-    (dir /*: string */) => `${dir}/ReactNativeHeaders.xcframework`,
+    (dir: string) => `${dir}/ReactNativeHeaders.xcframework`,
   ),
 }));
 // [macOS
@@ -44,7 +44,7 @@ jest.mock('node:child_process', () => {
   const mockPath = require('node:path');
   return {
     // [macOS
-    execFileSync: jest.fn((file /*: string */, args /*: Array<string> */) => {
+    execFileSync: jest.fn((file: string, args: Array<string>) => {
       const command = [file, ...args].join(' ');
       mockCalls.push(command);
       const createMatch = command.match(/-output (\S+)/);
@@ -95,8 +95,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 describe('resolveHermesHeaders', () => {
-  let tmp /*: string */ = '';
-  let buildFolder /*: string */ = '';
+  let tmp: string = '';
+  let buildFolder: string = '';
 
   beforeEach(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xcframework-test-'));
@@ -149,11 +149,11 @@ describe('resolveHermesHeaders', () => {
 });
 
 describe('buildXCFrameworks symbol stripping', () => {
-  let tmp /*: string */ = '';
-  let buildFolder /*: string */ = '';
-  let frameworkFolders /*: Array<string> */ = [];
+  let tmp: string = '';
+  let buildFolder: string = '';
+  let frameworkFolders: Array<string> = [];
 
-  const xcframeworkPath = (buildType /*: string */) =>
+  const xcframeworkPath = (buildType: string) =>
     path.join(
       buildFolder,
       'output',
@@ -162,7 +162,7 @@ describe('buildXCFrameworks symbol stripping', () => {
       'React.xcframework',
     );
 
-  const sliceBinary = (buildType /*: string */, slice /*: string */) =>
+  const sliceBinary = (buildType: string, slice: string) =>
     slice.endsWith('maccatalyst')
       ? path.join(
           xcframeworkPath(buildType),
@@ -179,7 +179,7 @@ describe('buildXCFrameworks symbol stripping', () => {
           'React',
         );
 
-  const dSYMPath = (slice /*: string */) =>
+  const dSYMPath = (slice: string) =>
     path.join(tmp, 'products', slice, 'Products', 'React.framework.dSYM');
 
   const stripCalls = () => mockCalls.filter(c => c.startsWith('xcrun strip'));

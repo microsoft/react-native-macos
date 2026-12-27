@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @check-jsdoc
  * @flow
  * @format
  */
@@ -16,24 +17,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const semver = require('semver');
 
-/*::
-type HermesPolicy = 'legacy-default' | 'v1-default' | 'single';
-type HermesMetadataSelection = {
-  versionKey: string,
-  tagFile: string,
-};
-type HermesMetadata = {
-  ...HermesMetadataSelection,
-  version: string,
-};
-*/
-
 // Keep policy explicit so later release lines can change their default without
 // inferring it from a React Native package version or the available keys.
-function selectHermesMetadata(
-  policy /*: HermesPolicy */ = 'legacy-default',
-  hermesV1Enabled /*: ?string */,
-) /*: HermesMetadataSelection */ {
+/** @type {(policy?: 'legacy-default' | 'v1-default' | 'single', hermesV1Enabled?: string | null | undefined) => {versionKey: string, tagFile: string}} */
+function selectHermesMetadata(policy = 'legacy-default', hermesV1Enabled) {
   let useV1;
   switch (policy) {
     case 'legacy-default':
@@ -54,11 +41,12 @@ function selectHermesMetadata(
   return {versionKey, tagFile};
 }
 
+/** @type {(properties: string, policy?: 'legacy-default' | 'v1-default' | 'single', hermesV1Enabled?: string | null | undefined) => {version: string, versionKey: string, tagFile: string}} */
 function parseHermesMetadata(
-  properties /*: string */,
-  policy /*: HermesPolicy */ = 'legacy-default',
-  hermesV1Enabled /*: ?string */,
-) /*: HermesMetadata */ {
+  properties,
+  policy = 'legacy-default',
+  hermesV1Enabled,
+) {
   const {versionKey, tagFile} = selectHermesMetadata(policy, hermesV1Enabled);
   const entries = properties.split(/\r?\n/).filter(line => {
     const equals = line.indexOf('=');
@@ -79,10 +67,11 @@ function parseHermesMetadata(
   return {version, versionKey, tagFile};
 }
 
+/** @type {(policy?: 'legacy-default' | 'v1-default' | 'single', hermesV1Enabled?: string | null | undefined) => {version: string, versionKey: string, tagFile: string}} */
 function readHermesMetadata(
-  policy /*: HermesPolicy */ = 'legacy-default',
-  hermesV1Enabled /*: ?string */ = process.env.RCT_HERMES_V1_ENABLED,
-) /*: HermesMetadata */ {
+  policy = 'legacy-default',
+  hermesV1Enabled = process.env.RCT_HERMES_V1_ENABLED,
+) {
   const propertiesPath = path.resolve(
     __dirname,
     '../../sdks/hermes-engine/version.properties',
@@ -94,8 +83,26 @@ function readHermesMetadata(
   );
 }
 
+const numeric = '(?:0|[1-9][0-9]*)';
+const prerelease = `(?:${numeric}|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)`;
+const versionPattern = new RegExp(
+  `^${numeric}\\.${numeric}\\.${numeric}(?:-${prerelease}(?:\\.${prerelease})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
+);
+
+/** @type {(version: unknown) => string} */
+function validateHermesVersion(version) {
+  if (
+    typeof version !== 'string' ||
+    versionPattern.exec(version)?.[0] !== version
+  ) {
+    throw new Error('Hermes version must be an exact semantic version');
+  }
+  return version;
+}
+
 module.exports = {
   selectHermesMetadata,
   parseHermesMetadata,
   readHermesMetadata,
+  validateHermesVersion,
 };

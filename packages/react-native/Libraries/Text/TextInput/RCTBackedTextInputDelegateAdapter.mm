@@ -182,6 +182,9 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
 
 - (void)schedulePendingTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
 - (void)drainPendingTextInputEdit;
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+@property (nonatomic, assign) BOOL handlesInputSuggestions;
+#endif
 
 @end
 #else // [macOS
@@ -229,6 +232,25 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
   [_backedTextInputView removeTarget:self action:nil forControlEvents:UIControlEventEditingDidEndOnExit];
 #endif // [macOS]
 }
+
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (BOOL)respondsToSelector:(SEL)selector
+{
+  if (selector == @selector(textField:insertInputSuggestion:)) {
+    return _handlesInputSuggestions;
+  }
+  return [super respondsToSelector:selector];
+}
+
+- (void)textField:(__unused UITextField *)textField
+    insertInputSuggestion:(UIInputSuggestion *)suggestion API_AVAILABLE(ios(18.4))
+{
+  id<RCTBackedTextInputDelegate> textInputDelegate = _backedTextInputView.textInputDelegate;
+  if ([textInputDelegate respondsToSelector:@selector(textInputDidInsertInputSuggestion:)]) {
+    [textInputDelegate textInputDidInsertInputSuggestion:suggestion];
+  }
+}
+#endif
 
 #pragma mark - UITextFieldDelegate
 
@@ -534,6 +556,9 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
 
 - (void)schedulePendingTextInputEditWithRange:(NSRange)range replacementText:(NSString *)replacementText;
 - (void)drainPendingTextInputEdit;
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+@property (nonatomic, assign) BOOL handlesInputSuggestions;
+#endif
 
 @end
 #else // [macOS
@@ -571,6 +596,25 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
 
   return self;
 }
+
+#if TARGET_OS_IOS && !TARGET_OS_MACCATALYST && __IPHONE_OS_VERSION_MAX_ALLOWED >= 180400
+- (BOOL)respondsToSelector:(SEL)selector
+{
+  if (selector == @selector(textView:insertInputSuggestion:)) {
+    return _handlesInputSuggestions;
+  }
+  return [super respondsToSelector:selector];
+}
+
+- (void)textView:(__unused UITextView *)textView
+    insertInputSuggestion:(UIInputSuggestion *)suggestion API_AVAILABLE(ios(18.4))
+{
+  id<RCTBackedTextInputDelegate> textInputDelegate = _backedTextInputView.textInputDelegate;
+  if ([textInputDelegate respondsToSelector:@selector(textInputDidInsertInputSuggestion:)]) {
+    [textInputDelegate textInputDidInsertInputSuggestion:suggestion];
+  }
+}
+#endif
 
 #pragma mark - UITextViewDelegate
 
