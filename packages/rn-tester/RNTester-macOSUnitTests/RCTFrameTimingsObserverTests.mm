@@ -87,12 +87,14 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
 @property (nonatomic, strong, nullable) XCTestExpectation *expectation;
 @property (nonatomic) CFTimeInterval timestamp;
 @property (nonatomic) CFTimeInterval targetTimestamp;
+@property (nonatomic) NSUInteger tickCount;
 @end
 
 @implementation RCTFrameTimingsObserverTestTickTarget
 
 - (void)tick:(RCTPlatformDisplayLink *)displayLink
 {
+  self.tickCount++;
   if (self.expectation == nil) {
     return;
   }
@@ -162,6 +164,25 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
   [displayLink invalidate];
 
   XCTAssertGreaterThan(target.timestamp, resumeTime - 0.1);
+}
+
+- (void)testDisplayLinkDoesNotReplayMissedTicks
+{
+  RCTFrameTimingsObserverTestTickTarget *target = [RCTFrameTimingsObserverTestTickTarget new];
+  RCTPlatformDisplayLink *displayLink = [RCTPlatformDisplayLink displayLinkWithTarget:target selector:@selector(tick:)];
+  XCTestExpectation *firstTick = [self expectationWithDescription:@"First tick"];
+  target.expectation = firstTick;
+  [displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [self waitForExpectations:@[ firstTick ] timeout:2];
+
+  // Block the run loop for many frames, then stop new callbacks before it runs.
+  target.tickCount = 0;
+  [NSThread sleepForTimeInterval:0.5];
+  displayLink.paused = YES;
+  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+  [displayLink invalidate];
+
+  XCTAssertEqual(target.tickCount, 1U);
 }
 
 - (void)testStartAndStopAreIdempotent

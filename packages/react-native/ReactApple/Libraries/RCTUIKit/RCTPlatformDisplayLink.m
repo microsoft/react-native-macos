@@ -38,6 +38,9 @@
   CFTimeInterval _timestamp;
   CFTimeInterval _targetTimestamp;
   CFTimeInterval _lastOutputTimestamp;
+  CFTimeInterval _pendingTimestamp;
+  CFTimeInterval _pendingTargetTimestamp;
+  BOOL _isTickPending;
 }
 
 + (RCTPlatformDisplayLink *)displayLinkWithTarget:(id)target selector:(SEL)sel
@@ -188,20 +191,25 @@ static CVReturn RCTPlatformDisplayLinkCallBack(
 
   // Publish the timestamps on the run loop, together with the tick they belong
   // to, so that a later callback can't change them while the target reads them.
-  CFTimeInterval timestamp = 0;
-  CFTimeInterval targetTimestamp = 0;
-  [self getTimestamp:&timestamp targetTimestamp:&targetTimestamp forNow:now outputTime:outputTime];
+  [self getTimestamp:&_pendingTimestamp targetTimestamp:&_pendingTargetTimestamp forNow:now outputTime:outputTime];
+  if (_isTickPending) {
+    // Like CADisplayLink, don't replay the ticks that a busy run loop missed.
+    os_unfair_lock_unlock(&_lock);
+    return;
+  }
+  _isTickPending = YES;
   CFRunLoopRef cfRunLoop = [_runLoop getCFRunLoop];
   NSArray<NSRunLoopMode> *modes = [_modes copy];
   CFRunLoopPerformBlock(cfRunLoop, (__bridge CFArrayRef)modes, ^{
     @autoreleasepool {
       os_unfair_lock_lock(&self->_lock);
+      self->_isTickPending = NO;
       if (self->_runLoop == nil) {
         os_unfair_lock_unlock(&self->_lock);
         return;
       }
-      self->_timestamp = timestamp;
-      self->_targetTimestamp = targetTimestamp;
+      self->_timestamp = self->_pendingTimestamp;
+      self->_targetTimestamp = self->_pendingTargetTimestamp;
       os_unfair_lock_unlock(&self->_lock);
       [self tick];
     }
