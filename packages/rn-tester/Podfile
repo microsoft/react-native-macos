@@ -38,7 +38,7 @@ if USE_FRAMEWORKS
   use_frameworks! :linkage => linkage.to_sym
 end
 
-def pods(target_name, options = {})
+def pods(target_name, native_tabs: true) # [macOS] UITabBarController is not available on macOS
   project 'RNTesterPods.xcodeproj'
 
   fabric_enabled = ENV['RCT_NEW_ARCH_ENABLED'] == '1' # [macOS] Disable Fabric by default till macOS supports it
@@ -59,7 +59,7 @@ def pods(target_name, options = {})
   # RNTester native modules and components
   pod 'ScreenshotManager', :path => "NativeModuleExample"
   pod 'MyNativeView', :path => "NativeComponentExample"
-  pod 'RNTesterTabsIOS', :path => "RNTesterTabsIOS"
+  pod 'RNTesterTabsIOS', :path => "RNTesterTabsIOS" if native_tabs # [macOS]
   pod 'NativeCxxModuleExample', :path => "NativeCxxModuleExample"
 end
 
@@ -81,19 +81,19 @@ end
 # [macOS
 target 'RNTester-macOS' do
   platform :macos, min_macos_version_supported # [macOS]
-  pods('RNTester-macOS')
+  pods('RNTester-macOS', native_tabs: false)
 end
 
 target 'RNTester-macOSUnitTests' do
   platform :macos, min_macos_version_supported # [macOS]
-  pods('RNTester-macOSUnitTests')
+  pods('RNTester-macOSUnitTests', native_tabs: false)
   pod 'React-RCTTest', :path => "./RCTTest"
   pod 'OCMock', '~> 3.9.1'
 end
 
 target 'RNTester-macOSIntegrationTests' do
   platform :macos, min_macos_version_supported # [macOS]
-  pods('RNTester-macOSIntegrationTests')
+  pods('RNTester-macOSIntegrationTests', native_tabs: false)
   pod 'React-RCTTest', :path => "./RCTTest"
 end
 # macOS]
