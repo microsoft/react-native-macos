@@ -1,6 +1,6 @@
 {
   "name": "@react-native/virtualized-lists",
-  "version": "0.87.0-main",
+  "version": "0.88.2",
   "private": true,
   "description": "Virtualized lists for React Native.",
   "license": "MIT",
@@ -49,12 +49,12 @@
     "nullthrows": "^1.1.1"
   },
   "devDependencies": {
-    "react-test-renderer": "19.2.3"
+    "react-test-renderer": "19.3.0"
   },
   "peerDependencies": {
     "@types/react": "^19.2.0",
     "react": "*",
-    "react-native": "1000.0.0"
+    "react-native": "0.88.2"
   },
   "peerDependenciesMeta": {
     "@types/react": {

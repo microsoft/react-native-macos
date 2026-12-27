@@ -7,6 +7,7 @@
 
 #import "RCTScheduler.h"
 
+#import <React/RCTAssert.h>
 #import <React/RCTUIKit.h> // [macOS]
 #import <cxxreact/TraceSection.h>
 #import <react/featureflags/ReactNativeFeatureFlags.h>
@@ -262,6 +263,12 @@ class RCTAnimationChoreographer : public AnimationChoreographer {
 - (void)setupAnimationDriver:(const facebook::react::SurfaceHandler &)surfaceHandler
 {
   surfaceHandler.getMountingCoordinator()->setMountingOverrideDelegate(_animationDriver);
+}
+
+- (void)stopObservingLayoutAnimations
+{
+  RCTAssertMainQueue();
+  _uiRunLoopObserver.reset();
 }
 
 - (void)onAnimationStarted
