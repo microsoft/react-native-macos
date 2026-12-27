@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "babel-plugin-istanbul": "^7.0.0",
-    "hermes-parser": "0.36.1",
+    "flow-parser": "0.327.0",
     "istanbul-lib-coverage": "^3.2.0",
     "metro": "^0.87.0",
     "metro-babel-transformer": "^0.87.0"

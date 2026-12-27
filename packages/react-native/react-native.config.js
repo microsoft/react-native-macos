@@ -14,14 +14,16 @@
 import type {Command} from '@react-native-community/cli-types';
  */
 
-// React Native shouldn't be exporting itself like this, the Community Template should be be directly
-// depending on and injecting:
+// IMPORTANT: This is a routing file only. Do NOT add new command
+// definitions or implementations here.
+//
+// New CLI commands belong in @react-native/community-cli-plugin, and
+// may (temporarily) be imported and registered here.
+//
+// Future state: The Community Template should directly depend on and inject:
 // - @react-native-community/cli-platform-android
 // - @react-native-community/cli-platform-ios
 // - @react-native/community-cli-plugin
-// - codegen command should be inhoused into @react-native-community/cli
-//
-// This is a temporary workaround.
 
 const verbose = Boolean(process.env.DEBUG?.includes('react-native'));
 
@@ -102,39 +104,16 @@ try {
 }
 const {
   bundleCommand,
+  codegenCommand,
+  spmCommand,
   startCommand,
 } = require('@react-native/community-cli-plugin');
 
-// macOS]
-const commands /*: Array<Command> */ = [];
-
-commands.push(bundleCommand, startCommand);
-
-const codegenCommand /*: Command */ = {
-  name: 'codegen',
-  options: [
-    {
-      name: '--path <path>',
-      description: 'Path to the React Native project root.',
-      default: process.cwd(),
-    },
-    {
-      name: '--platform <string>',
-      description:
-        'Target platform. Supported values: "android", "ios", "all".',
-      default: 'all',
-    },
-    {
-      name: '--outputPath <path>',
-      description: 'Path where generated artifacts will be output to.',
-    },
-    {
-      name: '--source <string>',
-      description: 'Whether the script is invoked from an `app` or a `library`',
-      default: 'app',
-    },
-  ],
-  func: (argv, config, args) =>
+// The upstream commands resolve their scripts from `react-native`. Run the
+// copies in this package, which support macOS.
+const macosCodegenCommand /*: Command */ = {
+  ...codegenCommand,
+  func: (_argv, _config, args) =>
     require('./scripts/codegen/generate-artifacts-executor').execute(
       args.path,
       args.platform,
@@ -143,55 +122,10 @@ const codegenCommand /*: Command */ = {
     ),
 };
 
-commands.push(codegenCommand);
-
-const spmCommand /*: Command */ = {
-  name: 'spm [action]',
-  description:
-    'Set up or maintain Swift Package Manager support for the iOS/macOS app. ' +
-    'Actions: add, update, deinit, scaffold. With no action: add (or update ' +
-    'if SPM is already set up).',
+const macosSpmCommand /*: Command */ = {
+  ...spmCommand,
   options: [
-    {
-      name: '--version <string>',
-      description:
-        'React Native version (e.g. 0.80.0). Defaults to the version in node_modules/react-native/package.json.',
-    },
-    {
-      name: '--yes',
-      description: 'Skip the dirty-pbxproj confirmation prompt.',
-    },
-    {
-      name: '--xcodeproj <path>',
-      description:
-        '[add] Path to the .xcodeproj to inject SPM packages into ' +
-        '(disambiguates when several exist).',
-    },
-    {
-      name: '--productName <string>',
-      description:
-        '[add] App target to inject into (disambiguates when several exist).',
-    },
-    {
-      name: '--deintegrate',
-      description:
-        '[add] Run `pod deintegrate` and strip React Native from the Podfile ' +
-        'before injecting (CocoaPods → SwiftPM migration).',
-    },
-    {
-      name: '--artifacts <path>',
-      description:
-        '[advanced] Local artifact root containing complete debug/ and release/ slots.',
-    },
-    {
-      name: '--download <string>',
-      description:
-        '[advanced] Artifact download policy: auto (default), skip, or force.',
-    },
-    {
-      name: '--skipCodegen',
-      description: '[advanced] Skip the react-native codegen step.',
-    },
+    ...(spmCommand.options ?? []),
     {
       name: '--configCommand <json>',
       description:
@@ -229,8 +163,16 @@ const spmCommand /*: Command */ = {
     await require('./scripts/setup-apple-spm').main(passthrough);
   },
 };
+// macOS]
 
-commands.push(spmCommand);
+const commands /*: Array<Command> */ = [];
+
+commands.push(
+  bundleCommand,
+  startCommand,
+  macosSpmCommand, // [macOS]
+  macosCodegenCommand, // [macOS]
+);
 
 const config = {
   commands,

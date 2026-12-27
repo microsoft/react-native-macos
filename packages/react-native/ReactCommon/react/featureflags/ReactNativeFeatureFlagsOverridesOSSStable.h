@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #if defined(__APPLE__) // [macOS
 #include <TargetConditionals.h>
 #endif // macOS]
@@ -17,10 +19,6 @@ namespace facebook::react {
 
 class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlagsDefaults {
  public:
-  bool enableBridgelessArchitecture() override
-  {
-    return true;
-  }
 #if defined(__APPLE__) && TARGET_OS_OSX // [macOS
   bool enableImperativeFocus() override
   {

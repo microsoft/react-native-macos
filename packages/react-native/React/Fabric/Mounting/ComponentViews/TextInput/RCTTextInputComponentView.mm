@@ -13,6 +13,7 @@
 #import <react/renderer/textlayoutmanager/TextLayoutManager.h>
 
 #import <React/RCTBackedTextInputViewProtocol.h>
+#import <React/RCTLocalizedString.h>
 #import <React/RCTScrollViewComponentView.h>
 
 #if !TARGET_OS_OSX // [macOS]
@@ -395,10 +396,18 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 #if !TARGET_OS_OSX // [macOS]
   if (newTextInputProps.traits.keyboardType != oldTextInputProps.traits.keyboardType) {
     _backedTextInputView.keyboardType = RCTUIKeyboardTypeFromKeyboardType(newTextInputProps.traits.keyboardType);
+    // Without the call to reloadInputViews, the keyboard will not change until the textInput field (the first
+    // responder) loses and regains focus.
+    if (_backedTextInputView.isFirstResponder) {
+      [_backedTextInputView reloadInputViews];
+    }
   }
 
   if (newTextInputProps.traits.returnKeyType != oldTextInputProps.traits.returnKeyType) {
     _backedTextInputView.returnKeyType = RCTUIReturnKeyTypeFromReturnKeyType(newTextInputProps.traits.returnKeyType);
+    if (_backedTextInputView.isFirstResponder) {
+      [_backedTextInputView reloadInputViews];
+    }
   }
 
   if (newTextInputProps.traits.textContentType != oldTextInputProps.traits.textContentType) {
@@ -867,7 +876,9 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 {
   if (_eventEmitter) {
 #if !TARGET_OS_OSX // [macOS]
-    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll([self _textInputMetrics]);
+    auto metrics = [self _textInputMetrics];
+    metrics.responderIgnoreScroll = !(scrollView.isDragging || scrollView.isDecelerating);
+    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll(metrics);
 #else // [macOS
     static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll([self _textInputMetricsWithScrollView:scrollView]);
 #endif // macOS]
@@ -990,10 +1001,21 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   RCTTextInputHandleCommand(self, commandName, args);
 }
 
+#if TARGET_OS_TV
+- (UIView *)viewToFocus
+{
+  return _backedTextInputView;
+}
+#endif
+
 - (void)focus
 {
 #if !TARGET_OS_OSX // [macOS]
+#if TARGET_OS_TV
+  [super focus];
+#else
   [_backedTextInputView becomeFirstResponder];
+#endif
 #else // [macOS
   NSWindow *window = [_backedTextInputView window];
   NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
@@ -1085,25 +1107,25 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 {
   switch (returnKeyType) {
     case UIReturnKeyGo:
-      return @"Go";
+      return RCTLocalizedString("Go", "keyboard return key button label for go action");
     case UIReturnKeyNext:
-      return @"Next";
+      return RCTLocalizedString("Next", "keyboard return key button label for next action");
     case UIReturnKeySearch:
-      return @"Search";
+      return RCTLocalizedString("Search", "keyboard return key button label for search action");
     case UIReturnKeySend:
-      return @"Send";
+      return RCTLocalizedString("Send", "keyboard return key button label for send action");
     case UIReturnKeyYahoo:
-      return @"Yahoo";
+      return RCTLocalizedString("Yahoo", "keyboard return key button label for Yahoo");
     case UIReturnKeyGoogle:
-      return @"Google";
+      return RCTLocalizedString("Google", "keyboard return key button label for Google");
     case UIReturnKeyRoute:
-      return @"Route";
+      return RCTLocalizedString("Route", "keyboard return key button label for route action");
     case UIReturnKeyJoin:
-      return @"Join";
+      return RCTLocalizedString("Join", "keyboard return key button label for join action");
     case UIReturnKeyEmergencyCall:
-      return @"Emergency Call";
+      return RCTLocalizedString("Emergency Call", "keyboard return key button label for emergency call action");
     default:
-      return @"Done";
+      return RCTLocalizedString("Done", "keyboard return key button label for done action");
   }
 }
 

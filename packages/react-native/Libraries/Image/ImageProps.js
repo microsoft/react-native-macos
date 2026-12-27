@@ -332,6 +332,7 @@ export type ImagePropsBase = Readonly<{
   tooltip?: ?string,
 }>;
 
+/** @build-types emit-as-interface react-native-web compatibility */
 export type ImageProps = Readonly<{
   ...ImagePropsIOS,
   ...ImagePropsAndroid,

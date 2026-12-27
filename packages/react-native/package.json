@@ -30,12 +30,12 @@
   "main": "./index.js",
   "exports": {
     ".": {
-      "react-native-legacy-deep-imports": "./types/index.d.ts",
+      "react-native-legacy-deep-imports": "./types_DEPRECATED/index.d.ts",
       "types": "./types_generated/index.d.ts",
       "default": "./index.js"
     },
     "./Libraries/*": {
-      "react-native-legacy-deep-imports": "./Libraries/*.d.ts",
+      "react-native-legacy-deep-imports": "./types_DEPRECATED/Libraries/*.d.ts",
       "types": null,
       "default": "./Libraries/*.js"
     },
@@ -119,6 +119,7 @@
     "scripts/react-native-xcode.sh",
     "scripts/setup-apple-spm.js",
     "scripts/spm/**",
+    "scripts/xcode/asset-catalog.sh",
     "scripts/xcode/ccache-clang.sh",
     "scripts/xcode/ccache-clang++.sh",
     "scripts/xcode/ccache.conf",
@@ -130,7 +131,7 @@
     "src",
     "!src/private/testing",
     "third-party-podspecs",
-    "types",
+    "types_DEPRECATED",
     "types_generated",
     "!scripts/featureflags/**",
     "!scripts/ios-prebuild/**",
@@ -163,12 +164,11 @@
     "@react-native/virtualized-lists": "workspace:*",
     "anser": "^1.4.9",
     "ansi-regex": "^5.0.0",
-    "babel-plugin-syntax-hermes-parser": "0.36.1",
+    "flow-parser": "0.327.0",
     "base64-js": "^1.5.1",
-    "commander": "^12.0.0",
     "flow-enums-runtime": "^0.0.6",
     "glob": "^7.1.1",
-    "hermes-compiler": "250829098.0.13",
+    "hermes-compiler": "260318099.0.1",
     "invariant": "^2.2.4",
     "memoize-one": "^5.0.0",
     "metro": "^0.87.0",

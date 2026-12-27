@@ -85,7 +85,7 @@
  */
 
 const {isValidScriptPhaseId, isValidScriptPhaseName} = require('./spm-utils');
-const path = require('path');
+const path = require('node:path');
 
 /*:: import type {
   AutolinkedDep,
