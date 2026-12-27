@@ -18,7 +18,7 @@ static NSDictionary *RCTParseKeyboardNotification(NSNotification *notification);
 @interface RCTKeyboardObserver () <NativeKeyboardObserverSpec>
 @end
 
-#if !TARGET_OS_TV
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
 @interface UIResponder (RCTKeyboardObserver)
 - (void)reactCollectFirstResponder:(NSMutableArray<UIResponder *> *)firstResponders;
 @end
@@ -94,7 +94,7 @@ RCT_EXPORT_MODULE()
     [self sendEventWithName:@ #EVENT body:RCTParseKeyboardNotification(notification)]; \
   }
 
-#if !TARGET_OS_TV
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
 // UIKit can post a show notification with an empty end frame while no view is first responder, for example when the
 // window is resized. No keyboard can be shown then, so it is sent as the matching hide.
 - (void)keyboardWillShow:(NSNotification *)notification
@@ -135,7 +135,7 @@ IMPLEMENT_KEYBOARD_HANDLER(keyboardDidChangeFrame)
 
 @end
 
-#if !TARGET_OS_TV
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
 NS_INLINE NSDictionary *RCTRectDictionaryValue(CGRect rect)
 {
   return @{
