@@ -24,7 +24,6 @@
 #import "RCTInspectorUtils.h"
 #import "RCTJSThread.h"
 #import "RCTLog.h"
-#import "RCTPausedInDebuggerOverlayController.h"
 #import "RCTPerformanceLogger.h"
 #import "RCTReloadCommand.h"
 #import "RCTUtils.h"
@@ -86,11 +85,9 @@ static NSArray<NSString *> *moduleClassNames = @[
 static NSMutableArray<Class> *RCTModuleClasses;
 static dispatch_queue_t RCTModuleClassesSyncQueue;
 
-// [macOS
-/**
- * Make sure ModuleClassesSyncQueue is initialized before any referring functions are called.
- */
-static void RCTEnsureModuleClassesInitialized(void)
+// RCTGetModuleClasses may run before (or without) any RCTRegisterModule call, e.g. in
+// apps that register no legacy modules, so both entry points must initialize the registry.
+static void RCTEnsureModuleClassesRegistry()
 {
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
@@ -99,13 +96,12 @@ static void RCTEnsureModuleClassesInitialized(void)
         dispatch_queue_create("com.facebook.react.ModuleClassesSyncQueue", DISPATCH_QUEUE_CONCURRENT);
   });
 }
-// macOS]
 
 NSArray<Class> *RCTGetModuleClasses(void)
 {
-  // [macOS
-  RCTEnsureModuleClassesInitialized();
+  RCTEnsureModuleClassesRegistry();
 
+  // [macOS
 #if RCT_MODULE_NO_SELF_LOAD
   // When RCT_MODULE_NO_SELF_LOAD is enabled, modules don't self-register via +load
   // Add core React Native modules here instead
@@ -179,8 +175,7 @@ void RCTRegisterModule(Class moduleClass)
   if (RCTAreLegacyLogsEnabled() && ![getCoreModuleClasses() containsObject:[moduleClass description]]) {
     addModuleLoadedWithOldArch([moduleClass description]);
   }
-
-  RCTEnsureModuleClassesInitialized(); // [macOS]
+  RCTEnsureModuleClassesRegistry();
 
   RCTAssert(
       [moduleClass conformsToProtocol:@protocol(RCTBridgeModule)],
@@ -251,6 +246,13 @@ void RCTSetTurboModuleInteropBridgeProxyLogLevel(RCTBridgeProxyLoggingLevel logL
 }
 
 @implementation RCTBridge
+- (void)enqueueJSCall:(NSString *)module
+               method:(NSString *)method
+                 args:(NSArray *)args
+           completion:(__strong dispatch_block_t)completion
+{
+}
+
 - (void)registerSegmentWithId:(NSUInteger)segmentId path:(NSString *)path
 {
 }

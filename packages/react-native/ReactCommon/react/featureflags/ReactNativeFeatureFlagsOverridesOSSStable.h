@@ -25,9 +25,22 @@ class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlags
     return true;
   }
 #endif // macOS]
+
+  bool optimizedAnimatedPropUpdates() override
+  {
+    return true;
+  }
+
   bool useNativeViewConfigsInBridgelessMode() override
   {
     return true;
   }
+
+#if !defined(__APPLE__) || !TARGET_OS_OSX // [macOS]
+  bool useSharedAnimatedBackend() override
+  {
+    return true;
+  }
+#endif // [macOS]
 };
 } // namespace facebook::react

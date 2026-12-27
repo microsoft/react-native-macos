@@ -454,9 +454,7 @@ constructor(context: Context, private val fpsListener: FpsListener? = null) :
   }
 
   public override fun onDraw(canvas: Canvas) {
-    if (_overflow != Overflow.VISIBLE) {
-      BackgroundStyleApplicator.clipToPaddingBox(this, canvas)
-    }
+    BackgroundStyleApplicator.updatePaddingBoxClip(this, canvas, _overflow != Overflow.VISIBLE)
     super.onDraw(canvas)
   }
 
@@ -858,7 +856,10 @@ constructor(context: Context, private val fpsListener: FpsListener? = null) :
           velocityX
         }
 
-    if (pagingEnabled) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollX <= 0 && correctedVelocityX < 0) {
+      // From Android 12 the platform absorbs this fling; an overscroll here sticks on Android 14.
+      super.fling(correctedVelocityX)
+    } else if (pagingEnabled) {
       flingAndSnap(correctedVelocityX)
     } else if (scroller != null) {
       // FB SCROLLVIEW CHANGE

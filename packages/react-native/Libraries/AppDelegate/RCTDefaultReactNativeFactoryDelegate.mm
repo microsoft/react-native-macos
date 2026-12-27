@@ -15,8 +15,35 @@
 #endif
 
 #import <RCTAnimatedModuleProvider/RCTAnimatedModuleProvider.h>
+#import <React/RCTStatusBarAppearance.h>
 #import <react/featureflags/ReactNativeFeatureFlags.h>
 #import <react/nativemodule/defaults/DefaultTurboModules.h>
+
+#if !TARGET_OS_OSX // [macOS]
+@interface RCTRootViewController : UIViewController
+@end
+
+@implementation RCTRootViewController
+
+#if !TARGET_OS_TV
+- (UIStatusBarStyle)preferredStatusBarStyle
+{
+  return RCTStatusBarAppearance.style;
+}
+
+- (BOOL)prefersStatusBarHidden
+{
+  return RCTStatusBarAppearance.hidden;
+}
+
+- (UIStatusBarAnimation)preferredStatusBarUpdateAnimation
+{
+  return RCTStatusBarAppearance.updateAnimation;
+}
+#endif
+
+@end
+#endif // [macOS]
 
 @implementation RCTDefaultReactNativeFactoryDelegate {
   // C++ Native Animated provider, created once on first use (getTurboModule: may be called
@@ -29,7 +56,11 @@
 
 - (RCTPlatformViewController *)createRootViewController // [macOS]
 {
-  return [RCTPlatformViewController new]; // [macOS]
+#if !TARGET_OS_OSX // [macOS]
+  return [RCTRootViewController new];
+#else // [macOS
+  return [RCTPlatformViewController new];
+#endif // macOS]
 }
 
 - (void)setRootView:(RCTPlatformView *)rootView // [macOS

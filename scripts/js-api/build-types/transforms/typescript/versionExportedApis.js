@@ -412,7 +412,6 @@ function createVersionExportedApis(
         if (current.right && current.right.name) {
           fullName = '.' + current.right.name + fullName;
         }
-        // $FlowFixMe[prop-missing]
         // $FlowFixMe[incompatible-type]
         current = current.left;
       }

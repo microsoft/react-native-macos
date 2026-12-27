@@ -325,9 +325,6 @@ const Button: component(
       tooltip={tooltip}
       // macOS]
       touchSoundDisabled={touchSoundDisabled}
-      // $FlowFixMe[incompatible-exact]
-      // $FlowFixMe[prop-missing]
-      // $FlowFixMe[incompatible-type]
       ref={ref}>
       <View style={buttonStyles}>
         <Text style={textStyles} disabled={disabled}>

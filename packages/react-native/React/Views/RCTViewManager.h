@@ -21,6 +21,8 @@
 
 typedef void (^RCTViewManagerUIBlock)(RCTUIManager *uiManager, NSDictionary<NSNumber *, __kindof RCTPlatformView *> *viewRegistry); // [macOS]
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
+
 @interface RCTViewManager : NSObject <RCTBridgeModule>
 
 /**
@@ -138,3 +140,5 @@ RCT_REMAP_VIEW_PROPERTY(name, keyPath, type)
 CGFloat RCTJSONParseOnlyNumber(id json);
 
 @end
+
+#endif // RCT_REMOVE_LEGACY_COMPONENT_INTEROP

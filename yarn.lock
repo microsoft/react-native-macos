@@ -2330,28 +2330,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/plugin-transform-react-jsx-self@npm:^7.24.7":
-  version: 7.29.7
-  resolution: "@babel/plugin-transform-react-jsx-self@npm:7.29.7"
-  dependencies:
-    "@babel/helper-plugin-utils": "npm:^7.29.7"
-  peerDependencies:
-    "@babel/core": ^7.0.0-0
-  checksum: 10c0/288995f0fd0d61ab740a315fb56c8255eb87dd4a4ac2ac7d0fdd4ce173c3878200141e80da2db0e598c7b2a71e74e604afdbb4c8e14ae6e0527ce0b6294c03da
-  languageName: node
-  linkType: hard
-
-"@babel/plugin-transform-react-jsx-source@npm:^7.24.7":
-  version: 7.29.7
-  resolution: "@babel/plugin-transform-react-jsx-source@npm:7.29.7"
-  dependencies:
-    "@babel/helper-plugin-utils": "npm:^7.29.7"
-  peerDependencies:
-    "@babel/core": ^7.0.0-0
-  checksum: 10c0/a121899631e6d99b9e1b276acf736dbb77948a31f8eeeae67b89c8a4ab0f05e51ba64544baa06c286a2b9944f227244e15aac464e2313d286d0511fe51e27975
-  languageName: node
-  linkType: hard
-
 "@babel/plugin-transform-react-jsx@npm:^7.25.2":
   version: 7.29.7
   resolution: "@babel/plugin-transform-react-jsx@npm:7.29.7"
@@ -4720,6 +4698,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@expo-google-fonts/noto-color-emoji@npm:0.4.7":
+  version: 0.4.7
+  resolution: "@expo-google-fonts/noto-color-emoji@npm:0.4.7"
+  checksum: 10c0/1b9802ef401af8f9f9bda19016c331f7305cacfb49f87109403df4e2506b99d237b903a268a61ebe67d7eddb868d249d5f4ca6dfa4bf79b5edd17c8a04c9eb9b
+  languageName: node
+  linkType: hard
+
 "@expo/spawn-async@npm:^1.7.2":
   version: 1.8.0
   resolution: "@expo/spawn-async@npm:1.8.0"
@@ -6199,6 +6184,7 @@ __metadata:
     "@babel/types": "npm:^7.25.2"
     "@changesets/cli": "npm:^3.0.3"
     "@electron/packager": "npm:^20.0.0"
+    "@expo-google-fonts/noto-color-emoji": "npm:0.4.7"
     "@expo/spawn-async": "npm:^1.7.2"
     "@jest/create-cache-key-function": "npm:^29.7.0"
     "@jest/test-sequencer": "npm:^29.7.0"
@@ -6213,7 +6199,7 @@ __metadata:
     "@react-native/metro-babel-transformer": "workspace:*"
     "@react-native/metro-config": "workspace:*"
     "@tsconfig/node22": "npm:22.0.2"
-    "@types/react": "npm:^19.1.0"
+    "@types/react": "npm:^19.3.0"
     "@typescript-eslint/eslint-plugin": "npm:^8.59.2"
     "@typescript-eslint/parser": "npm:^8.59.2"
     "@yarnpkg/types": "npm:^4.0.1"
@@ -6225,6 +6211,7 @@ __metadata:
     connect: "npm:^3.6.5"
     debug: "npm:^4.4.0"
     deep-equal: "npm:1.1.1"
+    dejavu-fonts-ttf: "npm:2.37.3"
     eslint: "npm:^8.57.0"
     eslint-config-prettier: "npm:^8.5.0"
     eslint-plugin-babel: "npm:^5.3.1"
@@ -6239,12 +6226,12 @@ __metadata:
     eslint-plugin-redundant-undefined: "npm:^0.4.0"
     eslint-plugin-relay: "npm:^1.8.3"
     fb-dotslash: "npm:0.5.8"
-    flow-api-translator: "npm:0.336.0"
-    flow-bin: "npm:^0.338.0"
-    flow-eslint: "npm:0.336.0"
-    flow-estree: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
-    flow-transform: "npm:0.336.0"
+    flow-api-translator: "npm:0.340.0"
+    flow-bin: "npm:^0.342.0"
+    flow-eslint: "npm:0.340.0"
+    flow-estree: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
+    flow-transform: "npm:0.340.0"
     glob: "npm:^7.1.1"
     google-java-format: "npm:1.4.0"
     ini: "npm:^5.0.0"
@@ -6261,17 +6248,17 @@ __metadata:
     markdownlint-cli2: "npm:^0.23.3"
     markdownlint-rule-relative-links: "npm:^5.1.4"
     memfs: "npm:^4.38.2"
-    metro: "npm:^0.87.2"
-    metro-babel-register: "npm:^0.87.2"
-    metro-config: "npm:^0.87.2"
+    metro: "npm:^0.88.0"
+    metro-babel-register: "npm:^0.88.0"
+    metro-config: "npm:^0.88.0"
     metro-memory-fs: "npm:^0.82.5"
-    metro-transform-plugins: "npm:^0.87.2"
+    metro-transform-plugins: "npm:^0.88.0"
     micromatch: "npm:^4.0.4"
     node-fetch: "npm:^2.2.0"
     nullthrows: "npm:^1.1.1"
     pixelmatch: "npm:5.3.0"
     pngjs: "npm:7.0.0"
-    prettier: "npm:3.9.4"
+    prettier: "npm:3.10.0"
     react: "npm:19.3.0"
     react-test-renderer: "npm:19.3.0"
     rimraf: "npm:^3.0.2"
@@ -6279,7 +6266,7 @@ __metadata:
     signedsource: "npm:^2.0.0"
     supports-color: "npm:^7.1.0"
     temp-dir: "npm:^2.0.0"
-    tinybench: "npm:^4.1.0"
+    tinybench: "npm:^6.2.3"
     tinyglobby: "npm:^0.2.15"
     typescript: "npm:^6.0.3"
     ws: "npm:^7.5.10"
@@ -6330,8 +6317,6 @@ __metadata:
     "@babel/plugin-transform-private-property-in-object": "npm:^7.24.7"
     "@babel/plugin-transform-react-display-name": "npm:^7.24.7"
     "@babel/plugin-transform-react-jsx": "npm:^7.25.2"
-    "@babel/plugin-transform-react-jsx-self": "npm:^7.24.7"
-    "@babel/plugin-transform-react-jsx-source": "npm:^7.24.7"
     "@babel/plugin-transform-runtime": "npm:^7.24.7"
     "@babel/plugin-transform-shorthand-properties": "npm:^7.24.7"
     "@babel/plugin-transform-spread": "npm:^7.24.7"
@@ -6342,7 +6327,7 @@ __metadata:
     "@babel/template": "npm:^7.25.0"
     "@react-native/babel-plugin-codegen": "workspace:*"
     babel-plugin-transform-flow-enums: "npm:^0.0.2"
-    flow-parser: "npm:0.336.0"
+    flow-parser: "npm:0.340.0"
     react-refresh: "npm:^0.14.0"
   peerDependencies:
     "@babel/core": "*"
@@ -6384,13 +6369,13 @@ __metadata:
     "@babel/plugin-transform-nullish-coalescing-operator": "npm:^7.24.7"
     "@babel/plugin-transform-optional-chaining": "npm:^7.24.8"
     "@babel/preset-env": "npm:^7.25.3"
-    flow-estree: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
+    flow-estree: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
     glob: "npm:^7.1.1"
     invariant: "npm:^2.2.4"
     micromatch: "npm:^4.0.4"
     nullthrows: "npm:^1.1.1"
-    prettier: "npm:3.9.4"
+    prettier: "npm:3.10.0"
     rimraf: "npm:^3.0.2"
     tinyglobby: "npm:^0.2.15"
     yargs: "npm:^17.6.2"
@@ -6408,12 +6393,19 @@ __metadata:
     "@react-native/dev-middleware": "workspace:*"
     chalk: "npm:^4.0.0"
     commander: "npm:^12.0.0"
+    compression: "npm:^1.7.1"
+    connect: "npm:^3.6.5"
     debug: "npm:^4.4.0"
     invariant: "npm:^2.2.4"
-    metro: "npm:^0.87.2"
-    metro-config: "npm:^0.87.2"
-    metro-resolver: "npm:^0.87.2"
+    launch-editor: "npm:^2.9.1"
+    metro: "npm:^0.88.0"
+    metro-config: "npm:^0.88.0"
+    metro-resolver: "npm:^0.88.0"
+    nocache: "npm:^3.0.1"
+    open: "npm:^8.4.2"
+    pretty-format: "npm:^29.7.0"
     semver: "npm:^7.1.3"
+    ws: "npm:^7.5.10"
   peerDependencies:
     "@react-native-community/cli": "*"
     "@react-native/metro-config": "workspace:*"
@@ -6430,7 +6422,7 @@ __metadata:
   resolution: "@react-native/compatibility-check@workspace:packages/react-native-compatibility-check"
   dependencies:
     "@react-native/codegen": "workspace:*"
-    flow-remove-types: "npm:^2.336.0"
+    flow-remove-types: "npm:^2.340.0"
     rimraf: "npm:^3.0.2"
   languageName: unknown
   linkType: soft
@@ -6439,7 +6431,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-native/core-cli-utils@workspace:private/core-cli-utils"
   dependencies:
-    metro-babel-register: "npm:^0.87.2"
+    metro-babel-register: "npm:^0.88.0"
   languageName: unknown
   linkType: soft
 
@@ -6498,7 +6490,7 @@ __metadata:
     eslint-plugin-react: "npm:^7.37.5"
     eslint-plugin-react-hooks: "npm:^7.0.1"
     eslint-plugin-react-native: "npm:^5.0.0"
-    prettier: "npm:3.9.4"
+    prettier: "npm:3.10.0"
   peerDependencies:
     eslint: ^8.0.0 || ^9.0.0
     prettier: ">=2"
@@ -6520,8 +6512,8 @@ __metadata:
     "@babel/core": "npm:^7.25.2"
     "@babel/plugin-transform-flow-strip-types": "npm:^7.25.2"
     "@react-native/codegen": "workspace:*"
-    flow-eslint: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
+    flow-eslint: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
     make-dir: "npm:^2.1.0"
     pirates: "npm:^4.0.1"
     source-map-support: "npm:0.5.0"
@@ -6532,8 +6524,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-native/eslint-plugin@workspace:packages/eslint-plugin-react-native"
   dependencies:
-    flow-eslint: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
+    flow-eslint: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
   languageName: unknown
   linkType: soft
 
@@ -6541,11 +6533,14 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-native/fantom@workspace:private/react-native-fantom"
   dependencies:
+    "@expo-google-fonts/noto-color-emoji": "npm:0.4.7"
     babel-plugin-istanbul: "npm:^7.0.0"
-    flow-parser: "npm:0.336.0"
+    dejavu-fonts-ttf: "npm:2.37.3"
+    flow-parser: "npm:0.340.0"
     istanbul-lib-coverage: "npm:^3.2.0"
-    metro: "npm:^0.87.0"
-    metro-babel-transformer: "npm:^0.87.0"
+    metro: "npm:^0.88.0"
+    metro-babel-transformer: "npm:^0.88.0"
+    pngjs: "npm:7.0.0"
   peerDependencies:
     jest: ^29.7.0
     jest-snapshot: ^29.7.0
@@ -6588,7 +6583,7 @@ __metadata:
   dependencies:
     "@babel/core": "npm:^7.25.2"
     "@react-native/babel-preset": "workspace:*"
-    flow-parser: "npm:0.336.0"
+    flow-parser: "npm:0.340.0"
     nullthrows: "npm:^1.1.1"
   peerDependencies:
     "@babel/core": "*"
@@ -6601,8 +6596,7 @@ __metadata:
   dependencies:
     "@react-native/js-polyfills": "workspace:*"
     "@react-native/metro-babel-transformer": "workspace:*"
-    metro-config: "npm:^0.87.2"
-    metro-runtime: "npm:^0.87.2"
+    metro-config: "npm:^0.88.0"
   languageName: unknown
   linkType: soft
 
@@ -6610,7 +6604,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@react-native/new-app-screen@workspace:packages/new-app-screen"
   peerDependencies:
-    "@types/react": ^19.1.0
+    "@types/react": ^19.3.0
     react: "*"
     react-native: 1000.0.0
   peerDependenciesMeta:
@@ -6679,7 +6673,7 @@ __metadata:
     nullthrows: "npm:^1.1.1"
     react-test-renderer: "npm:19.3.0"
   peerDependencies:
-    "@types/react": ^19.2.0
+    "@types/react": ^19.3.0
     react: "*"
     react-native: 1000.0.0
   peerDependenciesMeta:
@@ -7120,6 +7114,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/connect@npm:^3.4.35":
+  version: 3.4.38
+  resolution: "@types/connect@npm:3.4.38"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10c0/2e1cdba2c410f25649e77856505cd60223250fa12dff7a503e492208dbfdd25f62859918f28aba95315251fd1f5e1ffbfca1e25e73037189ab85dd3f8d0a148c
+  languageName: node
+  linkType: hard
+
 "@types/debug@npm:^4.0.0":
   version: 4.1.13
   resolution: "@types/debug@npm:4.1.13"
@@ -7504,12 +7507,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react@npm:^19.1.0":
-  version: 19.2.17
-  resolution: "@types/react@npm:19.2.17"
+"@types/react@npm:^19.3.0":
+  version: 19.3.4
+  resolution: "@types/react@npm:19.3.4"
   dependencies:
     csstype: "npm:^3.2.2"
-  checksum: 10c0/bc2c4af96b3e480604424de70d5ebda90c5f4b485df471858c0bc2d7d70364b606ec3c4d8579f94f01aa0c6c0591f56bcf14cba5689f5eea4b74250ccdc3a232
+  checksum: 10c0/e064123fbae0fc1440a97737f1a54f344aae2d324f53822845c55fb2f11b5adfd55a93125200c70febbd14ee3018baf308c9c417e3a2c7179cfe9aad47a8173c
   languageName: node
   linkType: hard
 
@@ -7582,6 +7585,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/source-map@npm:0.5.2":
+  version: 0.5.2
+  resolution: "@types/source-map@npm:0.5.2"
+  checksum: 10c0/d5bc2d609ca82dbc66afcbd3dd8fe5eb6d552d38275e42f3fb60b3aebdfac4230a209149379f58a4647b816dda2944d03dba5b57f41476d2b3c5f1f2ab5810b6
+  languageName: node
+  linkType: hard
+
 "@types/ssri@npm:*":
   version: 7.1.5
   resolution: "@types/ssri@npm:7.1.5"
@@ -7637,6 +7647,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/ws@npm:^7.4.7":
+  version: 7.4.7
+  resolution: "@types/ws@npm:7.4.7"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10c0/f1f53febd8623a85cef2652949acd19d83967e350ea15a851593e3033501750a1e04f418552e487db90a3d48611a1cff3ffcf139b94190c10f2fd1e1dc95ff10
+  languageName: node
+  linkType: hard
+
 "@types/ws@npm:^8.5.10":
   version: 8.18.1
   resolution: "@types/ws@npm:8.18.1"
@@ -7666,6 +7685,15 @@ __metadata:
   dependencies:
     "@types/yargs-parser": "npm:*"
   checksum: 10c0/7578e333b8e3e60e96950fc3d90f75afa5f6612cbaa309813848a5bf198fd39bd6bf8d25f8fde7106c614686e24fd409403cc22166f5571c9fc1148fe147c0f5
+  languageName: node
+  linkType: hard
+
+"@types/yargs@npm:^17.0.35":
+  version: 17.0.35
+  resolution: "@types/yargs@npm:17.0.35"
+  dependencies:
+    "@types/yargs-parser": "npm:*"
+  checksum: 10c0/609557826a6b85e73ccf587923f6429850d6dc70e420b455bab4601b670bfadf684b09ae288bccedab042c48ba65f1666133cf375814204b544009f57d6eef63
   languageName: node
   linkType: hard
 
@@ -10896,6 +10924,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"dejavu-fonts-ttf@npm:2.37.3":
+  version: 2.37.3
+  resolution: "dejavu-fonts-ttf@npm:2.37.3"
+  checksum: 10c0/516e1b64c1b083f17f02d2a5e72d640b4cde714ccf70e01303d034a29dded7f875a3bdef6db7455d0d00f0612062fada5d8e43ef8a36d63d799e1a54ae8964e8
+  languageName: node
+  linkType: hard
+
 "depd@npm:2.0.0, depd@npm:~2.0.0":
   version: 2.0.0
   resolution: "depd@npm:2.0.0"
@@ -12633,31 +12668,31 @@ __metadata:
   languageName: node
   linkType: hard
 
-"flow-api-translator@npm:0.336.0":
-  version: 0.336.0
-  resolution: "flow-api-translator@npm:0.336.0"
+"flow-api-translator@npm:0.340.0":
+  version: 0.340.0
+  resolution: "flow-api-translator@npm:0.340.0"
   dependencies:
     "@babel/code-frame": "npm:^7.16.0"
     "@typescript-eslint/parser": "npm:8.38.0"
     "@typescript-eslint/visitor-keys": "npm:8.38.0"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-eslint: "npm:0.336.0"
-    flow-estree: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
-    flow-transform: "npm:0.336.0"
+    flow-eslint: "npm:0.340.0"
+    flow-estree: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
+    flow-transform: "npm:0.340.0"
     typescript: "npm:5.3.2"
   peerDependencies:
     prettier: ^3.0.0
-  checksum: 10c0/a31e91db1eb0ec451c7444a9c427caba3ff9993582fc6da448dce90c15135818a5053b2af2e03a4301a9a00296c28bfcb0f336cdd1110873f2abb94bd2d3a24f
+  checksum: 10c0/d8ba8de76bba6596fbf297a73caae39441c5d957734b37ea6e33af0524d02f7634fcf6aabdd2d4b3528732110b42952763b80cd42eec7a14a0a6bee9f81b940e
   languageName: node
   linkType: hard
 
-"flow-bin@npm:^0.338.0":
-  version: 0.338.0
-  resolution: "flow-bin@npm:0.338.0"
+"flow-bin@npm:^0.342.0":
+  version: 0.342.0
+  resolution: "flow-bin@npm:0.342.0"
   bin:
     flow: cli.js
-  checksum: 10c0/106fd0420c1d1fa6e02bcb5e218d24295e5ff9e12baeac5e8e82d8ef4c360a0d57e7193ce47780863c0ded2e5971c104f700d0bd5d110e3e92c04781fbdfdb41
+  checksum: 10c0/b238143acbd60115fe43c7915e7ded99c70f841230bbe1dcd6cdbf84f14ad7e4a4227aaa55f001292e5dde49bac27d578ce8cdfe5e64360b3751e8f6f470aad5
   languageName: node
   linkType: hard
 
@@ -12668,28 +12703,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"flow-eslint@npm:0.336.0":
-  version: 0.336.0
-  resolution: "flow-eslint@npm:0.336.0"
+"flow-eslint@npm:0.340.0":
+  version: 0.340.0
+  resolution: "flow-eslint@npm:0.340.0"
   dependencies:
     esrecurse: "npm:^4.3.0"
-    flow-estree: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
-  checksum: 10c0/ca10a800940dcb2a2085e1f36b9fd5a5fd18ef93e35a4fdec756d54ea224b5c3fd27ed7683f69fe2a2e04335087e64d5beed93d56b66230abdb2a62a8f2e3c71
+    flow-estree: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
+  checksum: 10c0/fce84d2b542904fa71fd1bb3842784f216492174bc160c8ef5fde1582d2c5c138a93419c7c7d5eea19ec254c48193ee0ce10e243516c209564a0519937eaa718
   languageName: node
   linkType: hard
 
-"flow-estree@npm:0.327.0":
-  version: 0.327.0
-  resolution: "flow-estree@npm:0.327.0"
-  checksum: 10c0/a6e62d4855e6d1096a3f45efbeb566afa8183cf4bc2beee8bb61dc6e2ab63982014a2dccd88ca23f1f06ace1b7e5dc0d00fa366af5d1fc9ff81d469b9a3cf30e
-  languageName: node
-  linkType: hard
-
-"flow-estree@npm:0.336.0":
-  version: 0.336.0
-  resolution: "flow-estree@npm:0.336.0"
-  checksum: 10c0/34123f04431bc7d5f0e62cf1606224e1a9a4f2f78faaee21ff9a7ad8119a6bab71f434e609667a94f10af8784c9532396a94e4de8cfbafc9fd8732aa52368c7f
+"flow-estree@npm:0.340.0":
+  version: 0.340.0
+  resolution: "flow-estree@npm:0.340.0"
+  checksum: 10c0/3f62b7e47d1b1c0a94e84916869bdeaf1f669e4fd3718df16a738ee1a80a6bbd5eb162f4a6649a1d9bb660ccf969d75138b27ae087622d18bf7eca857aad5587
   languageName: node
   linkType: hard
 
@@ -12700,12 +12728,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"flow-parser@npm:0.336.0":
-  version: 0.336.0
-  resolution: "flow-parser@npm:0.336.0"
+"flow-parser@npm:0.340.0":
+  version: 0.340.0
+  resolution: "flow-parser@npm:0.340.0"
   dependencies:
-    flow-estree: "npm:0.336.0"
-  checksum: 10c0/a6cadc33838dceaf9f3f7b1c36a59c3404d28a0050a08c2606eaaa854bfe7089436a6abc84fd87e1ef66efdf1484baf30ce046c78caee54c6b227a59fa95d7e1
+    flow-estree: "npm:0.340.0"
+  checksum: 10c0/b3bd76c1999dfb7e85a8fa9e961a6bf04247cd74d8eaf52e93801fdbf0be5a192892ed9d9e21ff9e9c41b113fb70ed47a9868905dc2711e3496d2dd81b7902d5
   languageName: node
   linkType: hard
 
@@ -12718,7 +12746,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"flow-remove-types@npm:^2.336.0":
+"flow-remove-types@npm:^2.340.0":
   version: 2.349.0
   resolution: "flow-remove-types@npm:2.349.0"
   dependencies:
@@ -12728,26 +12756,26 @@ __metadata:
     source-map-support: "npm:^0.5.21"
     vlq: "npm:^0.2.1"
   bin:
-    flow-node: flow-node
-    flow-remove-types: flow-remove-types
+    flow-node: ./flow-node
+    flow-remove-types: ./flow-remove-types
   checksum: 10c0/119b114c5c06174026c7ff8527c87426096b30b18cc294c7d113c40993e3434584957161575169336fe7e2053399207d09828b84521c72720ce6573801ec4b2e
   languageName: node
   linkType: hard
 
-"flow-transform@npm:0.336.0":
-  version: 0.336.0
-  resolution: "flow-transform@npm:0.336.0"
+"flow-transform@npm:0.340.0":
+  version: 0.340.0
+  resolution: "flow-transform@npm:0.340.0"
   dependencies:
     "@babel/code-frame": "npm:^7.16.0"
     esquery: "npm:^1.4.0"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-eslint: "npm:0.336.0"
-    flow-estree: "npm:0.336.0"
-    flow-parser: "npm:0.336.0"
+    flow-eslint: "npm:0.340.0"
+    flow-estree: "npm:0.340.0"
+    flow-parser: "npm:0.340.0"
     string-width: "npm:4.2.3"
   peerDependencies:
     prettier: ^3.0.0
-  checksum: 10c0/bcadaf710fd9013b4db599710ae02864a24b5b678f390a8e99c1d0c6fe4c9debb48e9bc02df4c0426764f6995b2056a1ae6c5f52e46f5e0a6d8cc5f8729479f5
+  checksum: 10c0/aacba6c1a190f68770de90743832cc533f69bf59bf159c4295f2e8bdd53547f272c4576c8ede5f020e7b72fac0cdd66732aa447f32accceada8743cb3749ac00
   languageName: node
   linkType: hard
 
@@ -15673,13 +15701,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lodash.throttle@npm:^4.1.1":
-  version: 4.1.1
-  resolution: "lodash.throttle@npm:4.1.1"
-  checksum: 10c0/14628013e9e7f65ac904fc82fd8ecb0e55a9c4c2416434b1dd9cf64ae70a8937f0b15376a39a68248530adc64887ed0fe2b75204b2c9ec3eea1cb2d66ddd125d
-  languageName: node
-  linkType: hard
-
 "lodash.uniq@npm:^4.5.0":
   version: 4.5.0
   resolution: "lodash.uniq@npm:4.5.0"
@@ -16317,9 +16338,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-babel-register@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-babel-register@npm:0.87.4"
+"metro-babel-register@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-babel-register@npm:0.88.2"
   dependencies:
     "@babel/core": "npm:^7.25.2"
     "@babel/plugin-proposal-export-namespace-from": "npm:^7.18.9"
@@ -16331,74 +16352,75 @@ __metadata:
     babel-plugin-transform-flow-enums: "npm:^0.0.2"
     escape-string-regexp: "npm:^1.0.5"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-parser: "npm:0.336.0"
-  checksum: 10c0/520d0b5d51e6e0fa573bbd40b9c8ae3e22af4b6e78cbcb95d1004976f1cfa159537da0e22660b3bd58c7f810ecf38d79ca76ca8a9973777e3070592793f70c50
+    flow-parser: "npm:0.340.0"
+  checksum: 10c0/b026ab365d3211109e0b81261386b384d7ca66b563a32904d12e0c27324397428f3401b7195ba4c4e5d34e089c09015c50425805e732f77ef92642731bea3495
   languageName: node
   linkType: hard
 
-"metro-babel-transformer@npm:0.87.4, metro-babel-transformer@npm:^0.87.0":
-  version: 0.87.4
-  resolution: "metro-babel-transformer@npm:0.87.4"
+"metro-babel-transformer@npm:0.88.2, metro-babel-transformer@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-babel-transformer@npm:0.88.2"
   dependencies:
     "@babel/core": "npm:^7.25.2"
+    "@babel/types": "npm:^7.29.8"
+    "@types/babel__core": "npm:^7.1.14"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-parser: "npm:0.336.0"
-    metro-cache-key: "npm:0.87.4"
+    flow-parser: "npm:0.340.0"
+    metro-cache-key: "npm:0.88.2"
     nullthrows: "npm:^1.1.1"
-  checksum: 10c0/2b07548c8447ab99a560c24858ededc81fb6ee48fd7dcd689315c0ddd1a3845eed8680afd48d24d4fe2a6290862066ccea5fa7a12f9c278e547562b09457ff3d
+  checksum: 10c0/769e1b76e9e48f96d5c56ccc651227ccabe3e08168b2e833f38c857a95d86881bcf4be81100312e7c7549bc20f45792ee3e1eb3ad11bf2c7fabc524173d1dc46
   languageName: node
   linkType: hard
 
-"metro-cache-key@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-cache-key@npm:0.87.4"
+"metro-cache-key@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-cache-key@npm:0.88.2"
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10c0/34d518bc3e450ed3ceb685601b2b200e3fb23e2b389d14ea7da0a6bb3c3d6ee75097c5e6d760120bfb21a953884ade8a045cc0e405a91c443ab0bb50c95bd087
+  checksum: 10c0/ab0c33d254ac68c4f862717a30ed90dcca915fb11fd374f3b1a6105ea4476bdcc6fdfccca8c11423040b8f445993373b099c5a8482adefb275a3ca75843eb2b4
   languageName: node
   linkType: hard
 
-"metro-cache@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-cache@npm:0.87.4"
+"metro-cache@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-cache@npm:0.88.2"
   dependencies:
     exponential-backoff: "npm:^3.1.1"
     flow-enums-runtime: "npm:^0.0.6"
     https-proxy-agent: "npm:^7.0.5"
-    metro-core: "npm:0.87.4"
-  checksum: 10c0/fa0cb7871b09a7d61751c010816f769957e4e46224ef4175a19e42cc672ceff5550f4ef1f770bae158ab8262a64461b5ec8ca0651d80d881df1d6a9e4de162df
+    metro-core: "npm:0.88.2"
+  checksum: 10c0/58dfd86cd73f58ce5f1e177017f90957337c3f7212bcab2eb320e3fa201d11969709b5398cb6dcbb135aa902d33c1303147abcc91e473701e5d5ef6664e83963
   languageName: node
   linkType: hard
 
-"metro-config@npm:0.87.4, metro-config@npm:^0.87.0, metro-config@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-config@npm:0.87.4"
+"metro-config@npm:0.88.2, metro-config@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-config@npm:0.88.2"
   dependencies:
+    "@types/connect": "npm:^3.4.35"
     connect: "npm:^3.6.5"
     flow-enums-runtime: "npm:^0.0.6"
     jest-validate: "npm:^29.7.0"
-    metro: "npm:0.87.4"
-    metro-cache: "npm:0.87.4"
-    metro-core: "npm:0.87.4"
-    metro-runtime: "npm:0.87.4"
-  checksum: 10c0/b1fcc205e4e9fe21dffeb3693350e37cfbcca9bb25042449774c62e284be085bbb70c25d6a1362b27ee4493a2287db713e82046ba17afabb4cc02995c8bc71dc
+    metro: "npm:0.88.2"
+    metro-cache: "npm:0.88.2"
+    metro-core: "npm:0.88.2"
+  checksum: 10c0/36ee1a7125e75dc39bb58b6f89ee364c28ae3e5238f760119f1ddd4ea2eed2168c4c2c088651415893d0214c1dd769ca3922a14ec446612a15a03c428fdfc6dd
   languageName: node
   linkType: hard
 
-"metro-core@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-core@npm:0.87.4"
+"metro-core@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-core@npm:0.88.2"
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
-    lodash.throttle: "npm:^4.1.1"
-    metro-resolver: "npm:0.87.4"
-  checksum: 10c0/bca67e2e10a1d325fcd317a14449ac1baf13b05e0ef100dc23e8e393b16d38b709a032591f6c128acc3f3badd2b8270c8e62cec4aec5ea85ca13016a25701472
+    metro-resolver: "npm:0.88.2"
+  checksum: 10c0/6c26a09ec69dc28b472668d4c2016b8040f9e71e911fe05e9b81f97d102246cf2ce5d9489e454631e486c03d5ff0976392547ee63a658a77759dcfb13ba9d522
   languageName: node
   linkType: hard
 
-"metro-file-map@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-file-map@npm:0.87.4"
+"metro-file-map@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-file-map@npm:0.88.2"
   dependencies:
     debug: "npm:^4.4.0"
     fb-watchman: "npm:^2.0.0"
@@ -16406,7 +16428,7 @@ __metadata:
     invariant: "npm:^2.2.4"
     jest-worker: "npm:^29.7.0"
     nullthrows: "npm:^1.1.1"
-  checksum: 10c0/40da226e5f7daf2dcad2063124972c878dcf4335502b9101010125baeb9d8af283ddaac0b314ddde6d33cf372dc2280848cff335871d77a0790e3cab9bb1bda1
+  checksum: 10c0/8d72274feba50c7e292e383d088fcacb12decba89c46d80f9e418cc36f913c7b366b1c098b6cbc9c1ee230609a1b27c3b37e4826318afc64b64dd82e1dd3b7e3
   languageName: node
   linkType: hard
 
@@ -16419,85 +16441,90 @@ __metadata:
   languageName: node
   linkType: hard
 
-"metro-minify-terser@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-minify-terser@npm:0.87.4"
+"metro-minify-terser@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-minify-terser@npm:0.88.2"
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
     terser: "npm:^5.15.0"
-  checksum: 10c0/e329511a55397dbd9735d11dc0b51fb6698cfd4c022b4f53f057dd9c5723cae7b09edb0892dc6e014e9807960e1e3b3caef51e2e41c80dbdf190c7ae5cdbb9d4
+  checksum: 10c0/873997a45e5df76d5b1f67957e540973d02aac8488be6598370e76581925c5549bebc8eafb68afed029496b106d32d6ddb20d56722fc1a227c70e762da571c98
   languageName: node
   linkType: hard
 
-"metro-resolver@npm:0.87.4, metro-resolver@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-resolver@npm:0.87.4"
+"metro-resolver@npm:0.88.2, metro-resolver@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-resolver@npm:0.88.2"
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10c0/765607302baa25a9fc23106037e9a63d100674df6c0110b99fd93928041084542244b1c7935a4a8bd109f022103138e58ca542ca150d4816337f8ebc488c7c85
+  checksum: 10c0/8ec2b521c63ab6bd0d43ed680ad87c641e392e371140c76fb9defdf2b241a8838a626941cd5b54a7bd4ab9b8280b9efbc9e864160f70ac8d45634c7badbbbf85
   languageName: node
   linkType: hard
 
-"metro-runtime@npm:0.87.4, metro-runtime@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-runtime@npm:0.87.4"
+"metro-runtime@npm:0.88.2, metro-runtime@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-runtime@npm:0.88.2"
   dependencies:
     "@babel/runtime": "npm:^7.25.0"
     flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10c0/988d572ca855ed5b6abd28f92f32f365d91c031c270b011d8b0564f119865f0d2c117836bc9f2577040d7ae8793b314bc541bf5b942d0526db1da21636cfbb6e
+  checksum: 10c0/2c7870aac7c21ffef0d633887b103829232d878e094b84a79cceef0390b2a470184f93974ebcbd131583cbbc08e7f4400dc7f33e291df70fa50f5b099d7b7f95
   languageName: node
   linkType: hard
 
-"metro-source-map@npm:0.87.4, metro-source-map@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-source-map@npm:0.87.4"
+"metro-source-map@npm:0.88.2, metro-source-map@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-source-map@npm:0.88.2"
   dependencies:
     "@babel/core": "npm:^7.25.2"
     "@babel/traverse": "npm:^7.29.10"
     "@babel/types": "npm:^7.29.8"
+    "@types/babel__core": "npm:^7.1.14"
     flow-enums-runtime: "npm:^0.0.6"
     invariant: "npm:^2.2.4"
-    metro-symbolicate: "npm:0.87.4"
+    metro-symbolicate: "npm:0.88.2"
     nullthrows: "npm:^1.1.1"
-    ob1: "npm:0.87.4"
+    ob1: "npm:0.88.2"
     source-map: "npm:^0.5.6"
-  checksum: 10c0/c190b60e2a0187141915d1e49020977adef2e633c134fe739b23ac47e4182d1fd83b65da71644f02d484a49283e40369d895a2da51045682118d72ca040c6482
+  checksum: 10c0/454c4cda093ad6c98b5072b4d46dfd4b871cf94f06f174f6326f7ac1056c6e7a819c58b731e714658ac0b64a876bbc4d051299db024db179b92779c3ae61a0b8
   languageName: node
   linkType: hard
 
-"metro-symbolicate@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-symbolicate@npm:0.87.4"
+"metro-symbolicate@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-symbolicate@npm:0.88.2"
   dependencies:
+    "@types/source-map": "npm:0.5.2"
     flow-enums-runtime: "npm:^0.0.6"
     invariant: "npm:^2.2.4"
-    metro-source-map: "npm:0.87.4"
+    metro-source-map: "npm:0.88.2"
     nullthrows: "npm:^1.1.1"
     source-map: "npm:^0.5.6"
     vlq: "npm:^1.0.0"
   bin:
-    metro-symbolicate: src/index.js
-  checksum: 10c0/cc0c92df143b8954c3620a745099e8befe52e6c6c9aaa461f30f3799f5e11f3e6bd7b0b6009f13d4b4aaf25c3e6650168244decc5e856ecdeb6696c1cfd5c6a5
+    metro-symbolicate: ./src/index.js
+  checksum: 10c0/9aac301eb2a45a1d129c98818ea82940a28ad8a2f3b08bbe8a924bff958742831e9a75ea5f4091891718f0bc1515cbba63662eb9fcf0c98115a46fc823f741c9
   languageName: node
   linkType: hard
 
-"metro-transform-plugins@npm:0.87.4, metro-transform-plugins@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro-transform-plugins@npm:0.87.4"
+"metro-transform-plugins@npm:0.88.2, metro-transform-plugins@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro-transform-plugins@npm:0.88.2"
   dependencies:
     "@babel/core": "npm:^7.25.2"
     "@babel/generator": "npm:^7.29.1"
     "@babel/template": "npm:^7.28.6"
     "@babel/traverse": "npm:^7.29.10"
+    "@babel/types": "npm:^7.29.8"
+    "@types/babel__core": "npm:^7.1.14"
+    "@types/babel__traverse": "npm:^7.0.6"
     flow-enums-runtime: "npm:^0.0.6"
     nullthrows: "npm:^1.1.1"
-  checksum: 10c0/1f4b57c23b29495ddf03658b5bc342b0c1e1c5a202c9921b834bc1f0a17ec97a24bfc23b4844bcb9ee4673dc4e344463fc158dd64a76fea742be94fa3faa4e62
+  checksum: 10c0/2d2891ff379034cd62f538eeafeb81b1f55ed0d8caffc1510f183750070db821d2136e566d75bc81cce7347e568453014b18392e460dca9a7261c3323c126cac
   languageName: node
   linkType: hard
 
-"metro-transform-worker@npm:0.87.4":
-  version: 0.87.4
-  resolution: "metro-transform-worker@npm:0.87.4"
+"metro-transform-worker@npm:0.88.2":
+  version: 0.88.2
+  resolution: "metro-transform-worker@npm:0.88.2"
   dependencies:
     "@babel/core": "npm:^7.25.2"
     "@babel/generator": "npm:^7.29.1"
@@ -16505,21 +16532,21 @@ __metadata:
     "@babel/types": "npm:^7.29.8"
     "@jridgewell/sourcemap-codec": "npm:^1.5.0"
     flow-enums-runtime: "npm:^0.0.6"
-    metro: "npm:0.87.4"
-    metro-babel-transformer: "npm:0.87.4"
-    metro-cache: "npm:0.87.4"
-    metro-cache-key: "npm:0.87.4"
-    metro-minify-terser: "npm:0.87.4"
-    metro-source-map: "npm:0.87.4"
-    metro-transform-plugins: "npm:0.87.4"
+    metro: "npm:0.88.2"
+    metro-babel-transformer: "npm:0.88.2"
+    metro-cache: "npm:0.88.2"
+    metro-cache-key: "npm:0.88.2"
+    metro-minify-terser: "npm:0.88.2"
+    metro-source-map: "npm:0.88.2"
+    metro-transform-plugins: "npm:0.88.2"
     nullthrows: "npm:^1.1.1"
-  checksum: 10c0/b495bde32eda329a92c8b12ed6bcbfe34bd32e7dd3c1932f40fbfd694227930634d403d91b786a254a4a274067a6d8398142fe27a2a0308229b263a7a1ee4a65
+  checksum: 10c0/1a6b5b30c2cec36664cb003f9fa57a4462de44946b908c678bb675dabea7af983bc80639d44b1df8bd5c4e9d14cee3eb3b825988c5debcf1689b2699ec6292e2
   languageName: node
   linkType: hard
 
-"metro@npm:0.87.4, metro@npm:^0.87.0, metro@npm:^0.87.2":
-  version: 0.87.4
-  resolution: "metro@npm:0.87.4"
+"metro@npm:0.88.2, metro@npm:^0.88.0":
+  version: 0.88.2
+  resolution: "metro@npm:0.88.2"
   dependencies:
     "@babel/code-frame": "npm:^7.29.0"
     "@babel/core": "npm:^7.25.2"
@@ -16528,28 +16555,32 @@ __metadata:
     "@babel/template": "npm:^7.28.6"
     "@babel/traverse": "npm:^7.29.10"
     "@babel/types": "npm:^7.29.8"
+    "@types/babel__core": "npm:^7.1.14"
+    "@types/babel__traverse": "npm:^7.0.6"
+    "@types/connect": "npm:^3.4.35"
+    "@types/ws": "npm:^7.4.7"
+    "@types/yargs": "npm:^17.0.35"
     accepts: "npm:^2.0.0"
     connect: "npm:^3.6.5"
     debug: "npm:^4.4.0"
     error-stack-parser: "npm:^2.0.6"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-parser: "npm:0.336.0"
+    flow-parser: "npm:0.340.0"
     invariant: "npm:^2.2.4"
     jest-worker: "npm:^29.7.0"
     jsc-safe-url: "npm:^0.2.2"
-    lodash.throttle: "npm:^4.1.1"
-    metro-babel-transformer: "npm:0.87.4"
-    metro-cache: "npm:0.87.4"
-    metro-cache-key: "npm:0.87.4"
-    metro-config: "npm:0.87.4"
-    metro-core: "npm:0.87.4"
-    metro-file-map: "npm:0.87.4"
-    metro-resolver: "npm:0.87.4"
-    metro-runtime: "npm:0.87.4"
-    metro-source-map: "npm:0.87.4"
-    metro-symbolicate: "npm:0.87.4"
-    metro-transform-plugins: "npm:0.87.4"
-    metro-transform-worker: "npm:0.87.4"
+    metro-babel-transformer: "npm:0.88.2"
+    metro-cache: "npm:0.88.2"
+    metro-cache-key: "npm:0.88.2"
+    metro-config: "npm:0.88.2"
+    metro-core: "npm:0.88.2"
+    metro-file-map: "npm:0.88.2"
+    metro-resolver: "npm:0.88.2"
+    metro-runtime: "npm:0.88.2"
+    metro-source-map: "npm:0.88.2"
+    metro-symbolicate: "npm:0.88.2"
+    metro-transform-plugins: "npm:0.88.2"
+    metro-transform-worker: "npm:0.88.2"
     mime-types: "npm:^3.0.1"
     nullthrows: "npm:^1.1.1"
     serialize-error: "npm:^2.1.0"
@@ -16559,7 +16590,7 @@ __metadata:
     yargs: "npm:^17.6.2"
   bin:
     metro: src/cli.js
-  checksum: 10c0/b816de81438cca10c525eea035bdb8611e4fe7efbddd7a137ee976dcf2f927edd0348c0502442ab4b8f77f9fee904bcb17f45935bd722047561aa2d031d40253
+  checksum: 10c0/0ae1226d8af99c910bcb83adea51d6a4d5adcb70f44e3312e6c62740e3dfb991702b5d76ddeec6078548443f3ae0f10523975804077bd8f39c31efe57388021f
   languageName: node
   linkType: hard
 
@@ -17695,12 +17726,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ob1@npm:0.87.4":
-  version: 0.87.4
-  resolution: "ob1@npm:0.87.4"
+"ob1@npm:0.88.2":
+  version: 0.88.2
+  resolution: "ob1@npm:0.88.2"
   dependencies:
     flow-enums-runtime: "npm:^0.0.6"
-  checksum: 10c0/9c53b29217b9a6ff96c8e4737069bc2915830c923461afd74e78f486a2bb187939dec6e785793b362bb75483bee0f35f12b36862e398048b56057eee934203b2
+  checksum: 10c0/3b5ae90c46677fda655acdd97139fbe526c2d80bae5adacda5e773b38d7c0c2b26a9ce45621841f9c82807f6876612811d2c89cf7556534117ed9fc3e95a264a
   languageName: node
   linkType: hard
 
@@ -19265,12 +19296,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prettier@npm:3.9.4":
-  version: 3.9.4
-  resolution: "prettier@npm:3.9.4"
+"prettier@npm:3.10.0":
+  version: 3.10.0
+  resolution: "prettier@npm:3.10.0"
   bin:
-    prettier: bin/prettier.cjs
-  checksum: 10c0/dc6ec13d692745c6b7e7bf39beda9eb1b3b76c619118319bce393928c392264b1273337c75f80499695e165affefc7b3a9d2ebb18983af0a8f4dfbb2f45f6ff3
+    prettier: ./bin/prettier.cjs
+  checksum: 10c0/f06fa310104fc6a27ce605bfb93d1afa336c7f88115029f8b6edafe59422cb905588bc4f8fe4f00d2d72a0d9020346fea8ffdc3bf342d4659e78ded1582aac61
   languageName: node
   linkType: hard
 
@@ -19558,13 +19589,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-devtools-core@npm:^6.1.5":
-  version: 6.1.5
-  resolution: "react-devtools-core@npm:6.1.5"
+"react-devtools-core@npm:^8.0.0":
+  version: 8.0.1
+  resolution: "react-devtools-core@npm:8.0.1"
   dependencies:
-    shell-quote: "npm:^1.6.1"
-    ws: "npm:^7"
-  checksum: 10c0/7ef95213d06ad4b294f5dca73736641e2d8ff46861d3deacdc56a143b27de60ac6310898a52c7efd9fbd1bdef20c09305d05be80e6beb560f0f975aad6afbc5e
+    shell-quote: "npm:^1.11.0"
+    ws: "npm:^7.5.11"
+  checksum: 10c0/e76d0019a2443bc445eedd672230f24e84969dcbd784710658b06bf0e029d85331b625a0222717beb0c46853d6c92f468ed2e54483c4d13e5829ecfc07139a99
   languageName: node
   linkType: hard
 
@@ -19698,20 +19729,20 @@ __metadata:
     ansi-regex: "npm:^5.0.0"
     base64-js: "npm:^1.5.1"
     flow-enums-runtime: "npm:^0.0.6"
-    flow-parser: "npm:0.336.0"
+    flow-parser: "npm:0.340.0"
     glob: "npm:^7.1.1"
     hermes-compiler: "npm:260318099.0.2"
     invariant: "npm:^2.2.4"
     memoize-one: "npm:^6.0.0"
-    metro: "npm:^0.87.2"
-    metro-runtime: "npm:^0.87.2"
-    metro-source-map: "npm:^0.87.2"
+    metro: "npm:^0.88.0"
+    metro-runtime: "npm:^0.88.0"
+    metro-source-map: "npm:^0.88.0"
     micromatch: "npm:^4.0.4"
     nullthrows: "npm:^1.1.1"
     plist: "npm:^3.1.0"
     pretty-format: "npm:^29.7.0"
     promise: "npm:^8.3.0"
-    react-devtools-core: "npm:^6.1.5"
+    react-devtools-core: "npm:^8.0.0"
     react-refresh: "npm:^0.14.0"
     regenerator-runtime: "npm:^0.13.2"
     scheduler: "npm:0.28.0"
@@ -19722,7 +19753,7 @@ __metadata:
     ws: "npm:^7.5.10"
     yargs: "npm:^17.6.2"
   peerDependencies:
-    "@types/react": ^19.1.1
+    "@types/react": ^19.3.0
     react: ^19.3.0
   peerDependenciesMeta:
     "@types/react":
@@ -21842,10 +21873,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tinybench@npm:^4.1.0":
-  version: 4.1.0
-  resolution: "tinybench@npm:4.1.0"
-  checksum: 10c0/0c30ec05303aface62c5e120d531be8efc725d171fef4cdd8bde7cb08b2e7a1125b6d23be559361b5747b50544bff582b5b3799d2ed49699b278ee83ad4f74cf
+"tinybench@npm:^6.2.3":
+  version: 6.2.5
+  resolution: "tinybench@npm:6.2.5"
+  checksum: 10c0/35813c7ab9837f7a4b7429526ed09e56e843e4b1e5e2a298d352b9f09003aae58c8668945c573d741d282b826f3239f8ea8a95bdf02cd856c023b922da7a7068
   languageName: node
   linkType: hard
 
@@ -23106,7 +23137,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^7, ws@npm:^7.5.10":
+"ws@npm:^7.3.1":
+  version: 7.5.10
+  resolution: "ws@npm:7.5.10"
+  peerDependencies:
+    bufferutil: ^4.0.1
+    utf-8-validate: ^5.0.2
+  peerDependenciesMeta:
+    bufferutil:
+      optional: true
+    utf-8-validate:
+      optional: true
+  checksum: 10c0/bd7d5f4aaf04fae7960c23dcb6c6375d525e00f795dd20b9385902bd008c40a94d3db3ce97d878acc7573df852056ca546328b27b39f47609f80fb22a0a9b61d
+  languageName: node
+  linkType: hard
+
+"ws@npm:^7.5.10":
   version: 7.5.13
   resolution: "ws@npm:7.5.13"
   peerDependencies:
@@ -23121,9 +23167,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^7.3.1":
-  version: 7.5.10
-  resolution: "ws@npm:7.5.10"
+"ws@npm:^7.5.11":
+  version: 7.5.16
+  resolution: "ws@npm:7.5.16"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ^5.0.2
@@ -23132,7 +23178,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/bd7d5f4aaf04fae7960c23dcb6c6375d525e00f795dd20b9385902bd008c40a94d3db3ce97d878acc7573df852056ca546328b27b39f47609f80fb22a0a9b61d
+  checksum: 10c0/936bdd04ea814bbcb45566fc97c344dce3bbad66c95737090b859a1880aafe2461e2372c03bd707dc6fe7cba74874c65b600778bc230e29f2217b04241cd7e5e
   languageName: node
   linkType: hard
 

@@ -66,10 +66,7 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
       },
     },
     transformer: {
-      allowOptionalDependencies: true,
       assetRegistryPath: 'react-native/asset-registry',
-      asyncRequireModulePath:
-        require.resolve('metro-runtime/src/modules/asyncRequire'),
       babelTransformerPath:
         require.resolve('@react-native/metro-babel-transformer'),
       getTransformOptions: async () => ({
@@ -79,7 +76,6 @@ export function getDefaultConfig(projectRoot: string): ConfigT {
         },
       }),
     },
-    watchFolders: [],
   };
 
   const metroDefaults = getBaseConfig.getDefaultValues(projectRoot);

@@ -25,7 +25,7 @@ const platforms /*: ReadonlyArray<Platform> */ = [
 
 // CI can't use commas in cache keys, so 'macOS,variant=Mac Catalyst' was creating troubles
 // This map that converts from platforms to valid Xcodebuild destinations.
-const platformToDestination /*: Readonly<{|[Platform]: Destination|}> */ = {
+const platformToDestination /*: Readonly<{[key: Platform]: Destination}> */ = {
   ios: 'iOS',
   'ios-simulator': 'iOS Simulator',
   macos: 'macOS', // [macOS]
@@ -82,17 +82,17 @@ const cli = yargs
 /**
  * Returns the tasks that need to be run based on the command line arguments
  */
-async function getCLIConfiguration() /*: Promise<?{|
-  tasks: {|
+async function getCLIConfiguration() /*: Promise<?{
+  tasks: {
     setup: boolean,
     build: boolean,
     compose: boolean,
-  |},
+  },
   flavor: BuildFlavor,
   destinations: ReadonlyArray<Destination>,
   identity: ?string,
   requireHermes: boolean,
-|}> */ {
+}> */ {
   // Run input parsing
   const argv = await cli.argv;
 
