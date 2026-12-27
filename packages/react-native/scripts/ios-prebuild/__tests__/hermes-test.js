@@ -249,7 +249,7 @@ test.each(['nightly', 'latest-v1'])(
   },
 );
 
-test.each(['123.4.56', '1000.0.0'])(
+test.each(['123.4.56'])(
   'explicit version %s bypasses metadata',
   async version => {
     process.env.HERMES_VERSION = version;

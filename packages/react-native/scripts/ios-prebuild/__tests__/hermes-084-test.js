@@ -185,7 +185,16 @@ test('concrete selected metadata stays an artifact pin on RN main', async () => 
   expect(findMatchingHermesVersion).not.toHaveBeenCalled();
 });
 
-test.each(['1000.0.0', '123.4.56'])(
+test('explicit version 1000.0.0 fails without a probe of Maven', async () => {
+  process.env.HERMES_VERSION = '1000.0.0';
+  await expect(
+    prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
+  ).rejects.toThrow('Maven artifacts are not published');
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
+});
+
+test.each(['123.4.56'])(
   'explicit version %s bypasses metadata and source policy',
   async version => {
     process.env.HERMES_VERSION = version;
@@ -244,9 +253,9 @@ test('source cache respects flavor and does not satisfy an explicit artifact ove
   expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(2);
   await prepareHermesArtifactsAsync('0.84.0', 'Release');
   expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(3);
-  process.env.HERMES_VERSION = '1000.0.0';
+  process.env.HERMES_VERSION = '123.4.56';
   await prepareHermesArtifactsAsync('0.84.0', 'Debug');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('1000.0.0'));
+  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('123.4.56'));
   expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(3);
   delete process.env.HERMES_VERSION;
   await prepareHermesArtifactsAsync('0.84.0', 'Debug');

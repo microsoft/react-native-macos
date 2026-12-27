@@ -15,7 +15,7 @@ import type {
   RNTesterModuleExample,
 } from '../../types/RNTesterTypes';
 import type {KeyboardTypeOptions} from 'react-native';
-import type {SettingChangeEvent} from 'react-native/Libraries/Components/TextInput/TextInput.flow'; // [macOS]
+import type {SettingChangeEvent} from 'react-native'; // [macOS]
 
 import RNTesterText from '../../components/RNTesterText';
 import ExampleTextInput from './ExampleTextInput';

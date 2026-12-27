@@ -63,12 +63,12 @@ test(`isolated preset loads when the consumer provides react-native (${RN_ISSUE}
 
     // A consuming project always has its own copy.
     const consumerRnDir = path.dirname(
-      presetRequire.resolve('react-native/package.json'),
+      presetRequire.resolve('react-native-macos/package.json'),
     );
     const consumerTarget = path.join(
       consumerDir,
       'node_modules',
-      'react-native',
+      'react-native-macos', // [macOS]
     );
     fs.mkdirSync(path.dirname(consumerTarget), {recursive: true});
     fs.symlinkSync(consumerRnDir, consumerTarget, 'dir');
@@ -97,7 +97,7 @@ test(`isolated preset loads when the consumer provides react-native (${RN_ISSUE}
       `console.log('CHILD_NODE_PATH:' + (process.env.NODE_PATH ?? '(unset)'));`,
       `console.log('LOOKUP:' + JSON.stringify(require('module')._nodeModulePaths(isoDir)));`,
       `let probe;`,
-      `try { probe = 'RESOLVED:' + require.resolve('react-native', {paths: [isoDir]}); } catch (e) { probe = 'UNREACHABLE:' + e.code + ':' + String(e.message).split('\\n')[0]; }`,
+      `try { probe = 'RESOLVED:' + require.resolve('react-native-macos', {paths: [isoDir]}); } catch (e) { probe = 'UNREACHABLE:' + e.code + ':' + String(e.message).split('\\n')[0]; }`,
       `console.log('PROBE:' + probe);`,
       `const preset = require(isoPreset);`,
       `console.log('PRESET_TRANSFORM:' + preset.transform['^.+\\\\.(js|ts|tsx)$']);`,
@@ -133,7 +133,7 @@ test(`isolated preset loads when the consumer provides react-native (${RN_ISSUE}
     };
 
     expect(read('PROBE')).toBe(
-      `RESOLVED:${presetRequire.resolve('react-native')}`,
+      `RESOLVED:${presetRequire.resolve('react-native-macos')}`,
     );
     // `jest-preset.js` calls `require.resolve('babel-jest')` from its own
     // scope; a bare specifier would only have resolved by hoisting.

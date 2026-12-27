@@ -274,6 +274,9 @@ async function getNightlyTarballUrl(
   version /*: string */,
   buildType /*: BuildFlavor */,
 ) /*: Promise<string> */ {
+  if (!isMavenArtifactVersionPublished(version)) {
+    return '';
+  }
   const artifactCoordinate = 'hermes-ios';
   const artifactName = `hermes-ios-${buildType.toLowerCase()}.tar.gz`;
   return await computeNightlyTarballURL(
@@ -329,7 +332,7 @@ async function hermesSourceType(
 
   // For nightly tarball, we need to resolve redirects first
   const nightlyUrl = await getNightlyTarballUrl(version, buildType);
-  if (await hermesArtifactExists(nightlyUrl)) {
+  if (nightlyUrl !== '' && (await hermesArtifactExists(nightlyUrl))) {
     hermesLog('Using download prebuild nightly tarball');
     return HermesEngineSourceTypes.DOWNLOAD_PREBUILT_NIGHTLY_TARBALL;
   }

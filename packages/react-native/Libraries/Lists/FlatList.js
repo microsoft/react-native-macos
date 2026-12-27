@@ -29,6 +29,7 @@ import type {
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
 import {type ScrollResponderType} from '../Components/ScrollView/ScrollView';
 import View from '../Components/View/View';
+import Platform from '../Utilities/Platform';
 import {
   ListSelectionRow,
   ListSelectionStore,
@@ -37,7 +38,6 @@ import {
   getOffsetToShowRow,
   getSelectionKeyAction,
 } from './ListSelection'; // [macOS]
-import Platform from '../Utilities/Platform';
 import VirtualizedLists from '@react-native/virtualized-lists';
 import memoizeOne from 'memoize-one';
 import * as React from 'react';
@@ -612,6 +612,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
     this.props.onSelectionChanged?.({
       previousSelection,
       newSelection: index,
+      // $FlowFixMe[unclear-type]
       item: index >= 0 ? this._getItem(this.props.data as any, index) : null,
     });
   }
@@ -653,6 +654,7 @@ class FlatList<ItemT = any> extends React.PureComponent<FlatListProps<ItemT>> {
         break;
       case 'enter':
         this.props.onSelectionEntered?.(
+          // $FlowFixMe[unclear-type]
           this._getItem(this.props.data as any, action.index),
         );
         break;

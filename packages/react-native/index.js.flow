@@ -162,6 +162,7 @@ export type {
   EnterKeyHintTypeOptions,
   KeyboardTypeOptions,
   InputModeOptions,
+  SettingChangeEvent, // [macOS]
   TextContentType,
   TextInputAndroidProps,
   TextInputInstance,
@@ -493,6 +494,7 @@ export type {
   BlurEvent,
   FocusEvent,
   GestureResponderEvent,
+  HandledKeyEvent, // [macOS]
   KeyDownEvent,
   KeyEvent,
   KeyUpEvent,

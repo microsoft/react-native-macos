@@ -319,6 +319,7 @@ class Alert {
     modal?: ?boolean,
     critical?: ?boolean,
   ): void {
+    // $FlowFixMe[unclear-type]
     let callbacks: Array<?any> = [];
     const buttons = [];
     if (typeof callbackOrButtons === 'function') {
@@ -326,7 +327,8 @@ class Alert {
     } else if (callbackOrButtons instanceof Array) {
       callbackOrButtons.forEach((btn, index) => {
         callbacks[index] = btn.onPress;
-        if (btn.text || index < (callbackOrButtons || []).length - 1) {
+        const hasText = btn.text != null && btn.text !== '';
+        if (hasText || index < (callbackOrButtons || []).length - 1) {
           const btnDef: {[number]: string} = {};
           btnDef[index] = btn.text || '';
           buttons.push(btnDef);
@@ -336,13 +338,13 @@ class Alert {
 
     alertWithArgs(
       {
-        title: title || undefined,
-        message: message || undefined,
+        title: title === '' ? undefined : (title ?? undefined),
+        message: message === '' ? undefined : (message ?? undefined),
         buttons,
         type: type || undefined,
         defaultInputs,
-        modal: modal || undefined,
-        critical: critical || undefined,
+        modal: modal === true ? true : undefined,
+        critical: critical === true ? true : undefined,
       },
       (id, value) => {
         const cb = callbacks[id];

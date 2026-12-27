@@ -11,11 +11,7 @@
 'use strict'; // [macOS]
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {
-  HandledKeyEvent,
-  KeyDownEvent,
-  KeyUpEvent,
-} from 'react-native/Libraries/Types/CoreEventTypes';
+import type {HandledKeyEvent, KeyDownEvent, KeyUpEvent} from 'react-native';
 
 import * as React from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';

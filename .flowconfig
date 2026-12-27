@@ -17,6 +17,8 @@ packages/react-native-codegen/e2e/__test_fixtures__/modules/NativeEnumTurboModul
 
 **/node_modules/resolve/test/resolver/malformed_package_json/package.json
 **/node_modules/invariant/**
+; [macOS] The same package in the store of the pnpm linker
+**/node_modules/.store/invariant-*/**
 
 ; Checked-in build output
 packages/debugger-frontend/dist/**

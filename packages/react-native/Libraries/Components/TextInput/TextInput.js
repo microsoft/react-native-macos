@@ -39,6 +39,7 @@ import type {
   ReturnKeyTypeIOS,
   ReturnKeyTypeOptions,
   Selection,
+  SettingChangeEvent,
   SubmitBehavior,
   TextContentType,
   TextInputAndroidProps,
@@ -56,6 +57,7 @@ import type {
   TextInputProps,
   TextInputSelectionChangeEvent,
   TextInputSubmitEditingEvent,
+  // [macOS]
   TextInputType,
 } from './TextInput.flow';
 
@@ -133,6 +135,7 @@ export type {
   TextInputSelectionChangeEvent,
   TextInputInstance,
   TextInputSubmitEditingEvent,
+  SettingChangeEvent, // [macOS]
 };
 
 type TextInputStateType = Readonly<{
