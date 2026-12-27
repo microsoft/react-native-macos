@@ -6338,7 +6338,7 @@ __metadata:
   dependencies:
     cross-spawn: "npm:^7.0.6"
     debug: "npm:^4.4.0"
-    electron: "npm:39.0.0"
+    electron: "npm:39.8.1"
     fb-dotslash: "npm:0.5.8"
     semver: "npm:^7.1.3"
   languageName: unknown
@@ -11230,16 +11230,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"electron@npm:39.0.0":
-  version: 39.0.0
-  resolution: "electron@npm:39.0.0"
+"electron@npm:39.8.1":
+  version: 39.8.1
+  resolution: "electron@npm:39.8.1"
   dependencies:
     "@electron/get": "npm:^2.0.0"
     "@types/node": "npm:^22.7.7"
     extract-zip: "npm:^2.0.1"
   bin:
     electron: cli.js
-  checksum: 10c0/7d2272fe6d479edd6544a010008382f3acb21b6206a2585f67df25c43274a3c905affb98dac2e7ea367b51653e8697738c83409f051293545f69d69305d2892e
+  checksum: 10c0/e540bd3ba3a2f24671c5cc0c5e79b9f4640116b987b7c20e8d170ef0ff59f6a9636fdd73d8b338f41395b5720d7d81ff593533cff45b776e0cdd7383254d48af
   languageName: node
   linkType: hard
 
