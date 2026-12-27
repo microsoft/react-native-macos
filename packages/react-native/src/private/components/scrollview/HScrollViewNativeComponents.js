@@ -27,6 +27,6 @@ export const HScrollViewNativeComponent: HostComponent<ScrollViewNativeProps> =
 export const HScrollContentViewNativeComponent: HostComponent<ViewProps> =
   Platform.OS === 'android'
     ? AndroidHorizontalScrollContentViewNativeComponent
-    : Platform.OS === 'ios'
+    : Platform.OS === 'ios' || Platform.OS === 'macos' // [macOS]
       ? ScrollContentViewNativeComponent
       : View;
