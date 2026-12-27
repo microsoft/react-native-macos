@@ -196,29 +196,41 @@ static BOOL RCTIsIPhoneNotched()
 
 
 #if TARGET_OS_OSX // [macOS
-// The key window can be a panel, an alert, a sheet or the Help menu's search field, whose size isn't
-// the app's.
-static BOOL RCTIsDimensionsWindow(NSWindow *window)
+// The key window can be an alert, a sheet, a floating panel or the Help menu's search field, whose
+// size isn't the app's. An ordinary window is preferred; an app whose only window is a panel or a
+// floating window is still measured by it.
+static BOOL RCTIsOrdinaryWindow(NSWindow *window)
 {
   return window != nil && window.isVisible && window.level == NSNormalWindowLevel &&
       ![window isKindOfClass:[NSPanel class]] && window.sheetParent == nil;
 }
 
-static NSWindow *RCTDimensionsWindow(void)
+static BOOL RCTIsFallbackDimensionsWindow(NSWindow *window)
+{
+  return window != nil && window.isVisible && window.sheetParent == nil && window != NSApp.modalWindow &&
+      window.level < NSModalPanelWindowLevel;
+}
+
+static NSWindow *RCTFirstWindowPassing(BOOL (*test)(NSWindow *))
 {
   NSWindow *keyWindow = RCTKeyWindow();
-  if (RCTIsDimensionsWindow(keyWindow)) {
+  if (test(keyWindow)) {
     return keyWindow;
   }
-  if (RCTIsDimensionsWindow(NSApp.mainWindow)) {
+  if (test(NSApp.mainWindow)) {
     return NSApp.mainWindow;
   }
   for (NSWindow *candidate in NSApp.orderedWindows) {
-    if (RCTIsDimensionsWindow(candidate)) {
+    if (test(candidate)) {
       return candidate;
     }
   }
   return nil;
+}
+
+static NSWindow *RCTDimensionsWindow(void)
+{
+  return RCTFirstWindowPassing(RCTIsOrdinaryWindow) ?: RCTFirstWindowPassing(RCTIsFallbackDimensionsWindow);
 }
 #endif // macOS]
 
@@ -373,7 +385,8 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
 #if TARGET_OS_OSX // [macOS
 - (void)windowDidResize:(NSNotification *)notification
 {
-  if (RCTIsDimensionsWindow(notification.object)) {
+  // A provider measures what it likes, so every resize may change its answer.
+  if (_dimensionsProvider != nil || notification.object == RCTDimensionsWindow()) {
     [self interfaceFrameDidChange];
   }
 }
@@ -382,8 +395,9 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
 - (void)_interfaceFrameDidChange
 {
 #if TARGET_OS_OSX // [macOS
-  // With no app window to measure, the screen's size would be reported; keep the last dimensions.
-  if (RCTDimensionsWindow() == nil) {
+  // With no window to measure, the screen's size would be reported; keep the last dimensions. A
+  // provider answers for itself.
+  if (_dimensionsProvider == nil && RCTDimensionsWindow() == nil) {
     return;
   }
 #endif // macOS]
