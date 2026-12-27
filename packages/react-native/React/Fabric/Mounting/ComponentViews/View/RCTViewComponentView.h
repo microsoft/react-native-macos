@@ -97,6 +97,15 @@ NS_ASSUME_NONNULL_BEGIN
 #if TARGET_OS_OSX // [macOS
 - (BOOL)handleKeyboardEvent:(NSEvent *)event;
 - (facebook::react::DataTransfer)dataTransferForPasteboard:(NSPasteboard *)pasteboard;
+
+/*
+ * Lays the subviews out from the bottom (or mirrored horizontally), for an inverted ScrollView's
+ * content. A subview's own scaleY(-1) / scaleX(-1), which an inverted list gives each cell, is
+ * then left off.
+ */
+@property (nonatomic, assign) BOOL invertsSubviewsVertically;
+@property (nonatomic, assign) BOOL invertsSubviewsHorizontally;
+- (void)applyFrameForSuperview;
 #endif // macOS]
 
 /*

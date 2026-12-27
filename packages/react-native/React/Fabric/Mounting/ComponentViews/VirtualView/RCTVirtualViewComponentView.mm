@@ -179,6 +179,13 @@ static BOOL sIsAccessibilityUsed = NO;
 - (CGRect)containerRelativeRect:(RCTPlatformView *)scrollView // [macOS]
 {
   // Return the view's position relative to its container (the scroll view)
+#if TARGET_OS_OSX // [macOS
+  // UIScrollView's coordinate space moves with its content offset, but NSScrollView's does not. Convert to the
+  // document view so that the result can be compared with a rect based on `contentOffset`.
+  if ([scrollView isKindOfClass:[NSScrollView class]]) {
+    return [self convertRect:self.bounds toView:((NSScrollView *)scrollView).documentView];
+  }
+#endif // macOS]
   return [self convertRect:self.bounds toView:scrollView];
 }
 

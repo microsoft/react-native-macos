@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/microsoft/react-native-macos.git",
+    "url": "https://github.com/microsoft/react-native-macos",
     "directory": "packages/react-native"
   },
   "homepage": "https://reactnative.dev/",
@@ -153,13 +153,13 @@
     }
   },
   "dependencies": {
-    "@react-native-macos/virtualized-lists": "workspace:*",
     "@react-native/asset-utils": "workspace:*",
     "@react-native/codegen": "workspace:*",
     "@react-native/community-cli-plugin": "workspace:*",
     "@react-native/gradle-plugin": "workspace:*",
     "@react-native/js-polyfills": "workspace:*",
     "@react-native/normalize-colors": "workspace:*",
+    "@react-native/virtualized-lists": "workspace:*",
     "anser": "^1.4.9",
     "ansi-regex": "^5.0.0",
     "babel-plugin-syntax-hermes-parser": "0.36.1",
@@ -209,10 +209,10 @@
             "PlatformConstants": {
               "unstableRequiresMainQueueSetup": true
             },
-            "StatusBarManager": {
+            "SampleTurboModule": {
               "unstableRequiresMainQueueSetup": true
             },
-            "SampleTurboModule": {
+            "StatusBarManager": {
               "unstableRequiresMainQueueSetup": true
             }
           }
