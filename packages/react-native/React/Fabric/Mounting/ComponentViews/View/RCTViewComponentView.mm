@@ -511,7 +511,7 @@ static BOOL RCTLayerTransformCollapsesAxis(CALayer *layer)
         @(index),
         @([childComponentView.superview tag]));
 #ifndef NS_BLOCK_ASSERTIONS
-    NSArray<UIView *> *containerSubviews = self.currentContainerView.subviews;
+    NSArray<RCTPlatformView *> *containerSubviews = self.currentContainerView.subviews; // [macOS]
     BOOL isIndexInBounds = index >= 0 && (NSUInteger)index < containerSubviews.count;
     RCTAssert(
         isIndexInBounds && [containerSubviews objectAtIndex:index] == childComponentView,
@@ -3066,14 +3066,14 @@ static void RCTRelayoutLayer(RCTPlatformView *view)
 }
 #endif
 
-- (UIView *)viewToFocus
+- (RCTPlatformView *)viewToFocus // [macOS]
 {
   return self;
 }
 
 - (void)focus
 {
-  UIView *viewToFocus = [self viewToFocus];
+  RCTPlatformView *viewToFocus = [self viewToFocus]; // [macOS]
   [viewToFocus becomeFirstResponder];
 
 #if TARGET_OS_TV

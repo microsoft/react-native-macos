@@ -36,7 +36,7 @@ struct Color {
   Color(const ColorWithSystemEffect &colorWithSystemEffect);
 #endif // macOS]
   Color(const ColorComponents &components);
-  Color() : uiColor_(nullptr){};
+  Color() : uiColor_(nullptr) {};
   int32_t getColor() const;
   std::size_t getUIColorHash() const;
 

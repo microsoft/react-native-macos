@@ -552,9 +552,7 @@ static void setMultipliers(
 }
 
 // [macOS Implement for both iOS and macOS
-RCT_EXPORT_METHOD(getCurrentHighContrastState
-                  : (RCTResponseSenderBlock)onSuccess onError
-                  : (__unused RCTResponseSenderBlock)onError)
+- (void)getCurrentHighContrastState:(RCTResponseSenderBlock)onSuccess onError:(__unused RCTResponseSenderBlock)onError
 {
   onSuccess(@[ @(_isHighContrastEnabled) ]);
 }

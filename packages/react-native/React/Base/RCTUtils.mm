@@ -1183,6 +1183,7 @@ static NSCache<NSURL *, RCTPlatformImage *> *RCTLocalImageCache(void) // [macOS]
 
 RCTPlatformImage *__nullable RCTImageFromLocalAssetURL(NSURL *imageURL) // [macOS]
 {
+#if !TARGET_OS_OSX // [macOS]
   if (RCTUseAssetCatalog()) {
     NSString *catalogName = RCTAssetCatalogNameForURL(imageURL);
     if (catalogName != nil) {
@@ -1211,6 +1212,7 @@ RCTPlatformImage *__nullable RCTImageFromLocalAssetURL(NSURL *imageURL) // [macO
       return image;
     }
   }
+#endif // [macOS]
 
   NSString *imageName = RCTBundlePathForURL(imageURL);
 #if TARGET_OS_OSX // [macOS
