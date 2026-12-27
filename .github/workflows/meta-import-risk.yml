@@ -21,7 +21,7 @@ jobs:
       build_tooling: ${{ steps.check.outputs.build_tooling }}
     steps:
       - name: Checkout trusted base
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # The PR payload's base.sha can predate the workflow and its helper scripts.
           ref: ${{ github.event.pull_request.base.ref }}
@@ -30,7 +30,7 @@ jobs:
       # meta-codesync label may not have arrived yet.
       - name: Identify PRs exempt from Meta import risk triage
         id: check
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const isMetaExportedPullRequest = require('./.github/workflow-scripts/isMetaExportedPullRequest');
@@ -74,13 +74,13 @@ jobs:
       # Only the current trusted base branch is checked out; PR code is read as data
       # through the GitHub API and is never executed on this runner.
       - name: Checkout trusted base
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
       - name: Assess changed files and patch with Muse
         id: assess
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           META_API_KEY: ${{ secrets.EXPO_CODE_REVIEW_API_KEY }}
         with:
@@ -119,12 +119,12 @@ jobs:
     steps:
       # Only trusted base code is checked out; this job has no model secret.
       - name: Checkout trusted base
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
       - name: Apply Meta Review Required when needed
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
           EXPORTED: ${{ needs.check_exemptions.outputs.exported }}
           BUILD_TOOLING: ${{ needs.check_exemptions.outputs.build_tooling }}
