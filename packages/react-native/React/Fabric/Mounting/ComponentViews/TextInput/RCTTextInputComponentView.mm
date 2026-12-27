@@ -259,6 +259,20 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
 #pragma mark - RCTViewComponentView overrides
 
+#if TARGET_OS_OSX // [macOS
+// The backed text input owns focus and accessibility; keep this host out of the key view loop to avoid a second Tab
+// stop. `focus()` targets the backed view.
+- (BOOL)canBecomeKeyView
+{
+  return NO;
+}
+
+- (BOOL)acceptsFirstResponder
+{
+  return NO;
+}
+#endif // macOS]
+
 - (NSObject *)accessibilityElement
 {
   return _backedTextInputView;
@@ -308,6 +322,13 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   if (newTextInputProps.traits.editable != oldTextInputProps.traits.editable) {
     _backedTextInputView.editable = newTextInputProps.traits.editable;
   }
+
+#if TARGET_OS_OSX // [macOS
+  // `accessibilityState.disabled` disables the backed text input; `editable={false}` only makes it read-only.
+  if (newTextInputProps.accessibilityState != oldTextInputProps.accessibilityState) {
+    _backedTextInputView.enabled = !newTextInputProps.accessibilityState.value_or(AccessibilityState{}).disabled;
+  }
+#endif // macOS]
 
 #if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
   if (newTextInputProps.multiline &&
@@ -808,10 +829,6 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   return YES;
 }
 
-- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
-  return YES;
-}
-
 - (BOOL)textInputShouldHandleDeleteForward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
   return YES;
 }
@@ -837,6 +854,12 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 }
 
 #endif // macOS]
+
+// [macOS
+- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
+  return YES;
+}
+// macOS]
 
 #pragma mark - RCTBackedTextInputDelegate (UIScrollViewDelegate)
 
@@ -973,7 +996,10 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [_backedTextInputView becomeFirstResponder];
 #else // [macOS
   NSWindow *window = [_backedTextInputView window];
-  [window makeFirstResponder:_backedTextInputView];
+  NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
+      ? _backedTextInputView.responder
+      : (NSResponder *)_backedTextInputView;
+  [window makeFirstResponder:responder];
 #endif // macOS]
 
   const auto &props = static_cast<const TextInputProps &>(*_props);
@@ -1003,8 +1029,13 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   if ([_backedTextInputView isKindOfClass:[NSTextField class]] &&
       [(NSTextField *)_backedTextInputView currentEditor] != nil) {
     [window makeFirstResponder:nil];
-  } else if ([window firstResponder] == _backedTextInputView.responder) {
-    [window makeFirstResponder:nil];
+  } else {
+    NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
+        ? _backedTextInputView.responder
+        : (NSResponder *)_backedTextInputView;
+    if ([window firstResponder] == responder) {
+      [window makeFirstResponder:nil];
+    }
   }
 #endif // macOS]
 }

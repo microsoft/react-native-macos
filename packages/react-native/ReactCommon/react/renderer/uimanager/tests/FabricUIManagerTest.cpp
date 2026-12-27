@@ -5,7 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <atomic> // [macOS]
 #include <memory>
+#include <thread> // [macOS]
 
 #include <gtest/gtest.h>
 #include <react/renderer/components/view/ViewShadowNode.h>
@@ -154,5 +156,80 @@ TEST_F(FabricUIManagerTest, SetNativePropsMergesWithReactRender) {
   EXPECT_EQ(merged.nativeId, "from-react");
   EXPECT_FLOAT_EQ(merged.opacity, 0.5);
 }
+
+// [macOS
+static const ViewProps& viewProps(const ShadowNode& node) {
+  return static_cast<const ViewProps&>(*node.getProps());
+}
+
+TEST_F(FabricUIManagerTest, ReactRefreshesNativeOwnedKeysIncludingNull) {
+  uiManager_->setNativeProps_DEPRECATED(
+      currentViewNode(), RawProps(folly::dynamic::object("opacity", 0.5)));
+  auto refreshed = uiManager_->cloneNode(
+      *currentViewNode(),
+      nullptr,
+      RawProps(folly::dynamic::object("opacity", 0.75)));
+  EXPECT_FLOAT_EQ(viewProps(*refreshed).opacity, 0.75);
+  EXPECT_FLOAT_EQ(viewProps(*refreshed->clone({})).opacity, 0.75);
+
+  auto reset = uiManager_->cloneNode(
+      *refreshed,
+      nullptr,
+      RawProps(folly::dynamic::object("opacity", nullptr)));
+  EXPECT_FLOAT_EQ(viewProps(*reset).opacity, 1.0);
+  EXPECT_FLOAT_EQ(viewProps(*reset->clone({})).opacity, 1.0);
+}
+
+TEST_F(FabricUIManagerTest, ReactOnlyKeysDoNotBecomeNativeOverrides) {
+  uiManager_->setNativeProps_DEPRECATED(
+      currentViewNode(), RawProps(folly::dynamic::object("opacity", 0.5)));
+  auto rendered = uiManager_->cloneNode(
+      *currentViewNode(),
+      nullptr,
+      RawProps(folly::dynamic::object("nativeID", "from-react")));
+  auto explicitProps = std::make_shared<ViewShadowNodeProps>();
+  explicitProps->nativeId = "explicit";
+  explicitProps->opacity = 0.9;
+  auto explicitClone = rendered->clone({.props = explicitProps});
+  EXPECT_EQ(viewProps(*explicitClone).nativeId, "explicit");
+  EXPECT_FLOAT_EQ(viewProps(*explicitClone).opacity, 0.9);
+
+  auto placeholderClone = explicitClone->clone({});
+  EXPECT_EQ(viewProps(*placeholderClone).nativeId, "explicit");
+  EXPECT_FLOAT_EQ(viewProps(*placeholderClone).opacity, 0.5);
+}
+
+TEST_F(
+    FabricUIManagerTest,
+    ConcurrentReactAndPlaceholderClonesUseOwnedSnapshots) {
+  uiManager_->setNativeProps_DEPRECATED(
+      currentViewNode(), RawProps(folly::dynamic::object("opacity", 0.5)));
+  auto node = currentViewNode();
+  std::atomic<bool> start{false};
+  std::atomic<int> invalidSnapshots{0};
+  std::thread writer([&] {
+    while (!start.load()) {
+      std::this_thread::yield();
+    }
+    for (int i = 0; i < 1000; ++i) {
+      uiManager_->cloneNode(
+          *node,
+          nullptr,
+          RawProps(folly::dynamic::object("opacity", i % 2 ? 0.75 : 0.25)));
+    }
+  });
+  start.store(true);
+  for (int i = 0; i < 1000; ++i) {
+    auto clone = node->clone({});
+    auto opacity = viewProps(*clone).opacity;
+    if (opacity != 0.25 && opacity != 0.5 && opacity != 0.75) {
+      ++invalidSnapshots;
+    }
+  }
+  writer.join();
+  EXPECT_EQ(invalidSnapshots.load(), 0);
+  EXPECT_FLOAT_EQ(viewProps(*node->clone({})).opacity, 0.75);
+}
+// macOS]
 
 } // namespace facebook::react

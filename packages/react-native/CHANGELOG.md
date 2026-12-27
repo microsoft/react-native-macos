@@ -1,8 +1,7 @@
 # react-native-macos
 
 ## 0.86.0
-### Patch Changes
 
-- Sync to upstream React Native 0.86.0 release.
-- Updated dependencies
-  - @react-native-macos/virtualized-lists@0.86.0
+### Minor Changes
+
+- Sync react-native-macos with React Native 0.86.3. This is the first `0.86` release of react-native-macos.
