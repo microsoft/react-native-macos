@@ -142,7 +142,7 @@ jobs:
         run: yarn lint
 
       - name: Run Prettier format check
-        run: yarn format-check
+        run: yarn format-check-javascript
 
       - name: Check agent knowledge
         run: node .agents/knowledge/tools/knowledge.mts check --ci

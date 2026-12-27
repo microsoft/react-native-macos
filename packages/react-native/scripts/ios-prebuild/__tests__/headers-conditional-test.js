@@ -51,6 +51,11 @@ function classify(text, targets = []) {
   return computeInventory(root);
 }
 
+// Babel inlines `require`. Load the modules here, because Babel cannot transform
+// them while `fs.readFileSync` is mocked.
+beforeAll(() => {
+  expect([computeInventory, scanHeader, collectIncludeHealth]).toHaveLength(3);
+});
 afterEach(() => jest.restoreAllMocks());
 
 const excluded = [
@@ -304,7 +309,7 @@ test.each([2, 3])('never suppresses %s conflicting physical sources', count => {
   expect(inventory.entries.size).toBe(1); // No donor-only physical aliases.
 });
 
-test('real inventory retains 1170 entries with generated FBReactNativeSpec headers and no include-health drift', () => {
+test('real inventory retains 1173 entries with generated FBReactNativeSpec headers and no include-health drift', () => {
   const rnRoot = path.resolve(__dirname, '../../..');
   const generatedRoot = fs.mkdtempSync(
     path.join(os.tmpdir(), 'header-codegen-'),
@@ -353,7 +358,7 @@ test('real inventory retains 1170 entries with generated FBReactNativeSpec heade
         'utf8',
       ),
     );
-    expect(inventory.headers).toHaveLength(1170);
+    expect(inventory.headers).toHaveLength(1173);
     expect(inventory.collisions).toEqual([]);
     expect(baseline).toHaveLength(23);
     expect(

@@ -311,16 +311,14 @@ describe('stubSlicesFromXcframework', () => {
   });
 
   test('reports invalid JSON with the artifact path', () => {
-    jest
-      .spyOn(childProcess, 'execFileSync')
-      .mockReturnValue(Buffer.from('not JSON'));
+    mockExecFileSync.mockReturnValue(Buffer.from('not JSON'));
     expect(() => stubSlicesFromXcframework('/bad.xcframework')).toThrow(
       /failed to parse Info.plist of \/bad.xcframework/,
     );
   });
 
   test('reports a missing or unreadable plist', () => {
-    jest.spyOn(childProcess, 'execFileSync').mockImplementation(() => {
+    mockExecFileSync.mockImplementation(() => {
       throw new Error('missing plist');
     });
     expect(() => stubSlicesFromXcframework('/missing.xcframework')).toThrow(
@@ -329,10 +327,10 @@ describe('stubSlicesFromXcframework', () => {
   });
 
   test('rejects empty emitter input before invoking native tools', () => {
-    const exec = jest.spyOn(childProcess, 'execFileSync');
+    mockExecFileSync.mockClear();
     expect(() =>
       composeHeadersOnlyXcframework('/unused', 'Headers', '/unused', []),
     ).toThrow(/requires non-empty slices/);
-    expect(exec).not.toHaveBeenCalled();
+    expect(mockExecFileSync).not.toHaveBeenCalled();
   });
 });
