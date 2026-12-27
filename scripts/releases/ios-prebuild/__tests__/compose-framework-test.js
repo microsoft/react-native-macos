@@ -45,7 +45,9 @@ jest.mock('node:child_process', () => {
   const mockPath = jest.requireActual('node:path');
   const sliceOf = p => SLICES.find(slice => p.split('/').includes(slice));
   return {
-    execSync: jest.fn(command => {
+    // [macOS
+    execFileSync: jest.fn((file, args) => {
+      const command = [file, ...args].join(' ');
       mockCalls.push(command);
       const createMatch = command.match(/-output (\S+)/);
       if (command.startsWith('xcodebuild -create-xcframework') && createMatch) {
@@ -81,12 +83,8 @@ jest.mock('node:child_process', () => {
       if (command.startsWith('vtool')) {
         return Buffer.from(`platform ${sliceOf(command) ?? ''}\n`);
       }
-      return Buffer.from('');
-    }),
-    execFileSync: jest.fn((file, args) => {
-      mockCalls.push([file, ...args].join(' '));
       if (file !== 'codesign') {
-        return;
+        return Buffer.from('');
       }
       const target = args[args.length - 1];
       const slice = sliceOf(target) ?? '';
@@ -105,7 +103,9 @@ jest.mock('node:child_process', () => {
           'unsealed contents present in the root directory of an embedded framework',
         );
       }
+      return Buffer.from('');
     }),
+    // macOS]
   };
 });
 
@@ -154,6 +154,11 @@ describe('createFramework symbol stripping', () => {
   beforeEach(() => {
     mockCalls.length = 0;
     jest.spyOn(console, 'log').mockImplementation(() => {});
+    // [macOS
+    jest.spyOn(fs, 'cpSync').mockImplementation((source, destination) => {
+      mockCalls.push(`cp -r ${source} ${destination}`);
+    });
+    // macOS]
     tmp = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), 'compose-framework-test-')),
     );

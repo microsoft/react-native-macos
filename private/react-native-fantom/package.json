@@ -12,6 +12,7 @@
     "@react-native/new-app-screen": "workspace:*",
     "babel-plugin-istanbul": "^7.0.0",
     "dejavu-fonts-ttf": "2.37.3",
+    "flow-enums-runtime": "^0.0.6",
     "flow-parser": "0.340.0",
     "istanbul-lib-coverage": "^3.2.0",
     "metro": "^0.88.0",

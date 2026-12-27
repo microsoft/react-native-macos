@@ -3151,22 +3151,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/traverse@npm:^7.29.10":
-  version: 7.29.20
-  resolution: "@babel/traverse@npm:7.29.20"
-  dependencies:
-    "@babel/code-frame": "npm:^7.29.20"
-    "@babel/generator": "npm:^7.29.20"
-    "@babel/helper-globals": "npm:^7.29.17"
-    "@babel/parser": "npm:^7.29.20"
-    "@babel/template": "npm:^7.29.17"
-    "@babel/types": "npm:^7.29.20"
-    debug: "npm:^4.3.1"
-  checksum: 10c0/18995c2dc2fcfab85def4e92cf478de8f78f15c68fb2026e0f65adfa474e0b228d9f6ef9ebaa4d4bc38b477f74ba124add1fc33dc7db837ecd300615d4c9aa1e
-  languageName: node
-  linkType: hard
-
-"@babel/traverse@npm:^7.29.17, @babel/traverse@npm:^7.29.18, @babel/traverse@npm:^7.29.20":
+"@babel/traverse@npm:^7.29.10, @babel/traverse@npm:^7.29.17, @babel/traverse@npm:^7.29.18, @babel/traverse@npm:^7.29.20":
   version: 7.29.20
   resolution: "@babel/traverse@npm:7.29.20"
   dependencies:
@@ -3231,17 +3216,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/types@npm:^7.29.17, @babel/types@npm:^7.29.20, @babel/types@npm:^7.29.8":
-  version: 7.29.20
-  resolution: "@babel/types@npm:7.29.20"
-  dependencies:
-    "@babel/helper-string-parser": "npm:^7.29.20"
-    "@babel/helper-validator-identifier": "npm:^7.29.20"
-  checksum: 10c0/0e2e7dd592ebbaba52b3acb1f25888d073bf956326dee4bf33ee82db663646f3e6a87e0e5ccb4a4d886d8fcc37f8e6299e68edac7dc63d69daa0e4e9b489139f
-  languageName: node
-  linkType: hard
-
-"@babel/types@npm:^7.29.18":
+"@babel/types@npm:^7.29.17, @babel/types@npm:^7.29.18, @babel/types@npm:^7.29.20, @babel/types@npm:^7.29.8":
   version: 7.29.20
   resolution: "@babel/types@npm:7.29.20"
   dependencies:
@@ -6636,6 +6611,7 @@ __metadata:
     "@react-native/new-app-screen": "workspace:*"
     babel-plugin-istanbul: "npm:^7.0.0"
     dejavu-fonts-ttf: "npm:2.37.3"
+    flow-enums-runtime: "npm:^0.0.6"
     flow-parser: "npm:0.340.0"
     istanbul-lib-coverage: "npm:^3.2.0"
     metro: "npm:^0.88.0"
@@ -7205,16 +7181,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/connect@npm:*":
-  version: 3.4.38
-  resolution: "@types/connect@npm:3.4.38"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/2e1cdba2c410f25649e77856505cd60223250fa12dff7a503e492208dbfdd25f62859918f28aba95315251fd1f5e1ffbfca1e25e73037189ab85dd3f8d0a148c
-  languageName: node
-  linkType: hard
-
-"@types/connect@npm:^3.4.35":
+"@types/connect@npm:*, @types/connect@npm:^3.4.35":
   version: 3.4.38
   resolution: "@types/connect@npm:3.4.38"
   dependencies:
@@ -7788,16 +7755,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/yargs@npm:^17.0.35":
-  version: 17.0.35
-  resolution: "@types/yargs@npm:17.0.35"
-  dependencies:
-    "@types/yargs-parser": "npm:*"
-  checksum: 10c0/609557826a6b85e73ccf587923f6429850d6dc70e420b455bab4601b670bfadf684b09ae288bccedab042c48ba65f1666133cf375814204b544009f57d6eef63
-  languageName: node
-  linkType: hard
-
-"@types/yargs@npm:^17.0.8":
+"@types/yargs@npm:^17.0.35, @types/yargs@npm:^17.0.8":
   version: 17.0.35
   resolution: "@types/yargs@npm:17.0.35"
   dependencies:

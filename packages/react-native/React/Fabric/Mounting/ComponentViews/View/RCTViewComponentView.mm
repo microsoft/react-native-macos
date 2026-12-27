@@ -1580,7 +1580,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
   if (self.styleNeedsSwiftUIContainer) {
     if (_swiftUIWrapper == nullptr) {
       _swiftUIWrapper = [RCTSwiftUIContainerViewWrapper new];
-      RCTPlatformView *swiftUIContentView = [[RCTPlatformView alloc] init]; // [macOS]
+      RCTUIView *swiftUIContentView = [[RCTUIView alloc] init]; // [macOS]
       for (RCTPlatformView *subview in self.subviews) { // [macOS]
         [swiftUIContentView addSubview:subview];
       }
