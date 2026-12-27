@@ -461,8 +461,6 @@ let reactFabric = RNTarget(
     "components/view/platform/tvos", // [macOS]
     "components/view/platform/windows",
     // "components/view/platform/macos", // [macOS]
-    "components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h", // [macOS]
-    "components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.mm", // [macOS]
     "components/scrollview/tests",
     "components/scrollview/platform/android",
     "mounting/tests",

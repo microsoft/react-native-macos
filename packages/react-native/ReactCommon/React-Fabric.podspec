@@ -154,13 +154,7 @@ Pod::Spec.new do |s|
 
     ss.subspec "legacyviewmanagerinterop" do |sss|
       sss.source_files         = podspec_sources("react/renderer/components/legacyviewmanagerinterop/**/*.{m,mm,cpp,h}", "react/renderer/components/legacyviewmanagerinterop/**/*.{h}")
-      # [macOS
-      sss.exclude_files = [
-        "react/renderer/components/legacyviewmanagerinterop/tests",
-        "react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h",
-        "react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.mm",
-      ]
-      # macOS]
+      sss.exclude_files        = "react/renderer/components/legacyviewmanagerinterop/tests"
       sss.header_dir           = "react/renderer/components/legacyviewmanagerinterop"
     end
   end
