@@ -50,7 +50,6 @@ extern
 #pragma clang diagnostic push
 #pragma clang diagnostic warning "-Wdeprecated"
 __deprecated_msg("This API will be removed along with the legacy architecture.") @interface RCTRootView : RCTUIView // [macOS]
-#pragma clang diagnostic pop
 
 /**
  * - Designated initializer -

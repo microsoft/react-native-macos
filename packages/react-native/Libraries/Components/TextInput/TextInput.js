@@ -657,7 +657,7 @@ function InternalTextInput(props: TextInputProps): React.Node {
     }
   }
 
-  if (Platform.OS === 'ios') {
+  if (Platform.OS === 'ios' || Platform.OS === 'macos' /* [macOS] */) {
     const RCTTextInputView =
       props.multiline === true
         ? RCTMultilineTextInputView
