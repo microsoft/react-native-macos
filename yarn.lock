@@ -12891,8 +12891,8 @@ __metadata:
     source-map-support: "npm:^0.5.21"
     vlq: "npm:^0.2.1"
   bin:
-    flow-node: ./flow-node
-    flow-remove-types: ./flow-remove-types
+    flow-node: flow-node
+    flow-remove-types: flow-remove-types
   checksum: 10c0/119b114c5c06174026c7ff8527c87426096b30b18cc294c7d113c40993e3434584957161575169336fe7e2053399207d09828b84521c72720ce6573801ec4b2e
   languageName: node
   linkType: hard
@@ -19435,7 +19435,7 @@ __metadata:
   version: 3.10.3
   resolution: "prettier@npm:3.10.3"
   bin:
-    prettier: ./bin/prettier.cjs
+    prettier: bin/prettier.cjs
   checksum: 10c0/28437b5b3df06d93413e9e058a831896d1489eb685007ce88305a859127ec756ca59d7a50869b4165b01b7f0d18c334d24976848c2f1a63259b2b94db83fa471
   languageName: node
   linkType: hard
