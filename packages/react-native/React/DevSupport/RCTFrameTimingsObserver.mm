@@ -25,7 +25,7 @@ using namespace facebook::react;
 
 #if !TARGET_OS_OSX // [macOS]
 static constexpr CGFloat kScreenshotScaleFactor = 1.0;
-#endif // macOS]
+#endif // [macOS]
 static constexpr CGFloat kScreenshotJPEGQuality = 0.8;
 
 namespace {
@@ -78,10 +78,12 @@ struct FrameData {
 
 - (void)start
 {
+  // [macOS
   bool expected = false;
   if (!_running.compare_exchange_strong(expected, true, std::memory_order_relaxed)) {
     return;
   }
+  // macOS]
 
   _frameCounter = 0;
   _lastScreenshotHash = 0;
@@ -101,9 +103,11 @@ struct FrameData {
 
 - (void)stop
 {
+  // [macOS
   if (!_running.exchange(false, std::memory_order_relaxed)) {
     return;
   }
+  // macOS]
 
   [_displayLink invalidate];
   _displayLink = nil;
@@ -282,13 +286,17 @@ struct FrameData {
   // Skip duplicate frames via sampled FNV-1a pixel hash
   CGImageRef cgImage = UIImageGetCGImageRef(image); // [macOS]
   CGDataProviderRef dataProvider = cgImage == nil ? nil : CGImageGetDataProvider(cgImage); // [macOS]
-  if (dataProvider == nil) { // [macOS]
-    return nil; // [macOS]
-  } // [macOS]
+  // [macOS
+  if (dataProvider == nil) {
+    return nil;
+  }
+  // macOS]
   CFDataRef pixelData = CGDataProviderCopyData(dataProvider); // [macOS]
-  if (pixelData == nil) { // [macOS]
-    return nil; // [macOS]
-  } // [macOS]
+  // [macOS
+  if (pixelData == nil) {
+    return nil;
+  }
+  // macOS]
   uint64_t hash = 0xcbf29ce484222325ULL;
   const uint8_t *ptr = CFDataGetBytePtr(pixelData);
   CFIndex length = CFDataGetLength(pixelData);

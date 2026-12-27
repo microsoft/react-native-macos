@@ -8,6 +8,7 @@
 #import <XCTest/XCTest.h>
 
 #import <CoreVideo/CVHostTime.h>
+#import <QuartzCore/QuartzCore.h>
 #import <React/RCTFrameTimingsObserver.h>
 #import <React/RCTPlatformDisplayLink.h>
 #import <React/RCTUIKit.h>
@@ -31,7 +32,10 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
 }
 
 @interface RCTPlatformDisplayLink (RCTFrameTimingsObserverTests)
-- (void)updateTimestampsWithNow:(const CVTimeStamp *)now outputTime:(const CVTimeStamp *)outputTime;
+- (void)getTimestamp:(CFTimeInterval *)timestamp
+     targetTimestamp:(CFTimeInterval *)targetTimestamp
+              forNow:(const CVTimeStamp *)now
+          outputTime:(const CVTimeStamp *)outputTime;
 @end
 
 @interface RCTFrameTimingsObserver (RCTFrameTimingsObserverTests)
@@ -79,6 +83,27 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
 
 @end
 
+@interface RCTFrameTimingsObserverTestTickTarget : NSObject
+@property (nonatomic, strong, nullable) XCTestExpectation *expectation;
+@property (nonatomic) CFTimeInterval timestamp;
+@property (nonatomic) CFTimeInterval targetTimestamp;
+@end
+
+@implementation RCTFrameTimingsObserverTestTickTarget
+
+- (void)tick:(RCTPlatformDisplayLink *)displayLink
+{
+  if (self.expectation == nil) {
+    return;
+  }
+  self.timestamp = displayLink.timestamp;
+  self.targetTimestamp = displayLink.targetTimestamp;
+  [self.expectation fulfill];
+  self.expectation = nil;
+}
+
+@end
+
 @interface RCTFrameTimingsObserverTests : XCTestCase
 @end
 
@@ -90,20 +115,53 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
   const double frequency = CVGetHostClockFrequency();
   CVTimeStamp now = {};
   CVTimeStamp output = {};
+  CFTimeInterval timestamp = 0;
+  CFTimeInterval targetTimestamp = 0;
   now.hostTime = static_cast<uint64_t>(10.0 * frequency);
   output.hostTime = static_cast<uint64_t>(10.016 * frequency);
 
-  [displayLink updateTimestampsWithNow:&now outputTime:&output];
+  [displayLink getTimestamp:&timestamp targetTimestamp:&targetTimestamp forNow:&now outputTime:&output];
 
-  XCTAssertEqualWithAccuracy(displayLink.timestamp, 10.0, 0.000001);
-  XCTAssertEqualWithAccuracy(displayLink.targetTimestamp, 10.016, 0.000001);
+  XCTAssertEqualWithAccuracy(timestamp, 10.0, 0.000001);
+  XCTAssertEqualWithAccuracy(targetTimestamp, 10.016, 0.000001);
 
   now.hostTime = static_cast<uint64_t>(10.015 * frequency);
   output.hostTime = static_cast<uint64_t>(10.033 * frequency);
-  [displayLink updateTimestampsWithNow:&now outputTime:&output];
+  [displayLink getTimestamp:&timestamp targetTimestamp:&targetTimestamp forNow:&now outputTime:&output];
 
-  XCTAssertEqualWithAccuracy(displayLink.timestamp, 10.016, 0.000001);
-  XCTAssertEqualWithAccuracy(displayLink.targetTimestamp, 10.033, 0.000001);
+  XCTAssertEqualWithAccuracy(timestamp, 10.016, 0.000001);
+  XCTAssertEqualWithAccuracy(targetTimestamp, 10.033, 0.000001);
+
+  // After a pause, the previous output time is stale and must not be reported.
+  now.hostTime = static_cast<uint64_t>(20.0 * frequency);
+  output.hostTime = static_cast<uint64_t>(20.016 * frequency);
+  [displayLink getTimestamp:&timestamp targetTimestamp:&targetTimestamp forNow:&now outputTime:&output];
+
+  XCTAssertEqualWithAccuracy(timestamp, 20.0, 0.000001);
+  XCTAssertEqualWithAccuracy(targetTimestamp, 20.016, 0.000001);
+}
+
+- (void)testDisplayLinkReportsCurrentTimestampsAfterPause
+{
+  RCTFrameTimingsObserverTestTickTarget *target = [RCTFrameTimingsObserverTestTickTarget new];
+  RCTPlatformDisplayLink *displayLink = [RCTPlatformDisplayLink displayLinkWithTarget:target selector:@selector(tick:)];
+  XCTestExpectation *firstTick = [self expectationWithDescription:@"First tick"];
+  target.expectation = firstTick;
+  [displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+  [self waitForExpectations:@[ firstTick ] timeout:2];
+  XCTAssertGreaterThan(target.targetTimestamp, target.timestamp);
+
+  displayLink.paused = YES;
+  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+
+  XCTestExpectation *tickAfterPause = [self expectationWithDescription:@"Tick after pause"];
+  target.expectation = tickAfterPause;
+  const CFTimeInterval resumeTime = CACurrentMediaTime();
+  displayLink.paused = NO;
+  [self waitForExpectations:@[ tickAfterPause ] timeout:2];
+  [displayLink invalidate];
+
+  XCTAssertGreaterThan(target.timestamp, resumeTime - 0.1);
 }
 
 - (void)testStartAndStopAreIdempotent
@@ -140,6 +198,10 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
   XCTAssertTrue([representation isKindOfClass:[NSBitmapImageRep class]]);
   XCTAssertEqual(representation.pixelsWide, lround(80 * window.backingScaleFactor));
   XCTAssertEqual(representation.pixelsHigh, lround(40 * window.backingScaleFactor));
+
+  NSColor *center = [representation colorAtX:representation.pixelsWide / 2 y:representation.pixelsHigh / 2];
+  XCTAssertGreaterThan(center.blueComponent, center.redComponent);
+  XCTAssertGreaterThan(center.alphaComponent, 0.9);
 
   auto jpeg = [observer _encodeScreenshot:image];
   XCTAssertTrue(jpeg.has_value());

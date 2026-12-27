@@ -20,7 +20,10 @@
 @property (nonatomic, strong) NSRunLoop *runLoop;
 
 - (void)enqueueTickWithNow:(const CVTimeStamp *)now outputTime:(const CVTimeStamp *)outputTime;
-- (void)updateTimestampsWithNow:(const CVTimeStamp *)now outputTime:(const CVTimeStamp *)outputTime;
+- (void)getTimestamp:(CFTimeInterval *)timestamp
+     targetTimestamp:(CFTimeInterval *)targetTimestamp
+              forNow:(const CVTimeStamp *)now
+          outputTime:(const CVTimeStamp *)outputTime;
 - (void)tick;
 
 @end
@@ -47,8 +50,8 @@
 
 static CVReturn RCTPlatformDisplayLinkCallBack(
     __unused CVDisplayLinkRef displayLink,
-    const __unused CVTimeStamp *now,
-    const __unused CVTimeStamp *outputTime,
+    const CVTimeStamp *now,
+    const CVTimeStamp *outputTime,
     __unused CVOptionFlags flagsIn,
     __unused CVOptionFlags *flagsOut,
     void *displayLinkContext)
@@ -156,7 +159,10 @@ static CVReturn RCTPlatformDisplayLinkCallBack(
   return duration;
 }
 
-- (void)updateTimestampsWithNow:(const CVTimeStamp *)now outputTime:(const CVTimeStamp *)outputTime
+- (void)getTimestamp:(CFTimeInterval *)timestamp
+     targetTimestamp:(CFTimeInterval *)targetTimestamp
+              forNow:(const CVTimeStamp *)now
+          outputTime:(const CVTimeStamp *)outputTime
 {
   const NSTimeInterval hostClockFrequency = (NSTimeInterval)CVGetHostClockFrequency();
   const NSTimeInterval callbackTimestamp = (NSTimeInterval)now->hostTime / hostClockFrequency;
@@ -164,10 +170,12 @@ static CVReturn RCTPlatformDisplayLinkCallBack(
 
   // Match CADisplayLink semantics: timestamp identifies the previous display
   // update and targetTimestamp identifies the update currently being scheduled.
-  _timestamp =
-      _lastOutputTimestamp > 0 && _lastOutputTimestamp <= outputTimestamp ? _lastOutputTimestamp : callbackTimestamp;
-  _targetTimestamp = MAX(outputTimestamp, _timestamp);
-  _lastOutputTimestamp = _targetTimestamp;
+  // Callbacks run ahead of their output time, so a previous output time that is
+  // already in the past is from before a pause and must not be reported.
+  *timestamp =
+      _lastOutputTimestamp <= outputTimestamp ? MAX(_lastOutputTimestamp, callbackTimestamp) : callbackTimestamp;
+  *targetTimestamp = MAX(outputTimestamp, *timestamp);
+  _lastOutputTimestamp = *targetTimestamp;
 }
 
 - (void)enqueueTickWithNow:(const CVTimeStamp *)now outputTime:(const CVTimeStamp *)outputTime
@@ -178,9 +186,11 @@ static CVReturn RCTPlatformDisplayLinkCallBack(
     return;
   }
 
-  [self updateTimestampsWithNow:now outputTime:outputTime];
-  CFTimeInterval timestamp = _timestamp;
-  CFTimeInterval targetTimestamp = _targetTimestamp;
+  // Publish the timestamps on the run loop, together with the tick they belong
+  // to, so that a later callback can't change them while the target reads them.
+  CFTimeInterval timestamp = 0;
+  CFTimeInterval targetTimestamp = 0;
+  [self getTimestamp:&timestamp targetTimestamp:&targetTimestamp forNow:now outputTime:outputTime];
   CFRunLoopRef cfRunLoop = [_runLoop getCFRunLoop];
   NSArray<NSRunLoopMode> *modes = [_modes copy];
   CFRunLoopPerformBlock(cfRunLoop, (__bridge CFArrayRef)modes, ^{
