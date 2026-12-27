@@ -92,8 +92,9 @@ function enforceReactNativeVersionConsistency({Yarn}) {
 }
 
 /**
- * Use the react-native peer version for upstream dependencies of public fork packages on release branches.
- * Private consumers and all consumers on main use the upstream workspaces.
+ * Enforce that all @react-native/ scoped dependencies use the same version
+ * as the react-native peer dependency declared in react-native-macos.
+ * Do not enforce on the main branch, where there is no published version of React Native to align to.
  * @param {Context} context
  */
 function enforceReactNativeDependencyConsistency({Yarn}) {
@@ -103,11 +104,9 @@ function enforceReactNativeDependencyConsistency({Yarn}) {
                 const reactNativeVersion = getReactNativePeerDependency({Yarn});
 
                 const isRNM = dependency.workspace.ident === 'react-native-macos';
-                const isPublicRNMForkedPackage =
-                    dependency.workspace.ident?.startsWith('@react-native-macos/') &&
-                    !dependency.workspace.manifest.private;
+                const isRNMForkedPackage = dependency.workspace.ident?.startsWith('@react-native-macos/') && !dependency.workspace.manifest.private;
 
-                if (isRNM || isPublicRNMForkedPackage) {
+                if (isRNM || isRNMForkedPackage) {
                     // Published upstream packages are registry inputs, not Changesets release dependencies.
                     dependency.update(reactNativeVersion);
                 } else {

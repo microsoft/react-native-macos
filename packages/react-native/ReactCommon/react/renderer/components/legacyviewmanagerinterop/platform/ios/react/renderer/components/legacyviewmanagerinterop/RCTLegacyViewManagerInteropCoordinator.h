@@ -40,7 +40,7 @@ typedef void (^InterceptorBlock)(std::string eventName, folly::dynamic &&event);
 - (void)handleCommand:(NSString *)commandName
                  args:(NSArray *)args
              reactTag:(NSInteger)tag
-             paperView:(RCTPlatformView *)paperView; // [macOS]
+            paperView:(RCTPlatformView *)paperView; // [macOS]
 @end
 
 NS_ASSUME_NONNULL_END
