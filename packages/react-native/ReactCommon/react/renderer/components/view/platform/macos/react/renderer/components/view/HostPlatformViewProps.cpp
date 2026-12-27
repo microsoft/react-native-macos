@@ -116,7 +116,22 @@ HostPlatformViewProps::HostPlatformViewProps(
                     rawProps,
                     "mouseDownCanMoveWindow",
                     sourceProps.mouseDownCanMoveWindow,
-                    {})) {}
+                    {})) {
+  if (!ReactNativeFeatureFlags::enableCppPropsIteratorSetter() &&
+      ReactNativeFeatureFlags::enableNativeViewPropTransformations()) {
+    // tabIndex -> focusable
+    auto* tabIndexValue = rawProps.at("tabIndex", nullptr, nullptr);
+    if (tabIndexValue != nullptr) {
+      if (tabIndexValue->hasValue()) {
+        int tabIndex = 0;
+        fromRawValue(context, *tabIndexValue, tabIndex);
+        focusable = tabIndex == 0;
+      } else {
+        focusable = {};
+      }
+    }
+  }
+}
 
 #define VIEW_EVENT_CASE_MACOS(eventType)                           \
   case CONSTEXPR_RAW_PROPS_KEY_HASH("on" #eventType): {            \
@@ -161,6 +176,19 @@ void HostPlatformViewProps::setProp(
     RAW_SET_PROP_SWITCH_CASE_BASIC(acceptsFirstMouse);
     RAW_SET_PROP_SWITCH_CASE_BASIC(allowsVibrancy);
     RAW_SET_PROP_SWITCH_CASE_BASIC(mouseDownCanMoveWindow);
+    case CONSTEXPR_RAW_PROPS_KEY_HASH("tabIndex"): {
+      if (!ReactNativeFeatureFlags::enableNativeViewPropTransformations()) {
+        return;
+      }
+      if (value.hasValue()) {
+        int tabIndex = 0;
+        fromRawValue(context, value, tabIndex);
+        focusable = tabIndex == 0;
+      } else {
+        focusable = defaults.focusable;
+      }
+      return;
+    }
   }
 }
 
