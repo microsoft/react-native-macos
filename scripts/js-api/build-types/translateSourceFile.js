@@ -17,7 +17,7 @@ const getDependencies = require('./resolution/getDependencies');
 const applyBabelTransformsSeq = require('./utils/applyBabelTransformsSeq');
 const translate = require('flow-api-translator');
 const {parse, print} = require('flow-transform');
-const path = require('path');
+const path = require('node:path');
 
 type PreTransformFn = ParseResult => Promise<TransformASTResult>;
 

@@ -25,11 +25,7 @@ export type {
 } from '../../Libraries/Types/CoreEventTypes';
 
 export type SystemEffectMacOS =
-  | 'none'
-  | 'pressed'
-  | 'deepPressed'
-  | 'disabled'
-  | 'rollover';
+  'none' | 'pressed' | 'deepPressed' | 'disabled' | 'rollover';
 
 export type PasteEvent = NativeSyntheticEvent<{
   dataTransfer: {

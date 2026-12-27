@@ -32,6 +32,11 @@ module.exports = {
       '<rootDir>/packages/react-native/src/react-private-interface.js',
     '^react-native/setup-env$':
       '<rootDir>/packages/react-native/src/setup-env.js',
+    // [macOS
+    // These mappers allow out-of-tree platforms tests to resolve RN imports
+    '^react-native/(.*)': '<rootDir>/packages/react-native/$1',
+    '^react-native$': '<rootDir>/packages/react-native/index.js',
+    // macOS]
   },
   setupFiles: ['./packages/jest-preset/jest/local-setup.js'],
   fakeTimers: {
@@ -56,16 +61,6 @@ module.exports = {
     defaultPlatform: 'ios',
     platforms: ['ios', 'android', 'macos'], // [macOS]
   },
-  // [macOS
-  moduleNameMapper: {
-    // `resolver.js` strips `exports`; match this before the broad fork mapper.
-    '^react-native/setup-env$':
-      '<rootDir>/packages/react-native/src/setup-env.js',
-    // These mappers allow out-of-tree platforms tests to resolve RN imports
-    '^react-native/(.*)': '<rootDir>/packages/react-native/$1',
-    '^react-native$': '<rootDir>/packages/react-native/index.js',
-  },
-  // macOS]
   moduleFileExtensions: [
     'fb.js',
     ...defaults.moduleFileExtensions,

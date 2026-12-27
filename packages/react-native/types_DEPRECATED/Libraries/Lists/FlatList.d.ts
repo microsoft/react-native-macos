@@ -19,8 +19,9 @@ import type {StyleProp} from '../StyleSheet/StyleSheet';
 import type {ViewStyle} from '../StyleSheet/StyleSheetTypes';
 
 // [macOS
-export interface FlatListRenderItemInfo<ItemT>
-  extends ListRenderItemInfo<ItemT> {
+export interface FlatListRenderItemInfo<
+  ItemT,
+> extends ListRenderItemInfo<ItemT> {
   /**
    * Whether the row is selected, when `enableSelectionOnKeyPress` is set.
    *

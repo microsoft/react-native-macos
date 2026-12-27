@@ -11,7 +11,7 @@
 'use strict';
 
 const {computeInventory, scanHeader} = require('../headers-inventory');
-const path = require('path');
+const path = require('node:path');
 
 test('fork inventory retains stable dispatcher paths and macOS headers without collisions', () => {
   const inventory = computeInventory(path.resolve(__dirname, '../../..'));

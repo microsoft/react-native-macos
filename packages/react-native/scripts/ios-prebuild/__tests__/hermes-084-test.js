@@ -23,11 +23,11 @@ const {
   findMatchingHermesVersion,
   hermesCommitAtMergeBase,
 } = require('../microsoft-hermes');
-const {execFileSync} = require('child_process');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const {Readable} = require('stream');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {Readable} = require('node:stream');
 
 const propertiesPath = path.resolve(
   __dirname,

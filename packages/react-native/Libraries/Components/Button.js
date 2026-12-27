@@ -318,7 +318,7 @@ const Button: component(
       accessibilityHint={accessibilityHint}
       accessibilityLanguage={accessibilityLanguage}
       // accessibilityRole="button"
-      accessibilityRole={accessibilityRole || 'button'} // [macOS]
+      accessibilityRole={accessibilityRole ?? 'button'} // [macOS]
       accessibilityState={_accessibilityState}
       importantForAccessibility={_importantForAccessibility}
       hasTVPreferredFocus={hasTVPreferredFocus}
