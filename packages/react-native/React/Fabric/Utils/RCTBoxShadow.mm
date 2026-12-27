@@ -243,7 +243,7 @@ static CALayer *createRingLayer(CGRect frame, CGFloat cornerRadius, CGFloat widt
   ringLayer.cornerCurve = kCACornerCurveContinuous;
   ringLayer.borderWidth = width;
   ringLayer.borderColor = colorRefFromSharedColor(color);
-  ringLayer.contentsScale = [UIScreen mainScreen].scale;
+  ringLayer.contentsScale = RCTScreenScale(); // [macOS]
   return ringLayer;
 }
 
