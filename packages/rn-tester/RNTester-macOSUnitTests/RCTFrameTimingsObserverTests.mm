@@ -257,20 +257,21 @@ static NSWindow *RCTFrameTimingsObserverTestWindow(void)
   [observer stop];
 }
 
-- (void)testMissingWindowEmitsTimingWithoutScreenshot
+- (void)testMissingWindowDoesNotEmitTiming
 {
+  // Since React Native 0.88, a frame without a new screenshot is an idle frame and has no event.
   XCTestExpectation *expectation = [self expectationWithDescription:@"Timing emitted"];
+  expectation.inverted = YES;
   RCTFrameTimingsObserverTestObserver *observer = [[RCTFrameTimingsObserverTestObserver alloc]
       initWithScreenshotsEnabled:YES
                         callback:^(jsinspector_modern::tracing::FrameTimingSequence sequence) {
-                          XCTAssertFalse(sequence.screenshot.has_value());
                           [expectation fulfill];
                         }];
   observer.testDisplayLink = [RCTFrameTimingsObserverTestDisplayLink new];
   observer.testWindow = nil;
 
   [observer start];
-  [self waitForExpectations:@[ expectation ] timeout:2];
+  [self waitForExpectations:@[ expectation ] timeout:0.5];
   [observer stop];
 }
 
