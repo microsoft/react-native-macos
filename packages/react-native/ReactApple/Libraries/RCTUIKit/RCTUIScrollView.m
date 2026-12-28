@@ -13,7 +13,18 @@
 
 // RCTUIScrollView
 
-@implementation RCTUIScrollView
+// Whether the content can move by this step from where it is.
+static BOOL RCTUIScrollViewCanScrollBy(NSScrollView *scrollView, NSPoint step)
+{
+  NSClipView *clipView = scrollView.contentView;
+  NSRect bounds = clipView.bounds;
+  NSRect moved = [clipView constrainBoundsRect:NSOffsetRect(bounds, step.x, step.y)];
+  return !NSEqualPoints(moved.origin, bounds.origin);
+}
+
+@implementation RCTUIScrollView {
+  BOOL _passesScrollToNextResponder;
+}
 
 - (instancetype)initWithFrame:(CGRect)frame
 {
@@ -28,6 +39,49 @@
   }
   
   return self;
+}
+
+// NSScrollView keeps every scroll it's sent, even along an axis it can't scroll, so a horizontal
+// ScrollView inside a vertical one stops the outer one scrolling while the pointer is over it.
+// Pass a scroll along an axis this view doesn't scroll on to the next responder. Decide once per
+// gesture, so the rest of the gesture and its momentum go the same way.
+- (void)scrollWheel:(NSEvent *)event
+{
+  // A mouse wheel's notch has no phase and stands alone; a trackpad gesture starts with MayBegin
+  // (fingers down, no direction yet) or Began.
+  BOOL startsGesture = event.phase == NSEventPhaseMayBegin || event.phase == NSEventPhaseBegan ||
+      (event.phase == NSEventPhaseNone && event.momentumPhase == NSEventPhaseNone);
+  if (startsGesture) {
+    _passesScrollToNextResponder = ![self scrollsAlongAxisOfEvent:event];
+  }
+
+  if (_passesScrollToNextResponder) {
+    [[self nextResponder] scrollWheel:event];
+  } else {
+    [super scrollWheel:event];
+  }
+}
+
+// A view scrolls along an axis when its content is longer than it along that axis, or when it
+// bounces along it (alwaysBounceHorizontal/alwaysBounceVertical). With no direction yet, either
+// axis will do.
+- (BOOL)scrollsAlongAxisOfEvent:(NSEvent *)event
+{
+  if (!self.isScrollEnabled) {
+    return NO;
+  }
+
+  BOOL scrollsHorizontally = self.horizontalScrollElasticity == NSScrollElasticityAllowed ||
+      RCTUIScrollViewCanScrollBy(self, NSMakePoint(1, 0)) || RCTUIScrollViewCanScrollBy(self, NSMakePoint(-1, 0));
+  BOOL scrollsVertically = self.verticalScrollElasticity == NSScrollElasticityAllowed ||
+      RCTUIScrollViewCanScrollBy(self, NSMakePoint(0, 1)) || RCTUIScrollViewCanScrollBy(self, NSMakePoint(0, -1));
+
+  CGFloat deltaX = fabs(event.scrollingDeltaX);
+  CGFloat deltaY = fabs(event.scrollingDeltaY);
+  if (deltaX == 0 && deltaY == 0) {
+    return scrollsHorizontally || scrollsVertically;
+  }
+  return deltaX > deltaY ? scrollsHorizontally : scrollsVertically;
 }
 
 - (void)_rctuiHandleBoundsDidChange:(NSNotification *)notification
