@@ -27,6 +27,14 @@ Once your project has been initialized, React Native will have created a new sub
 cd <projectName>
 ```
 
+### Install CocoaPods
+
+Install CocoaPods
+
+```
+pod install --project-directory=macos
+```
+
 ### Install the macOS extension
 
 Install the React Native for macOS packages.
