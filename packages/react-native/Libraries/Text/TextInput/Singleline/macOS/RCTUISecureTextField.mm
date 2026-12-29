@@ -26,10 +26,10 @@
 
 @end
 
-@implementation RCTUISecureTextFieldCell
+// Defined in RCTUITextField.mm.
+extern CGFloat RCTTextFieldCellHorizontalPadding(void);
 
-// The cell's 2 points of line fragment padding, which text layout leaves out; see RCTUITextFieldCell.
-static const CGFloat kRCTSecureTextFieldCellLineFragmentPadding = 2;
+@implementation RCTUISecureTextFieldCell
 
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
@@ -40,7 +40,7 @@ static const CGFloat kRCTSecureTextFieldCellLineFragmentPadding = 2;
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
   }
-  return NSInsetRect(titleRect, -kRCTSecureTextFieldCellLineFragmentPadding, 0);
+  return NSInsetRect(titleRect, -RCTTextFieldCellHorizontalPadding(), 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
