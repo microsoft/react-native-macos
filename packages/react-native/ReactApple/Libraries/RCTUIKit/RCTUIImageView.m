@@ -22,9 +22,8 @@
   if (self = [super initWithFrame:frame]) {
     [self setLayer:[[CALayer alloc] init]];
     [self setWantsLayer:YES];
-    // NSImageView registers for image and file drags so that a drop can replace its image. An image
-    // here is never edited that way, and while registered it refuses every drag over it, so the
-    // views and the window behind it, which may take files, never see one.
+    // NSImageView registers for image and file drags even when it isn't editable, then refuses them,
+    // which blocks drop targets behind it.
     [self unregisterDraggedTypes];
   }
   
