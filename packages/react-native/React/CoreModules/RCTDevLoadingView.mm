@@ -167,8 +167,6 @@ RCT_EXPORT_MODULE()
     self->_label.textColor = color;
     self->_label.text = message;
 
-    // The label and container are kept between messages, so their constraints are made once, with
-    // them: activated on every message, they piled up and were all solved on each layout.
     if (!self->_container) {
       self->_container = [[RCTUIView alloc] init]; // [macOS]
       self->_container.translatesAutoresizingMaskIntoConstraints = NO;
@@ -197,7 +195,6 @@ RCT_EXPORT_MODULE()
       self->_container.layer.cornerRadius = NSHeight(self->_window.contentView.bounds) / 2;
       self->_container.layer.cornerCurve = kCACornerCurveContinuous;
 
-      // Moving the container into a new window drops its constraints to the old one.
       [NSLayoutConstraint activateConstraints:@[
         [self->_container.topAnchor constraintEqualToAnchor:self->_window.contentView.topAnchor],
         [self->_container.leadingAnchor constraintEqualToAnchor:self->_window.contentView.leadingAnchor],
