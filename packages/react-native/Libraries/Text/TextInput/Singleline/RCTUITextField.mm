@@ -29,6 +29,22 @@
 
 @end
 
+// NSTextFieldCell pads its text horizontally, both when drawing and in the field editor. Text layout
+// measures a single-line input without that padding, so the title rects reach into it. AppKit doesn't
+// expose the value, but an empty borderless cell is exactly as wide as the padding on both sides.
+CGFloat RCTTextFieldCellHorizontalPadding(void)
+{
+  static CGFloat padding;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    NSTextFieldCell *cell = [[NSTextFieldCell alloc] initTextCell:@""];
+    cell.bordered = NO;
+    cell.bezeled = NO;
+    padding = cell.cellSize.width / 2;
+  });
+  return padding;
+}
+
 @implementation RCTUITextFieldCell
 
 - (NSRect)titleRectForBounds:(NSRect)rect
@@ -40,7 +56,7 @@
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -RCTTextFieldCellHorizontalPadding(), 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event

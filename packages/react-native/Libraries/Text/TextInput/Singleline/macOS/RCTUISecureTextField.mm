@@ -26,6 +26,9 @@
 
 @end
 
+// Defined in RCTUITextField.mm.
+extern CGFloat RCTTextFieldCellHorizontalPadding(void);
+
 @implementation RCTUISecureTextFieldCell
 
 - (NSRect)titleRectForBounds:(NSRect)rect
@@ -37,7 +40,7 @@
     titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -RCTTextFieldCellHorizontalPadding(), 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
