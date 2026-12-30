@@ -7,6 +7,8 @@
 
 #include "RCTInteropTurboModule.h"
 
+#ifndef RCT_REMOVE_LEGACY_MODULE_INTEROP
+
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -600,10 +602,6 @@ jsi::Value ObjCInteropTurboModule::convertReturnIdToJSIValue(
     TurboModuleMethodValueKind returnType,
     id result)
 {
-  std::string methodJsSignature = name_ + "." + methodNameCStr + "()";
-  std::string errorPrefix =
-      methodJsSignature + ": Error while converting return Objective C value to JavaScript type. ";
-
   if (returnType == VoidKind) {
     return jsi::Value::undefined();
   }
@@ -617,6 +615,7 @@ jsi::Value ObjCInteropTurboModule::convertReturnIdToJSIValue(
     return returnValue;
   }
 
+  std::string methodJsSignature = name_ + "." + methodNameCStr + "()";
   throw jsi::JSError(runtime, methodJsSignature + "Objective C type was unsupported.");
 }
 
@@ -697,3 +696,5 @@ std::vector<facebook::jsi::PropNameID> ObjCInteropTurboModule::getPropertyNames(
 }
 
 } // namespace facebook::react
+
+#endif // RCT_REMOVE_LEGACY_MODULE_INTEROP

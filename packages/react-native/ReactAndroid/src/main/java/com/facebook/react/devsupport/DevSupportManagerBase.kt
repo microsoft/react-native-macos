@@ -52,6 +52,8 @@ import com.facebook.react.devsupport.DevServerHelper.PackagerCommandListener
 import com.facebook.react.devsupport.InspectorFlags.getFuseboxEnabled
 import com.facebook.react.devsupport.StackTraceHelper.convertJavaStackTrace
 import com.facebook.react.devsupport.StackTraceHelper.convertJsStackTrace
+import com.facebook.react.devsupport.inspector.TracingState
+import com.facebook.react.devsupport.inspector.TracingStateProvider
 import com.facebook.react.devsupport.interfaces.BundleLoadCallback
 import com.facebook.react.devsupport.interfaces.DebuggerFrontendPanelName
 import com.facebook.react.devsupport.interfaces.DevBundleDownloadListener
@@ -66,8 +68,6 @@ import com.facebook.react.devsupport.interfaces.PackagerStatusCallback
 import com.facebook.react.devsupport.interfaces.PausedInDebuggerOverlayManager
 import com.facebook.react.devsupport.interfaces.RedBoxHandler
 import com.facebook.react.devsupport.interfaces.StackFrame
-import com.facebook.react.devsupport.interfaces.TracingState
-import com.facebook.react.devsupport.interfaces.TracingStateProvider
 import com.facebook.react.devsupport.perfmonitor.PerfMonitorDevHelper
 import com.facebook.react.devsupport.perfmonitor.PerfMonitorOverlayManager
 import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
@@ -107,15 +107,14 @@ public abstract class DevSupportManagerBase(
   public final override var currentReactContext: ReactContext? = null
     private set
 
-  public final override val devSettings: DeveloperSettings =
-      DevInternalSettings(
-          applicationContext,
-          object : DevInternalSettings.Listener {
-            override fun onInternalSettingsChanged() {
-              this@DevSupportManagerBase.reloadSettings()
-            }
-          },
-      )
+  public final override val devSettings: DeveloperSettings = DevInternalSettings(
+      applicationContext,
+      object : DevInternalSettings.Listener {
+        override fun onInternalSettingsChanged() {
+          this@DevSupportManagerBase.reloadSettings()
+        }
+      },
+  )
 
   override val currentActivity: Activity?
     get() = reactInstanceDevHelper.currentActivity
@@ -239,7 +238,7 @@ public abstract class DevSupportManagerBase(
                   return@Supplier null
                 }
                 context
-              }
+              },
           )
     }
     if (
@@ -286,7 +285,7 @@ public abstract class DevSupportManagerBase(
   }
 
   override fun processErrorCustomizers(
-      errorInfo: Pair<String, Array<StackFrame>>
+      errorInfo: Pair<String, Array<StackFrame>>,
   ): Pair<String, Array<StackFrame>> {
     var errorInfoLocal = errorInfo
     for (errorCustomizer in errorCustomizers) {
@@ -382,7 +381,7 @@ public abstract class DevSupportManagerBase(
       val debuggerItemString =
           applicationContext.getString(
               if (isConnected) R.string.catalyst_debug_open
-              else R.string.catalyst_debug_open_disabled
+              else R.string.catalyst_debug_open_disabled,
           )
       if (!isConnected) {
         disabledItemKeys.add(debuggerItemString)
@@ -396,21 +395,21 @@ public abstract class DevSupportManagerBase(
 
       val analyzePerformanceItemString =
           when (tracingState) {
-            TracingState.ENABLEDINBACKGROUNDMODE ->
+            TracingState.ENABLED_IN_BACKGROUND_MODE ->
                 applicationContext.getString(R.string.catalyst_performance_background)
-            TracingState.ENABLEDINCDPMODE ->
+            TracingState.ENABLED_IN_CDP_MODE ->
                 applicationContext.getString(R.string.catalyst_performance_cdp)
             TracingState.DISABLED ->
                 applicationContext.getString(R.string.catalyst_performance_disabled)
           }
 
-      if (!isConnected || tracingState == TracingState.ENABLEDINCDPMODE) {
+      if (!isConnected || tracingState == TracingState.ENABLED_IN_CDP_MODE) {
         disabledItemKeys.add(analyzePerformanceItemString)
       }
 
       options[analyzePerformanceItemString] =
           when (tracingState) {
-            TracingState.ENABLEDINBACKGROUNDMODE ->
+            TracingState.ENABLED_IN_BACKGROUND_MODE ->
                 DevOptionHandler {
                   UiThreadUtil.runOnUiThread {
                     if (reactInstanceDevHelper is PerfMonitorDevHelper) {
@@ -427,7 +426,7 @@ public abstract class DevSupportManagerBase(
                   if (reactInstanceDevHelper is PerfMonitorDevHelper)
                       reactInstanceDevHelper.inspectorTarget?.resumeBackgroundTrace()
                 }
-            TracingState.ENABLEDINCDPMODE -> DevOptionHandler {}
+            TracingState.ENABLED_IN_CDP_MODE -> DevOptionHandler {}
           }
     }
 
@@ -584,7 +583,7 @@ public abstract class DevSupportManagerBase(
                         safeGetDefaultTextColor(context)
                       } else {
                         safeGetTextColorSecondary(context)
-                      }
+                      },
                   )
                 }
               }
@@ -743,7 +742,7 @@ public abstract class DevSupportManagerBase(
         applicationContext.getString(
             R.string.catalyst_loading_from_url,
             parsedURL.host + ":" + port,
-        )
+        ),
     )
     devLoadingViewVisible = true
   }
@@ -751,7 +750,7 @@ public abstract class DevSupportManagerBase(
   @UiThread
   protected fun showDevLoadingViewForRemoteJSEnabled() {
     devLoadingViewManager?.showMessage(
-        applicationContext.getString(R.string.catalyst_debug_connecting)
+        applicationContext.getString(R.string.catalyst_debug_connecting),
     )
     devLoadingViewVisible = true
   }
@@ -789,8 +788,8 @@ public abstract class DevSupportManagerBase(
               callback.onSuccess(bundleLoader)
             }
 
-            override fun onProgress(status: String?, done: Int?, total: Int?) {
-              devLoadingViewManager?.updateProgress(status, done, total)
+            override fun onProgress(status: String?, done: Int?, total: Int?, percent: Int?) {
+              devLoadingViewManager?.updateProgress(status, done, total, percent)
             }
 
             override fun onFailure(cause: Exception) {
@@ -856,9 +855,9 @@ public abstract class DevSupportManagerBase(
             callback.onSuccess()
           }
 
-          override fun onProgress(status: String?, done: Int?, total: Int?) {
-            devLoadingViewManager?.updateProgress(status, done, total)
-            devBundleDownloadListener?.onProgress(status, done, total)
+          override fun onProgress(status: String?, done: Int?, total: Int?, percent: Int?) {
+            devLoadingViewManager?.updateProgress(status, done, total, percent)
+            devBundleDownloadListener?.onProgress(status, done, total, percent)
           }
 
           override fun onFailure(cause: Exception) {
@@ -1019,7 +1018,7 @@ public abstract class DevSupportManagerBase(
   }
 
   override fun setPackagerLocationCustomizer(
-      packagerLocationCustomizer: PackagerLocationCustomizer
+      packagerLocationCustomizer: PackagerLocationCustomizer,
   ) {
     this.packagerLocationCustomizer = packagerLocationCustomizer
   }

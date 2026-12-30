@@ -10,7 +10,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
   id("com.facebook.react")
   alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.android)
 }
 
 val reactNativeDirPath = "$rootDir/packages/react-native"
@@ -61,7 +60,14 @@ react {
 
   /* Hermes Commands */
   //   The hermes compiler command to run. By default it is 'hermesc'
-  hermesCommand = "$reactNativeDirPath/ReactAndroid/hermes-engine/build/hermes/bin/hermesc"
+  hermesCommand =
+      if (
+          project.findProperty("react.internal.useHermesStable")?.toString()?.toBoolean() == true ||
+              project.findProperty("react.internal.useHermesNightly")?.toString()?.toBoolean() ==
+                  true
+      )
+          "$rootDir/node_modules/hermes-compiler/hermesc/%OS-BIN%/hermesc"
+      else "$reactNativeDirPath/ReactAndroid/hermes-engine/build/hermes/bin/hermesc"
 
   autolinkLibrariesWithApp()
 }
@@ -128,15 +134,18 @@ android {
   }
   sourceSets.named("main") {
     // SampleTurboModule.
-    java.srcDirs(
+    kotlin.directories.add(
         "$reactNativeDirPath/ReactCommon/react/nativemodule/samples/platform/android",
     )
-    res.setSrcDirs(
-        listOf(
-            "src/main/res",
-            "src/main/public_res",
-        )
-    )
+    res.directories.apply {
+      clear() // Mimics setSrcDirs by wiping out the defaults
+      addAll(
+          listOf(
+              "src/main/res",
+              "src/main/public_res",
+          ),
+      )
+    }
   }
 }
 
@@ -179,8 +188,10 @@ tasks.withType<KotlinCompile>().configureEach {
 
 afterEvaluate {
   if (
-      project.findProperty("react.internal.useHermesNightly") == null ||
-          project.findProperty("react.internal.useHermesNightly").toString() == "false"
+      (project.findProperty("react.internal.useHermesNightly") == null ||
+          project.findProperty("react.internal.useHermesNightly").toString() == "false") &&
+          (project.findProperty("react.internal.useHermesStable") == null ||
+              project.findProperty("react.internal.useHermesStable").toString() == "false")
   ) {
     // As we're consuming Hermes from source, we want to make sure
     // `hermesc` is built before we actually invoke the `emit*HermesResource` task

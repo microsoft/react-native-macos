@@ -79,7 +79,7 @@ exports[`execute test-app "ReactAppDependencyProvider/ReactAppDependencyProvider
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-version = \\"1000.0.0\\"
+version = \\"0.88.0\\"
 source = { :git => 'https://github.com/facebook/react-native.git' }
 if version == '1000.0.0'
   # This is an unpublished version, use the latest commit hash of the react-native repo, which we’re presumably in.
@@ -413,7 +413,7 @@ exports[`execute test-app "ReactCodegen/ReactCodegen.podspec" should match snaps
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-version = \\"1000.0.0\\"
+version = \\"0.88.0\\"
 source = { :git => 'https://github.com/facebook/react-native.git' }
 if version == '1000.0.0'
   # This is an unpublished version, use the latest commit hash of the react-native repo, which we’re presumably in.
@@ -479,7 +479,7 @@ Pod::Spec.new do |s|
   s.dependency \\"RCTTypeSafety\\"
   s.dependency \\"React-Core\\"
   s.dependency \\"React-jsi\\"
-  s.dependency \\"ReactCommon/turbomodule/bridging\\"
+  s.dependency \\"React-bridging\\"
   s.dependency \\"ReactCommon/turbomodule/core\\"
   s.dependency \\"React-NativeModulesApple\\"
   s.dependency 'React-graphics'
@@ -502,9 +502,13 @@ Pod::Spec.new do |s|
     'show_env_vars_in_log' => true,
     'output_files' => [\\"\${DERIVED_FILE_DIR}/react-codegen.log\\"],
     'script': <<-SCRIPT
-pushd \\"$PODS_ROOT/../\\" > /dev/null
-RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
-popd >/dev/null
+if [ -n \\"$PODFILE_DIR\\" ]; then
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=\\"$PODFILE_DIR\\"
+else
+  pushd \\"$PODS_ROOT/../\\" > /dev/null
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
+  popd >/dev/null
+fi
 
 export RCT_SCRIPT_RN_DIR=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/../../../../..\\"
 export RCT_SCRIPT_APP_PATH=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/..\\"
@@ -600,7 +604,7 @@ exports[`execute test-app-legacy "ReactAppDependencyProvider/ReactAppDependencyP
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-version = \\"1000.0.0\\"
+version = \\"0.88.0\\"
 source = { :git => 'https://github.com/facebook/react-native.git' }
 if version == '1000.0.0'
   # This is an unpublished version, use the latest commit hash of the react-native repo, which we’re presumably in.
@@ -906,7 +910,7 @@ exports[`execute test-app-legacy "ReactCodegen/ReactCodegen.podspec" should matc
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 
-version = \\"1000.0.0\\"
+version = \\"0.88.0\\"
 source = { :git => 'https://github.com/facebook/react-native.git' }
 if version == '1000.0.0'
   # This is an unpublished version, use the latest commit hash of the react-native repo, which we’re presumably in.
@@ -972,7 +976,7 @@ Pod::Spec.new do |s|
   s.dependency \\"RCTTypeSafety\\"
   s.dependency \\"React-Core\\"
   s.dependency \\"React-jsi\\"
-  s.dependency \\"ReactCommon/turbomodule/bridging\\"
+  s.dependency \\"React-bridging\\"
   s.dependency \\"ReactCommon/turbomodule/core\\"
   s.dependency \\"React-NativeModulesApple\\"
   s.dependency 'React-graphics'
@@ -995,9 +999,13 @@ Pod::Spec.new do |s|
     'show_env_vars_in_log' => true,
     'output_files' => [\\"\${DERIVED_FILE_DIR}/react-codegen.log\\"],
     'script': <<-SCRIPT
-pushd \\"$PODS_ROOT/../\\" > /dev/null
-RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
-popd >/dev/null
+if [ -n \\"$PODFILE_DIR\\" ]; then
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=\\"$PODFILE_DIR\\"
+else
+  pushd \\"$PODS_ROOT/../\\" > /dev/null
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
+  popd >/dev/null
+fi
 
 export RCT_SCRIPT_RN_DIR=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/../../../../..\\"
 export RCT_SCRIPT_APP_PATH=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/..\\"

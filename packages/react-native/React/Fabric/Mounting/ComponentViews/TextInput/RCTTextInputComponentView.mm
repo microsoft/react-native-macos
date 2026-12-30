@@ -13,6 +13,7 @@
 #import <react/renderer/textlayoutmanager/TextLayoutManager.h>
 
 #import <React/RCTBackedTextInputViewProtocol.h>
+#import <React/RCTLocalizedString.h>
 #import <React/RCTScrollViewComponentView.h>
 
 #if !TARGET_OS_OSX // [macOS]
@@ -33,6 +34,7 @@
 #import "RCTTextInputNativeCommands.h"
 #import "RCTTextInputUtils.h"
 
+#import <algorithm> // [macOS]
 #import <limits>
 #import "RCTFabricComponentsPlugins.h"
 
@@ -51,8 +53,12 @@ using namespace facebook::react;
 #if !TARGET_OS_OSX // [macOS]
 @interface RCTTextInputComponentView () <
     RCTBackedTextInputDelegate,
-    RCTTextInputViewProtocol,
-    UIDropInteractionDelegate>
+    RCTTextInputViewProtocol
+#if !TARGET_OS_TV
+    ,
+    UIDropInteractionDelegate
+#endif
+    >
 @end
 #else // [macOS
 @interface RCTTextInputComponentView () <RCTBackedTextInputDelegate, RCTTextInputViewProtocol>
@@ -326,7 +332,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
 #endif // macOS]
 
-#if !TARGET_OS_OSX // [macOS]
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
   if (newTextInputProps.multiline &&
       newTextInputProps.traits.dataDetectorTypes != oldTextInputProps.traits.dataDetectorTypes) {
     _backedTextInputView.dataDetectorTypes =
@@ -391,10 +397,18 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 #if !TARGET_OS_OSX // [macOS]
   if (newTextInputProps.traits.keyboardType != oldTextInputProps.traits.keyboardType) {
     _backedTextInputView.keyboardType = RCTUIKeyboardTypeFromKeyboardType(newTextInputProps.traits.keyboardType);
+    // Without the call to reloadInputViews, the keyboard will not change until the textInput field (the first
+    // responder) loses and regains focus.
+    if (_backedTextInputView.isFirstResponder) {
+      [_backedTextInputView reloadInputViews];
+    }
   }
 
   if (newTextInputProps.traits.returnKeyType != oldTextInputProps.traits.returnKeyType) {
     _backedTextInputView.returnKeyType = RCTUIReturnKeyTypeFromReturnKeyType(newTextInputProps.traits.returnKeyType);
+    if (_backedTextInputView.isFirstResponder) {
+      [_backedTextInputView reloadInputViews];
+    }
   }
 
   if (newTextInputProps.traits.textContentType != oldTextInputProps.traits.textContentType) {
@@ -803,6 +817,15 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [self textInputDidEndEditing];
 }
 
+- (BOOL)hasKeyDownEventOrKeyUpEvent:(nonnull NSString *)key
+{
+  const auto &props = static_cast<const TextInputProps &>(*_props);
+  const auto keyName = RCTStringFromNSString(key);
+  const auto matchesKey = [&](const HandledKey &handledKey) { return handledKey.key == keyName; };
+  return std::any_of(props.keyDownEvents.begin(), props.keyDownEvents.end(), matchesKey) ||
+      std::any_of(props.keyUpEvents.begin(), props.keyUpEvents.end(), matchesKey);
+}
+
 - (NSDragOperation)textInputDraggingEntered:(nonnull id<NSDraggingInfo>)draggingInfo {
   if ([draggingInfo.draggingPasteboard availableTypeFromArray:self.registeredDraggedTypes]) {
     return [self draggingEntered:draggingInfo];
@@ -822,10 +845,6 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     return NO;
   }
 
-  return YES;
-}
-
-- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
   return YES;
 }
 
@@ -855,13 +874,21 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
 #endif // macOS]
 
+// [macOS
+- (BOOL)textInputShouldHandleDeleteBackward:(nonnull id<RCTBackedTextInputViewProtocol>)sender {
+  return YES;
+}
+// macOS]
+
 #pragma mark - RCTBackedTextInputDelegate (UIScrollViewDelegate)
 
 - (void)scrollViewDidScroll:(RCTUIScrollView *)scrollView // [macOS]
 {
   if (_eventEmitter) {
 #if !TARGET_OS_OSX // [macOS]
-    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll([self _textInputMetrics]);
+    auto metrics = [self _textInputMetrics];
+    metrics.responderIgnoreScroll = !(scrollView.isDragging || scrollView.isDecelerating);
+    static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll(metrics);
 #else // [macOS
     static_cast<const TextInputEventEmitter &>(*_eventEmitter).onScroll([self _textInputMetricsWithScrollView:scrollView]);
 #endif // macOS]
@@ -984,10 +1011,21 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   RCTTextInputHandleCommand(self, commandName, args);
 }
 
+#if TARGET_OS_TV
+- (UIView *)viewToFocus
+{
+  return _backedTextInputView;
+}
+#endif
+
 - (void)focus
 {
 #if !TARGET_OS_OSX // [macOS]
+#if TARGET_OS_TV
+  [super focus];
+#else
   [_backedTextInputView becomeFirstResponder];
+#endif
 #else // [macOS
   NSWindow *window = [_backedTextInputView window];
   NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
@@ -1088,25 +1126,25 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 {
   switch (returnKeyType) {
     case UIReturnKeyGo:
-      return @"Go";
+      return RCTLocalizedString("Go", "keyboard return key button label for go action");
     case UIReturnKeyNext:
-      return @"Next";
+      return RCTLocalizedString("Next", "keyboard return key button label for next action");
     case UIReturnKeySearch:
-      return @"Search";
+      return RCTLocalizedString("Search", "keyboard return key button label for search action");
     case UIReturnKeySend:
-      return @"Send";
+      return RCTLocalizedString("Send", "keyboard return key button label for send action");
     case UIReturnKeyYahoo:
-      return @"Yahoo";
+      return RCTLocalizedString("Yahoo", "keyboard return key button label for Yahoo");
     case UIReturnKeyGoogle:
-      return @"Google";
+      return RCTLocalizedString("Google", "keyboard return key button label for Google");
     case UIReturnKeyRoute:
-      return @"Route";
+      return RCTLocalizedString("Route", "keyboard return key button label for route action");
     case UIReturnKeyJoin:
-      return @"Join";
+      return RCTLocalizedString("Join", "keyboard return key button label for join action");
     case UIReturnKeyEmergencyCall:
-      return @"Emergency Call";
+      return RCTLocalizedString("Emergency Call", "keyboard return key button label for emergency call action");
     default:
-      return @"Done";
+      return RCTLocalizedString("Done", "keyboard return key button label for done action");
   }
 }
 
@@ -1156,6 +1194,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
   _hasInputAccessoryView = shouldHaveInputAccessoryView;
 
+#if !TARGET_OS_TV
   if (shouldHaveInputAccessoryView) {
     NSString *buttonLabel = inputAccessoryViewButtonLabel != nil ? inputAccessoryViewButtonLabel
                                                                  : [self returnKeyTypeToString:returnKeyType];
@@ -1173,6 +1212,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   } else {
     _backedTextInputView.inputAccessoryView = nil;
   }
+#endif
 
   if (_backedTextInputView.isFirstResponder) {
     [_backedTextInputView reloadInputViews];
@@ -1196,7 +1236,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   return {
       .text = RCTStringFromNSString(_backedTextInputView.attributedText.string),
       .selectionRange = [self _selectionRange],
-      .eventCount = static_cast<int>(_mostRecentEventCount),
+      .contentSize = RCTSizeFromCGSize(_backedTextInputView.contentSize),
 #if !TARGET_OS_OSX // [macOS]
       .contentOffset = RCTPointFromCGPoint(_backedTextInputView.contentOffset),
       .contentInset = RCTEdgeInsetsFromUIEdgeInsets(_backedTextInputView.contentInset),
@@ -1204,9 +1244,13 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
       .contentOffset = {.x = 0, .y = 0},
       .contentInset = EdgeInsets{},
 #endif // macOS]
-      .contentSize = RCTSizeFromCGSize(_backedTextInputView.contentSize),
+      .eventCount = static_cast<int>(_mostRecentEventCount),
       .layoutMeasurement = RCTSizeFromCGSize(_backedTextInputView.bounds.size),
+#if !TARGET_OS_OSX // [macOS]
+      .zoomScale = _backedTextInputView.zoomScale,
+#else // [macOS
       .zoomScale = 1,
+#endif // macOS]
   };
 }
 
@@ -1294,7 +1338,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
 #if !TARGET_OS_OSX // [macOS]
   UITextRange *selectedRange = _backedTextInputView.selectedTextRange;
-#else
+#else // [macOS
   NSRange selectedRange = [_backedTextInputView selectedTextRange];
 #endif // macOS]
   NSInteger oldTextLength = _backedTextInputView.attributedText.string.length;
@@ -1338,7 +1382,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 // https://github.com/facebook/react-native/blob/3102a58df38d96f3dacef0530e4dbb399037fcd2/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/text/internal/span/SetSpanOperation.kt#L30
 - (void)_updateTypingAttributes
 {
-#if !TARGET_OS_OSX // [macOS
+#if !TARGET_OS_OSX // [macOS]
   if (_backedTextInputView.attributedText.length > 0 && _backedTextInputView.selectedTextRange != nil) {
     NSUInteger offsetStart = [_backedTextInputView offsetFromPosition:_backedTextInputView.beginningOfDocument
                                                            toPosition:_backedTextInputView.selectedTextRange.start];
@@ -1354,7 +1398,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
 
 - (void)scrollCursorIntoView
 {
-#if !TARGET_OS_OSX // [macOS
+#if !TARGET_OS_OSX // [macOS]
   UITextRange *selectedRange = _backedTextInputView.selectedTextRange;
   if (selectedRange.empty) {
     NSInteger offsetStart = [_backedTextInputView offsetFromPosition:_backedTextInputView.beginningOfDocument
@@ -1397,7 +1441,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
     _backedTextInputView.inputView = [UIView new];
   }
 }
-#endif // macOS]
+#endif // [macOS]
 
 #if TARGET_OS_OSX // [macOS
 - (void)_setSecureTextEntry:(BOOL)secureTextEntry

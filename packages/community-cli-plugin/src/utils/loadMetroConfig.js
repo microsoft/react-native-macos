@@ -9,20 +9,21 @@
  */
 
 import type {Config} from '@react-native-community/cli-types';
-import type {ConfigT, InputConfigT, YargArguments} from 'metro-config';
+import type {InputConfigT} from 'metro-config';
 
 import {CLIError} from './errors';
 import {reactNativePlatformResolver} from './metroPlatformResolver';
-import {loadConfig, resolveConfig} from 'metro-config';
-import path from 'path';
+import {loadConfig, resolveConfig} from 'metro';
 
 const debug = require('debug')('ReactNative:CommunityCliPlugin');
 
+type HydratedMetroConfig = Awaited<ReturnType<typeof loadConfig>>;
+type ArgvInput = Parameters<typeof loadConfig>[0];
+
 export type {Config};
 
-export type ConfigLoadingContext = $ReadOnly<{
+export type ConfigLoadingContext = Readonly<{
   root: Config['root'],
-  reactNativePath: Config['reactNativePath'],
   platforms: Config['platforms'],
   ...
 }>;
@@ -32,47 +33,59 @@ export type ConfigLoadingContext = $ReadOnly<{
  */
 function getCommunityCliDefaultConfig(
   ctx: ConfigLoadingContext,
-  config: ConfigT,
+  config: HydratedMetroConfig,
 ): InputConfigT {
   const outOfTreePlatforms = Object.keys(ctx.platforms).filter(
     platform => ctx.platforms[platform].npmPackageName,
   );
-  const resolver: Partial<{...ConfigT['resolver']}> = {
+  const resolver: NonNullable<InputConfigT['resolver']> = {
     platforms: [...Object.keys(ctx.platforms), 'native'],
+    ...(outOfTreePlatforms.length > 0
+      ? {
+          resolveRequest: reactNativePlatformResolver(
+            outOfTreePlatforms.reduce<{[platform: string]: string}>(
+              (result, platform) => {
+                result[platform] = ctx.platforms[platform].npmPackageName;
+                return result;
+              },
+              {},
+            ),
+            config.resolver?.resolveRequest,
+          ),
+        }
+      : {}),
   };
-
-  if (outOfTreePlatforms.length) {
-    resolver.resolveRequest = reactNativePlatformResolver(
-      outOfTreePlatforms.reduce<{[platform: string]: string}>(
-        (result, platform) => {
-          result[platform] = ctx.platforms[platform].npmPackageName;
-          return result;
-        },
-        {},
-      ),
-      config.resolver?.resolveRequest,
-    );
-  }
 
   return {
     resolver,
     serializer: {
-      // We can include multiple copies of InitializeCore here because metro will
+      // We can include multiple copies of setup-env here because Metro will
       // only add ones that are already part of the bundle
       getModulesRunBeforeMainModule: () => [
-        require.resolve(
-          path.join(ctx.reactNativePath, 'Libraries/Core/InitializeCore'),
-          {paths: [ctx.root]},
-        ),
+        resolveSetupEnv(ctx.root), // [macOS]
         ...outOfTreePlatforms.map(platform =>
           require.resolve(
-            `${ctx.platforms[platform].npmPackageName}/Libraries/Core/InitializeCore`,
+            `${ctx.platforms[platform].npmPackageName}/setup-env`,
             {paths: [ctx.root]},
           ),
         ),
       ],
     },
   };
+}
+
+// [macOS] Main workspaces have only the fork; release apps can have both.
+function resolveSetupEnv(projectRoot: string): string {
+  try {
+    return require.resolve('react-native/setup-env', {paths: [projectRoot]});
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') {
+      throw error;
+    }
+    return require.resolve('react-native-macos/setup-env', {
+      paths: [projectRoot],
+    });
+  }
 }
 
 /**
@@ -83,8 +96,8 @@ function getCommunityCliDefaultConfig(
  */
 export default async function loadMetroConfig(
   ctx: ConfigLoadingContext,
-  options: YargArguments = {},
-): Promise<ConfigT> {
+  options: NonNullable<ArgvInput> = {},
+): Promise<HydratedMetroConfig> {
   let RNMetroConfig = null;
   try {
     RNMetroConfig = require('@react-native/metro-config');
@@ -96,8 +109,6 @@ export default async function loadMetroConfig(
 
   // Get the RN defaults before our customisations
   const defaultConfig = RNMetroConfig.getDefaultConfig(ctx.root);
-  // Unflag the config as being loaded - it must be loaded again in userland.
-  global.__REACT_NATIVE_METRO_CONFIG_LOADED = false;
 
   // Add our defaults to `@react-native/metro-config` before the user config
   // loads them.
@@ -119,20 +130,6 @@ export default async function loadMetroConfig(
 
   debug(`Reading Metro config from ${projectConfig.filepath}`);
 
-  if (!global.__REACT_NATIVE_METRO_CONFIG_LOADED) {
-    const warning = `
-=================================================================================================
-From React Native 0.73, your project's Metro config should extend '@react-native/metro-config'
-or it will fail to build. Please copy the template at:
-https://github.com/react-native-community/template/blob/main/template/metro.config.js
-This warning will be removed in future (https://github.com/facebook/metro/issues/1018).
-=================================================================================================
-    `;
-
-    for (const line of warning.trim().split('\n')) {
-      console.warn(line);
-    }
-  }
   return loadConfig({
     cwd,
     ...options,

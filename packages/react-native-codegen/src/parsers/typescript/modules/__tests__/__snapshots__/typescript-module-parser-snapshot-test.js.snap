@@ -6,6 +6,8 @@ exports[`RN Codegen TypeScript Parser Fails with error message MAP_WITH_EXTRA_KE
 
 exports[`RN Codegen TypeScript Parser Fails with error message MIXED_VALUES_ENUM_NATIVE_MODULE 1`] = `"Module NativeSampleTurboModule: Failed parsing the enum SomeEnum in NativeSampleTurboModule with the error: Enum values can not be mixed. They all must be either blank, number, or string values."`;
 
+exports[`RN Codegen TypeScript Parser Fails with error message NATIVE_MODULES_WITH_ARRAY_BUFFER_IN_OBJECT_PROPERTY 1`] = `"Module NativeSampleTurboModule: Object property '[object Object]' cannot have type 'ArrayBuffer'."`;
+
 exports[`RN Codegen TypeScript Parser Fails with error message NATIVE_MODULES_WITH_ARRAY_WITH_NO_TYPE_FOR_CONTENT 1`] = `"Module NativeSampleTurboModule: Generic 'Array' must have type parameters."`;
 
 exports[`RN Codegen TypeScript Parser Fails with error message NATIVE_MODULES_WITH_ARRAY_WITH_NO_TYPE_FOR_CONTENT_AS_PARAM 1`] = `"Module NativeSampleTurboModule: Generic 'Array' must have type parameters."`;
@@ -388,7 +390,24 @@ exports[`RN Codegen TypeScript Parser can generate fixture CXX_ONLY_NATIVE_MODUL
               'type': 'FunctionTypeAnnotation',
               'returnTypeAnnotation': {
                 'type': 'UnionTypeAnnotation',
-                'memberType': 'ObjectTypeAnnotation'
+                'types': [
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': []
+                  },
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': [
+                      {
+                        'name': 'low',
+                        'optional': false,
+                        'typeAnnotation': {
+                          'type': 'StringTypeAnnotation'
+                        }
+                      }
+                    ]
+                  }
+                ]
               },
               'params': [
                 {
@@ -396,7 +415,20 @@ exports[`RN Codegen TypeScript Parser can generate fixture CXX_ONLY_NATIVE_MODUL
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'NumberTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 1
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 2
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 3
+                      }
+                    ]
                   }
                 },
                 {
@@ -404,7 +436,20 @@ exports[`RN Codegen TypeScript Parser can generate fixture CXX_ONLY_NATIVE_MODUL
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'NumberTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 1.44
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 2.88
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 5.76
+                      }
+                    ]
                   }
                 },
                 {
@@ -412,14 +457,31 @@ exports[`RN Codegen TypeScript Parser can generate fixture CXX_ONLY_NATIVE_MODUL
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'ObjectTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': []
+                      },
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': [
+                          {
+                            'name': 'low',
+                            'optional': false,
+                            'typeAnnotation': {
+                              'type': 'StringTypeAnnotation'
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   }
                 },
                 {
                   'name': 'chooseString',
                   'optional': false,
                   'typeAnnotation': {
-                    'type': 'StringLiteralUnionTypeAnnotation',
+                    'type': 'UnionTypeAnnotation',
                     'types': [
                       {
                         'type': 'StringLiteralTypeAnnotation',
@@ -781,6 +843,62 @@ exports[`RN Codegen TypeScript Parser can generate fixture NAMESPACED_NATIVE_MOD
 }"
 `;
 
+exports[`RN Codegen TypeScript Parser can generate fixture NAMESPACED_NATIVE_MODULE_WITH_LOCAL_TYPE_ALIASES 1`] = `
+"{
+  'modules': {
+    'NativeSampleTurboModule': {
+      'type': 'NativeModule',
+      'aliasMap': {},
+      'enumMap': {},
+      'spec': {
+        'eventEmitters': [],
+        'methods': [
+          {
+            'name': 'getDouble',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'DoubleTypeAnnotation'
+              },
+              'params': [
+                {
+                  'name': 'arg',
+                  'optional': false,
+                  'typeAnnotation': {
+                    'type': 'DoubleTypeAnnotation'
+                  }
+                }
+              ]
+            }
+          },
+          {
+            'name': 'getFloat',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'FloatTypeAnnotation'
+              },
+              'params': [
+                {
+                  'name': 'arg',
+                  'optional': false,
+                  'typeAnnotation': {
+                    'type': 'FloatTypeAnnotation'
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      'moduleName': 'SampleTurboModule'
+    }
+  }
+}"
+`;
+
 exports[`RN Codegen TypeScript Parser can generate fixture NAMESPACED_NATIVE_MODULE_WITH_UNSAFE_OBJECT 1`] = `
 "{
   'modules': {
@@ -1037,6 +1155,90 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_AL
 }"
 `;
 
+exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_ARRAY_BUFFER 1`] = `
+"{
+  'modules': {
+    'NativeSampleTurboModule': {
+      'type': 'NativeModule',
+      'aliasMap': {},
+      'enumMap': {},
+      'spec': {
+        'eventEmitters': [],
+        'methods': [
+          {
+            'name': 'getArrayBuffer',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'ArrayBufferTypeAnnotation'
+              },
+              'params': []
+            }
+          },
+          {
+            'name': 'voidArrayBuffer',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'VoidTypeAnnotation'
+              },
+              'params': [
+                {
+                  'name': 'arg',
+                  'optional': false,
+                  'typeAnnotation': {
+                    'type': 'ArrayBufferTypeAnnotation'
+                  }
+                }
+              ]
+            }
+          },
+          {
+            'name': 'voidNullableArrayBuffer',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'VoidTypeAnnotation'
+              },
+              'params': [
+                {
+                  'name': 'arg',
+                  'optional': false,
+                  'typeAnnotation': {
+                    'type': 'NullableTypeAnnotation',
+                    'typeAnnotation': {
+                      'type': 'ArrayBufferTypeAnnotation'
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            'name': 'promiseArrayBuffer',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'PromiseTypeAnnotation',
+                'elementType': {
+                  'type': 'ArrayBufferTypeAnnotation'
+                }
+              },
+              'params': []
+            }
+          }
+        ]
+      },
+      'moduleName': 'SampleTurboModule'
+    }
+  }
+}"
+`;
+
 exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_ARRAY_WITH_ALIAS 1`] = `
 "{
   'modules': {
@@ -1098,7 +1300,18 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_AR
               'returnTypeAnnotation': {
                 'type': 'ArrayTypeAnnotation',
                 'elementType': {
-                  'type': 'AnyTypeAnnotation'
+                  'type': 'UnionTypeAnnotation',
+                  'types': [
+                    {
+                      'type': 'StringTypeAnnotation'
+                    },
+                    {
+                      'type': 'NumberTypeAnnotation'
+                    },
+                    {
+                      'type': 'BooleanTypeAnnotation'
+                    }
+                  ]
                 }
               },
               'params': [
@@ -1184,7 +1397,18 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_AR
               'returnTypeAnnotation': {
                 'type': 'ArrayTypeAnnotation',
                 'elementType': {
-                  'type': 'AnyTypeAnnotation'
+                  'type': 'UnionTypeAnnotation',
+                  'types': [
+                    {
+                      'type': 'StringTypeAnnotation'
+                    },
+                    {
+                      'type': 'NumberTypeAnnotation'
+                    },
+                    {
+                      'type': 'BooleanTypeAnnotation'
+                    }
+                  ]
                 }
               },
               'params': [
@@ -1388,6 +1612,26 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_BA
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'NumberTypeAnnotation'
+                  }
+                }
+              ]
+            }
+          },
+          {
+            'name': 'passBooleanLiteral',
+            'optional': false,
+            'typeAnnotation': {
+              'type': 'FunctionTypeAnnotation',
+              'returnTypeAnnotation': {
+                'type': 'VoidTypeAnnotation'
+              },
+              'params': [
+                {
+                  'name': 'arg',
+                  'optional': false,
+                  'typeAnnotation': {
+                    'type': 'BooleanLiteralTypeAnnotation',
+                    'value': true
                   }
                 }
               ]
@@ -3038,7 +3282,24 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
               'type': 'FunctionTypeAnnotation',
               'returnTypeAnnotation': {
                 'type': 'UnionTypeAnnotation',
-                'memberType': 'ObjectTypeAnnotation'
+                'types': [
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': []
+                  },
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': [
+                      {
+                        'name': 'low',
+                        'optional': false,
+                        'typeAnnotation': {
+                          'type': 'StringTypeAnnotation'
+                        }
+                      }
+                    ]
+                  }
+                ]
               },
               'params': [
                 {
@@ -3046,7 +3307,20 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'NumberTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 1
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 2
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 3
+                      }
+                    ]
                   }
                 },
                 {
@@ -3054,7 +3328,20 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'NumberTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 1.44
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 2.88
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 5.76
+                      }
+                    ]
                   }
                 },
                 {
@@ -3062,14 +3349,31 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'ObjectTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': []
+                      },
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': [
+                          {
+                            'name': 'low',
+                            'optional': false,
+                            'typeAnnotation': {
+                              'type': 'StringTypeAnnotation'
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   }
                 },
                 {
                   'name': 'chooseString',
                   'optional': false,
                   'typeAnnotation': {
-                    'type': 'StringLiteralUnionTypeAnnotation',
+                    'type': 'UnionTypeAnnotation',
                     'types': [
                       {
                         'type': 'StringLiteralTypeAnnotation',
@@ -3113,7 +3417,7 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
             'typeAnnotation': {
               'type': 'FunctionTypeAnnotation',
               'returnTypeAnnotation': {
-                'type': 'StringLiteralUnionTypeAnnotation',
+                'type': 'UnionTypeAnnotation',
                 'types': [
                   {
                     'type': 'StringLiteralTypeAnnotation',
@@ -3141,7 +3445,7 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'name': 'strings',
                   'optional': false,
                   'typeAnnotation': {
-                    'type': 'StringLiteralUnionTypeAnnotation',
+                    'type': 'UnionTypeAnnotation',
                     'types': [
                       {
                         'type': 'StringLiteralTypeAnnotation',
@@ -3164,7 +3468,16 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
               'type': 'FunctionTypeAnnotation',
               'returnTypeAnnotation': {
                 'type': 'UnionTypeAnnotation',
-                'memberType': 'NumberTypeAnnotation'
+                'types': [
+                  {
+                    'type': 'NumberLiteralTypeAnnotation',
+                    'value': 1
+                  },
+                  {
+                    'type': 'NumberLiteralTypeAnnotation',
+                    'value': 2
+                  }
+                ]
               },
               'params': []
             }
@@ -3183,7 +3496,16 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'NumberTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 1
+                      },
+                      {
+                        'type': 'NumberLiteralTypeAnnotation',
+                        'value': 2
+                      }
+                    ]
                   }
                 }
               ]
@@ -3196,7 +3518,34 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
               'type': 'FunctionTypeAnnotation',
               'returnTypeAnnotation': {
                 'type': 'UnionTypeAnnotation',
-                'memberType': 'ObjectTypeAnnotation'
+                'types': [
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': [
+                      {
+                        'name': 'a',
+                        'optional': false,
+                        'typeAnnotation': {
+                          'type': 'NumberLiteralTypeAnnotation',
+                          'value': 1
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    'type': 'ObjectTypeAnnotation',
+                    'properties': [
+                      {
+                        'name': 'b',
+                        'optional': false,
+                        'typeAnnotation': {
+                          'type': 'NumberLiteralTypeAnnotation',
+                          'value': 2
+                        }
+                      }
+                    ]
+                  }
+                ]
               },
               'params': []
             }
@@ -3215,7 +3564,34 @@ exports[`RN Codegen TypeScript Parser can generate fixture NATIVE_MODULE_WITH_UN
                   'optional': false,
                   'typeAnnotation': {
                     'type': 'UnionTypeAnnotation',
-                    'memberType': 'ObjectTypeAnnotation'
+                    'types': [
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': [
+                          {
+                            'name': 'a',
+                            'optional': false,
+                            'typeAnnotation': {
+                              'type': 'NumberLiteralTypeAnnotation',
+                              'value': 1
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        'type': 'ObjectTypeAnnotation',
+                        'properties': [
+                          {
+                            'name': 'b',
+                            'optional': false,
+                            'typeAnnotation': {
+                              'type': 'NumberLiteralTypeAnnotation',
+                              'value': 2
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   }
                 }
               ]

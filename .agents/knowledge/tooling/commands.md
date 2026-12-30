@@ -33,20 +33,19 @@ Use when: you need a build, test, lint, or format command, or a Yarn command fai
 - Yarn 4 is pinned through `packageManager`, with `nodeLinker: pnpm`, `enableScripts: false`, and a 7-day minimum package age (`npmMinimalAgeGate`). Upstream uses Yarn v1.
 - `react-native` requires Node `>= 20.19.4`. Fork CI uses Node 22. Scripts written as `.mts` run directly with `node file.mts`.
 
-| Purpose                  | Command                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| Install                  | `yarn install`                                                                       |
-| Jest, one file           | `yarn jest path/to/file-test.js --runInBand`                                         |
-| Jest, one test           | `yarn jest path/to/file-test.js -t 'name' --runInBand`                               |
-| Flow                     | `yarn flow-check`                                                                    |
-| ESLint                   | `yarn lint`                                                                          |
-| TypeScript declarations  | `yarn build-types`, then `yarn test-generated-typescript` and `yarn test-typescript` |
-| Prettier                 | `yarn format-check`                                                                  |
-| CI shell and code checks | `yarn lint-ci`                                                                       |
-| Yarn constraints         | `yarn constraints`                                                                   |
-| Changeset                | `yarn change`, checked with `yarn change:check`                                      |
-| Metro for RNTester       | `yarn start`                                                                         |
-| Android build and tests  | `yarn build-android`, `yarn test-android`                                            |
+| Purpose                 | Command                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| Install                 | `yarn install`                                                                              |
+| Jest, one file          | `yarn jest path/to/file-test.js --runInBand`                                                |
+| Jest, one test          | `yarn jest path/to/file-test.js -t 'name' --runInBand`                                      |
+| Flow                    | `yarn flow-check`                                                                           |
+| ESLint                  | `yarn lint`                                                                                 |
+| TypeScript declarations | `yarn build-types`, then `yarn test-generated-typescript` and `yarn test-typescript-legacy` |
+| Prettier                | `yarn format-check`                                                                         |
+| Yarn constraints        | `yarn constraints`                                                                          |
+| Changeset               | `yarn change`, checked with `yarn change:check`                                             |
+| Metro for RNTester      | `yarn start`                                                                                |
+| Android build and tests | `yarn build-android`, `yarn test-android`                                                   |
 
 ## Pitfalls
 

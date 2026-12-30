@@ -62,6 +62,28 @@
   return self;
 }
 
+- (void)setInverted:(BOOL)inverted
+{
+  if (_inverted == inverted) {
+    return;
+  }
+  _inverted = inverted;
+
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000 /* __IPHONE_26_0 */
+  if (@available(iOS 26.0, *)) {
+    // UIKit positions the scroll edge effects in this scroll view's own coordinate space, and the
+    // `scaleY(-1)` mirror turns that space upside down, so neither effect lands where it belongs.
+    // Against a navigation bar, `topEdgeEffect` darkens the lower half of the screen rather than
+    // the content passing under the bar; against a bottom bar, `bottomEdgeEffect` dims the whole
+    // screen. Neither produces anything useful at any scroll position while mirrored, so both are
+    // hidden. The bars cannot be given correct effects from here, because UIKit has no notion of
+    // the transform.
+    self.topEdgeEffect.hidden = inverted;
+    self.bottomEdgeEffect.hidden = inverted;
+  }
+#endif
+}
+
 - (void)preserveContentOffsetWithBlock:(void (^)())block
 {
   if (!block) {
@@ -118,6 +140,20 @@
     [self reflectScrolledClipView:self.contentView];
   }
 #endif // macOS]
+}
+
+- (void)setCenterContent:(BOOL)centerContent
+{
+  if (_centerContent != centerContent) {
+    _centerContent = centerContent;
+    [self centerContentIfNeeded];
+  }
+}
+
+- (void)setContentSize:(CGSize)contentSize
+{
+  [super setContentSize:contentSize];
+  [self centerContentIfNeeded];
 }
 
 - (void)setFrame:(CGRect)frame
@@ -235,6 +271,12 @@
 }
 
 #pragma mark - UIScrollViewDelegate
+
+- (void)scrollViewDidScroll:(__unused RCTUIScrollView *)scrollView // [macOS]
+{
+  // Empty implementation. This method exists to prevent crashes when the delegate splitter
+  // forwards scrollViewDidScroll: messages to RCTEnhancedScrollView.
+}
 
 - (void)scrollViewWillEndDragging:(RCTUIScrollView *)scrollView
                      withVelocity:(CGPoint)velocity

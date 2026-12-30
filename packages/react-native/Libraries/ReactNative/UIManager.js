@@ -23,9 +23,26 @@ const UIManagerImpl: UIManagerJSInterface =
     ? require('./BridgelessUIManager').default
     : require('./PaperUIManager').default;
 
-// $FlowFixMe[cannot-spread-interface]
-const UIManager: UIManagerJSInterface = {
-  ...UIManagerImpl,
+const UIManagerOverrides = {
+  /**
+   * Determines the location on screen, width, and height of the given view and
+   * returns the values via an async callback. If successful, the callback will
+   * be called with the following arguments:
+   *
+   *  - x
+   *  - y
+   *  - width
+   *  - height
+   *  - pageX
+   *  - pageY
+   *
+   * Note that these measurements are not available until after the rendering
+   * has been completed in native. If you need the measurements as soon as
+   * possible, consider using the [`onLayout`
+   * prop](docs/view.html#onlayout) instead.
+   *
+   * @deprecated Use `ref.measure` instead.
+   */
   measure(
     reactTag: number,
     callback: (
@@ -54,6 +71,23 @@ const UIManager: UIManagerJSInterface = {
     }
   },
 
+  /**
+   * Determines the location of the given view in the window and returns the
+   * values via an async callback. If the React root view is embedded in
+   * another native view, this will give you the absolute coordinates. If
+   * successful, the callback will be called with the following
+   * arguments:
+   *
+   *  - x
+   *  - y
+   *  - width
+   *  - height
+   *
+   * Note that these measurements are not available until after the rendering
+   * has been completed in native.
+   *
+   * @deprecated Use `ref.measureInWindow` instead.
+   */
   measureInWindow(
     reactTag: number,
     callback: (
@@ -80,6 +114,16 @@ const UIManager: UIManagerJSInterface = {
     }
   },
 
+  /**
+   * Like [`measure()`](#measure), but measures the view relative an ancestor,
+   * specified as `relativeToNativeNode`. This means that the returned x, y
+   * are relative to the origin x, y of the ancestor view.
+   *
+   * As always, to obtain a native node handle for a component, you can use
+   * `React.findNodeHandle(component)`.
+   *
+   * @deprecated Use `ref.measureLayout` instead.
+   */
   measureLayout(
     reactTag: number,
     ancestorReactTag: number,
@@ -154,6 +198,13 @@ const UIManager: UIManagerJSInterface = {
     }
   },
 
+  /**
+   * Used to call a native view method from JavaScript
+   *
+   * reactTag - Id of react view.
+   * commandID - Id of the native method that should be called.
+   * commandArgs - Args of the native method that we can pass from JS to native.
+   */
   dispatchViewManagerCommand(
     reactTag: number,
     commandName: number | string,
@@ -189,5 +240,20 @@ const UIManager: UIManagerJSInterface = {
     }
   },
 };
+
+// Copy property descriptors instead of spreading UIManagerImpl. In Bridgeless
+// mode, UIManagerImpl may define enumerable lazy ViewManager getters. Spreading
+// the object would invoke every getter during module initialization.
+// $FlowFixMe[incompatible-type] Flow cannot infer properties from descriptors.
+const UIManager: UIManagerJSInterface = Object.create(
+  Object.getPrototypeOf(UIManagerImpl),
+  {
+    ...Object.getOwnPropertyDescriptors(
+      // $FlowFixMe[class-object-subtyping] UIManagerImpl is a runtime object.
+      UIManagerImpl,
+    ),
+    ...Object.getOwnPropertyDescriptors(UIManagerOverrides),
+  },
+);
 
 export default UIManager;

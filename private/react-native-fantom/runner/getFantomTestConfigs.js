@@ -11,6 +11,7 @@
 import type {FeatureFlagValue} from '../../../packages/react-native/scripts/featureflags/types';
 
 import ReactNativeFeatureFlags from '../../../packages/react-native/scripts/featureflags/ReactNativeFeatureFlags.config';
+import * as EnvironmentOptions from './EnvironmentOptions';
 import {HermesVariant} from './utils';
 // $FlowExpectedError[untyped-import]
 import {extract, parse} from 'jest-docblock';
@@ -59,7 +60,9 @@ export const FantomTestConfigHermesVariant = HermesVariant;
 export const DEFAULT_IS_NATIVE_OPTIMIZED: boolean = false;
 export const DEFAULT_IS_JS_OPTIMIZED: boolean = false;
 export const DEFAULT_IS_JS_BYTECODE: boolean = false;
-export const DEFAULT_HERMES_VARIANT: HermesVariant = HermesVariant.Hermes;
+export const DEFAULT_OSS_HERMES_VARIANT: HermesVariant = HermesVariant.Hermes;
+export const DEFAULT_HERMES_VARIANT: HermesVariant =
+  HermesVariant.StaticHermesStable;
 
 export const DEFAULT_FEATURE_FLAGS: FantomTestConfigFeatureFlags = {
   common: {},
@@ -69,9 +72,9 @@ export const DEFAULT_FEATURE_FLAGS: FantomTestConfigFeatureFlags = {
 
 const FANTOM_FLAG_FORMAT = /^(\w+):((?:\w+)|\*)$/;
 
-const FANTOM_BENCHMARK_FILENAME_RE = /[Bb]enchmark-itest\./g;
+const FANTOM_BENCHMARK_FILENAME_RE = /[Bb]enchmark-itest\./;
 const FANTOM_BENCHMARK_SUITE_RE =
-  /\n(Fantom\.)?unstable_benchmark(\s*)\.suite\(/g;
+  /\n(Fantom\.)?unstable_benchmark(\s*)\.suite\(/;
 
 const MAX_FANTOM_CONFIGURATION_VARIATIONS = 12;
 
@@ -118,6 +121,7 @@ export function getOverrides(
       config.flags[flagType],
     )) {
       if (flagValue !== DEFAULT_FEATURE_FLAGS[flagType][flagName]) {
+        // $FlowFixMe[cannot-write]
         flags[flagType][flagName] = flagValue;
       }
     }
@@ -170,7 +174,9 @@ export default function getFantomTestConfigs(
     isNativeOptimized: DEFAULT_IS_NATIVE_OPTIMIZED,
     isJsOptimized: DEFAULT_IS_JS_OPTIMIZED,
     isJsBytecode: DEFAULT_IS_JS_BYTECODE,
-    hermesVariant: DEFAULT_HERMES_VARIANT,
+    hermesVariant: EnvironmentOptions.isOSS
+      ? DEFAULT_OSS_HERMES_VARIANT
+      : DEFAULT_HERMES_VARIANT,
     flags: {
       common: {
         ...DEFAULT_FEATURE_FLAGS.common,
@@ -351,6 +357,7 @@ export default function getFantomTestConfigs(
             flagConfig.defaultValue,
             rawValue,
           );
+          // $FlowFixMe[cannot-write]
           config.flags.common[name] = value;
         }
       } else if (ReactNativeFeatureFlags.jsOnly[name]) {
@@ -370,6 +377,7 @@ export default function getFantomTestConfigs(
             flagConfig.defaultValue,
             rawValue,
           );
+          // $FlowFixMe[cannot-write]
           config.flags.jsOnly[name] = value;
         }
       } else {
@@ -429,7 +437,7 @@ export default function getFantomTestConfigs(
 
 function getConfigurationVariations(
   config: FantomTestConfig,
-  variations: $ReadOnlyArray<$ReadOnlyArray<PartialFantomTestConfig>>,
+  variations: ReadonlyArray<ReadonlyArray<PartialFantomTestConfig>>,
 ): Array<FantomTestConfig> {
   if (variations.length === 0) {
     return [config];
@@ -480,7 +488,7 @@ function getConfigurationVariations(
   return results;
 }
 
-function parseFeatureFlagValue<T: boolean | number | string>(
+function parseFeatureFlagValue<T extends boolean | number | string>(
   defaultValue: T,
   value: string,
 ): T {

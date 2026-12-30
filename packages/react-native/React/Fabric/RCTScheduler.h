@@ -31,6 +31,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)schedulerShouldRenderTransactions:
     (std::shared_ptr<const facebook::react::MountingCoordinator>)mountingCoordinator;
 
+- (void)schedulerShouldMergeReactRevision:(facebook::react::SurfaceId)surfaceId;
+
 - (void)schedulerDidDispatchCommand:(const facebook::react::ShadowView &)shadowView
                         commandName:(const std::string &)commandName
                                args:(const folly::dynamic &)args;
@@ -62,6 +64,9 @@ NS_ASSUME_NONNULL_BEGIN
     (facebook::react::ComponentHandle)handle;
 
 - (void)setupAnimationDriver:(const facebook::react::SurfaceHandler &)surfaceHandler;
+
+// Permanently removes the layout-animation observer. Call on the main queue.
+- (void)stopObservingLayoutAnimations;
 
 - (void)onAnimationStarted;
 

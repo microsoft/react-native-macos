@@ -10,17 +10,18 @@
 
 'use strict';
 
-import type {Program as ESTreeProgram} from 'hermes-estree';
+import type {Program as ESTreeProgram} from 'flow-estree';
 
-const hermesParser = require('hermes-parser');
+const flowParser = require('flow-parser');
 
 function parseFlowAndThrowErrors(
   code: string,
-  options: $ReadOnly<{filename?: ?string}> = {},
+  options: Readonly<{filename?: ?string}> = {},
 ): ESTreeProgram {
-  let ast;
+  // $FlowFixMe[unclear-type] The function's return type keeps this dynamic boundary contained.
+  let ast: any;
   try {
-    ast = hermesParser.parse(code, {
+    ast = flowParser.parse(code, {
       // Produce an ESTree-compliant AST
       babel: false,
       // Parse Flow without a pragma

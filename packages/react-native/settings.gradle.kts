@@ -34,30 +34,10 @@ project(":packages:react-native:ReactAndroid:hermes-engine").projectDir =
 // As we build :packages:react-native:ReactAndroid, we need to declare the folders
 // for :packages and :packages:react-native as well as otherwise the build from
 // source will fail with a missing folder exception.
+// We point them at the JVM temp dir rather than a hardcoded "/tmp": the latter is
+// not an absolute path on Windows, where Gradle would resolve it to a
+// non-existing <rootDir>\tmp and fail at configuration time.
 
-project(":packages").projectDir = file("/tmp")
+project(":packages").projectDir = file(System.getProperty("java.io.tmpdir", "/tmp"))
 
-project(":packages:react-native").projectDir = file("/tmp")
-
-// Gradle properties defined in `gradle.properties` are not inherited by
-// included builds, see https://github.com/gradle/gradle/issues/2534.
-// This is a workaround to read the configuration from the consuming project,
-// and apply relevant properties to the :react-native project.
-buildscript {
-  val properties = java.util.Properties()
-  val propertiesToInherit = listOf("hermesV1Enabled", "react.hermesV1Enabled")
-
-  try {
-    file("../../android/gradle.properties").inputStream().use { properties.load(it) }
-
-    gradle.rootProject {
-      propertiesToInherit.forEach { property ->
-        if (properties.containsKey(property)) {
-          gradle.rootProject.extra.set(property, properties.getProperty(property))
-        }
-      }
-    }
-  } catch (e: Exception) {
-    // fail silently
-  }
-}
+project(":packages:react-native").projectDir = file(System.getProperty("java.io.tmpdir", "/tmp"))

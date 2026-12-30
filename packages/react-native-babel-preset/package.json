@@ -1,11 +1,11 @@
 {
   "name": "@react-native/babel-preset",
-  "version": "0.83.0-main",
-  "private": true,
+  "version": "0.88.2",
   "description": "Babel preset for React Native applications",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/facebook/react-native.git"
+    "url": "git+https://github.com/react/react-native.git",
+    "directory": "packages/react-native-babel-preset"
   },
   "keywords": [
     "babel",
@@ -14,7 +14,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">= 20.19.4"
+    "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
   },
   "main": "src/index.js",
   "files": [
@@ -68,11 +68,15 @@
     "@babel/plugin-transform-unicode-regex": "^7.24.7",
     "@babel/template": "^7.25.0",
     "@react-native/babel-plugin-codegen": "workspace:*",
-    "babel-plugin-syntax-hermes-parser": "0.32.0",
     "babel-plugin-transform-flow-enums": "^0.0.2",
+    "flow-parser": "0.327.0",
     "react-refresh": "^0.14.0"
   },
   "peerDependencies": {
     "@babel/core": "*"
+  },
+  "private": true,
+  "devDependencies": {
+    "@babel/plugin-syntax-flow": "^7.25.0"
   }
 }

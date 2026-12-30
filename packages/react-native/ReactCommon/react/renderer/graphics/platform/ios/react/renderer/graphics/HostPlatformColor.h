@@ -36,10 +36,13 @@ struct Color {
   Color(const ColorWithSystemEffect &colorWithSystemEffect);
 #endif // macOS]
   Color(const ColorComponents &components);
-  Color() : uiColor_(nullptr){};
+  Color() : uiColor_(nullptr) {};
   int32_t getColor() const;
   std::size_t getUIColorHash() const;
 
+  // Returns the UndefinedColor sentinel (null underlying UIColor) on a miss, so
+  // callers can tell a miss from a name that resolves to transparent. Callers
+  // reaching into getUIColor() must null-check it.
   static Color createSemanticColor(std::vector<std::string> &semanticItems);
 
   std::shared_ptr<void> getUIColor() const

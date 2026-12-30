@@ -14,11 +14,11 @@ const {
   generateAndroidArtifacts,
 } = require('../../releases/utils/release-utils');
 const ghaArtifactsUtils = require('./github-actions-utils.js');
-const fs = require('fs');
 // $FlowFixMe[cannot-resolve-module]
 const {spawn} = require('node:child_process');
-const os = require('os');
-const path = require('path');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const {exec} = require('shelljs');
 
 /*::
@@ -48,16 +48,10 @@ const launchEmulator = (emulatorName /*: string */) => {
   // from docs: "When using the detached option to start a long-running process, the process will not stay running in the background after the parent exits unless it is provided with a stdio configuration that is not connected to the parent. If the parent's stdio is inherited, the child will remain attached to the controlling terminal."
   // here: https://nodejs.org/api/child_process.html#optionsdetached
 
-  const child_process /*: child_process$ChildProcess */ = spawn(
-    emulatorCommand,
-    [`@${emulatorName}`],
-    {
-      detached: true,
-      stdio: 'ignore',
-    },
-  );
-
-  child_process.unref();
+  spawn(emulatorCommand, [`@${emulatorName}`], {
+    detached: true,
+    stdio: 'ignore',
+  }).unref();
 };
 
 function tryLaunchEmulator() {
@@ -217,7 +211,8 @@ async function downloadArtifacts(
   const basePath = path.dirname(localNodeTGZPath);
   const newLocalNodeTGZ = path.join(basePath, tgzName);
   const reactNativeTGZ = path.join(reactNativeDestPath, tgzName);
-  exec(`mv ${reactNativeTGZ} ${newLocalNodeTGZ}`);
+  fs.copyFileSync(reactNativeTGZ, newLocalNodeTGZ);
+  fs.unlinkSync(reactNativeTGZ);
 
   return {newLocalNodeTGZ};
 }

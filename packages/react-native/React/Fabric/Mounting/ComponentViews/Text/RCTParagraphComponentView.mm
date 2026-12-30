@@ -11,6 +11,7 @@
 #if !TARGET_OS_OSX // [macOS]
 #import <MobileCoreServices/UTCoreTypes.h>
 #endif // [macOS]
+#import <react/featureflags/ReactNativeFeatureFlags.h>
 #if TARGET_OS_OSX // [macOS
 #import <QuartzCore/CAShapeLayer.h>
 #endif // macOS]
@@ -33,6 +34,15 @@
 #endif // macOS]
 
 using namespace facebook::react;
+
+@interface RCTTextLayoutManager (RCTParagraphComponentViewPrivate)
+
+- (CGRect)drawingFrameForAttributedString:(facebook::react::AttributedString)attributedString
+                      paragraphAttributes:(facebook::react::ParagraphAttributes)paragraphAttributes
+                                    frame:(CGRect)frame
+                           containerFrame:(CGRect *)containerFrame;
+
+@end
 
 #if TARGET_OS_OSX // [macOS
 // Cancel React Native's touch handling by finding the RCTSurfaceTouchHandler
@@ -62,12 +72,13 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
 @property (nonatomic) ParagraphShadowNode::ConcreteState::Shared state;
 @property (nonatomic) ParagraphAttributes paragraphAttributes;
 @property (nonatomic) LayoutMetrics layoutMetrics;
+@property (nonatomic) CGRect drawingFrame;
 
 @end
 
 // [macOS Platform-native text view used when selectable={true}.
 // Handles both text rendering and native text selection.
-#if TARGET_OS_OSX // [macOS
+#if TARGET_OS_OSX
 @interface RCTParagraphSelectableTextView : NSTextView
 
 - (void)setNeedsDisplay;
@@ -81,7 +92,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
 
 #pragma mark - RCTParagraphComponentView // [macOS]
 
-#if !TARGET_OS_OSX // [macOS]
+#if !TARGET_OS_OSX && !TARGET_OS_TV // [macOS]
 @interface RCTParagraphComponentView () <UIEditMenuInteractionDelegate>
 
 @property (nonatomic, nullable) UIEditMenuInteraction *editMenuInteraction API_AVAILABLE(ios(16.0));
@@ -99,6 +110,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   UILongPressGestureRecognizer *_longPressGestureRecognizer;
 #endif // [macOS]
   RCTParagraphTextView *_textView;
+  CGRect _textLayoutFrame;
   RCTParagraphSelectableTextView *_selectableTextView; // [macOS]
 }
 
@@ -111,6 +123,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
     self.opaque = NO;
 #endif // [macOS]
     _textView = [RCTParagraphTextView new];
+    _textView.drawingFrame = self.bounds;
     _textView.backgroundColor = RCTPlatformColor.clearColor; // [macOS]
     self.contentView = _textView;
   }
@@ -184,6 +197,21 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   if (_selectableTextView) {
     [self updateSelectableTextStorage];
   }
+
+  // If the attributed string has changed, we need to notify the accessibility system that something changed,
+  // otherwise it may hold on to stale values (this happens most often when an element is updated async)
+  // https://github.com/react/react-native/issues/58145
+  if (state && oldState) {
+    const auto &newData = std::static_pointer_cast<const ParagraphShadowNode::ConcreteState>(state)->getData();
+    const auto &oldData = std::static_pointer_cast<const ParagraphShadowNode::ConcreteState>(oldState)->getData();
+    if (!newData.attributedString.isContentEqual(oldData.attributedString)) {
+#if !TARGET_OS_OSX // [macOS]
+      UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
+#else // [macOS
+      NSAccessibilityPostNotification(self, NSAccessibilityValueChangedNotification);
+#endif // macOS]
+    }
+  }
 }
 
 - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
@@ -193,6 +221,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   // re-applying individual sub-values which weren't changed.
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:_layoutMetrics];
   _textView.layoutMetrics = _layoutMetrics;
+  _textLayoutFrame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
   [_textView setNeedsDisplay];
   [self setNeedsLayout];
 
@@ -215,10 +244,30 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
 {
   [super layoutSubviews];
 
+  CGRect textViewFrame = self.bounds;
+  CGRect drawingFrame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
+
+  if (ReactNativeFeatureFlags::enableIOSCompressedTextFrameAdjustment() && _textView.state &&
+      drawingFrame.size.height > 0) {
+    const auto &stateData = _textView.state->getData();
+    auto textLayoutManager = stateData.layoutManager.lock();
+    if (textLayoutManager) {
+      RCTTextLayoutManager *nativeTextLayoutManager =
+          (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
+      CGRect drawingContainerFrame = drawingFrame;
+      drawingFrame = [nativeTextLayoutManager drawingFrameForAttributedString:stateData.attributedString
+                                                          paragraphAttributes:_paragraphAttributes
+                                                                        frame:drawingFrame
+                                                               containerFrame:&drawingContainerFrame];
+      textViewFrame = CGRectUnion(textViewFrame, drawingContainerFrame);
+    }
+  }
+
+  _textLayoutFrame = drawingFrame;
+  _textView.frame = textViewFrame;
+  _textView.drawingFrame = CGRectOffset(drawingFrame, -textViewFrame.origin.x, -textViewFrame.origin.y);
   if (_selectableTextView) {
     _selectableTextView.frame = self.bounds;
-  } else {
-    _textView.frame = self.bounds;
   }
 }
 
@@ -241,7 +290,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _selectableTextView.selectable = YES;
   _selectableTextView.verticallyResizable = NO;
   _selectableTextView.layoutManager.usesFontLeading = NO;
-#else // macOS]
+#else // [macOS]
   _selectableTextView.editable = NO;
   _selectableTextView.selectable = YES;
   _selectableTextView.scrollEnabled = NO;
@@ -278,8 +327,8 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _selectableTextView = nil;
 
   self.contentView = _textView;
-  _textView.frame = self.bounds;
   [_textView setNeedsDisplay];
+  [self setNeedsLayout];
 }
 
 - (void)updateSelectableTextStorage
@@ -318,7 +367,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _selectableTextView.maxSize = frame.size;
   _selectableTextView.frame = frame;
   [[_selectableTextView textStorage] setAttributedString:textStorage];
-#else // macOS]
+#else // [macOS]
   // On iOS, set the attributed text directly. UITextView manages its own layout.
   _selectableTextView.attributedText = textStorage;
   _selectableTextView.frame = frame;
@@ -368,7 +417,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
     if (textLayoutManager) {
       RCTTextLayoutManager *nativeTextLayoutManager =
           (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
-      CGRect frame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
+      CGRect frame = _textLayoutFrame;
       _accessibilityProvider =
           [[RCTParagraphComponentAccessibilityProvider alloc] initWithString:data.attributedString
                                                                layoutManager:nativeTextLayoutManager
@@ -448,7 +497,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
 
   RCTTextLayoutManager *nativeTextLayoutManager =
       (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
-  CGRect frame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
+  CGRect frame = _textLayoutFrame;
 
   auto eventEmitter = [nativeTextLayoutManager getEventEmitterWithAttributeString:stateData.attributedString
                                                               paragraphAttributes:_paragraphAttributes
@@ -466,6 +515,7 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
 #pragma mark - Context Menu
 
 #if !TARGET_OS_OSX // [macOS]
+#if !TARGET_OS_TV
 - (void)enableContextMenu
 {
   _longPressGestureRecognizer = [[UILongPressGestureRecognizer alloc] initWithTarget:self
@@ -506,6 +556,15 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
     [menuController showMenuFromView:self rect:self.bounds];
   }
 }
+#else
+- (void)enableContextMenu
+{
+}
+
+- (void)disableContextMenu
+{
+}
+#endif
 #endif // [macOS]
 
 #pragma mark - macOS Mouse Event Handling
@@ -666,6 +725,20 @@ Class<RCTComponentViewProtocol> RCTParagraphCls(void)
   return nil;
 }
 
+#if TARGET_OS_OSX // [macOS
+// AppKit ignores layer transforms, so it treats text that a transform moves into view (for example in
+// a sticky header) as scrolled away and discards its drawn content. Report such text as visible.
+- (NSRect)visibleRect
+{
+  for (NSView *view = self; view != nil; view = view.superview) {
+    if (!CATransform3DIsIdentity(view.layer.transform)) {
+      return self.bounds;
+    }
+  }
+  return [super visibleRect];
+}
+#endif // macOS]
+
 - (void)drawRect:(CGRect)rect
 {
   if (!_state) {
@@ -681,7 +754,7 @@ Class<RCTComponentViewProtocol> RCTParagraphCls(void)
   RCTTextLayoutManager *nativeTextLayoutManager =
       (RCTTextLayoutManager *)unwrapManagedObject(textLayoutManager->getNativeTextLayoutManager());
 
-  CGRect frame = RCTCGRectFromRect(_layoutMetrics.getContentFrame());
+  CGRect frame = _drawingFrame;
 
   [nativeTextLayoutManager drawAttributedString:stateData.attributedString
                             paragraphAttributes:_paragraphAttributes
