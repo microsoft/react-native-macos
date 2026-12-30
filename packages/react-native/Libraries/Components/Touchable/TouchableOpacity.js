@@ -276,6 +276,7 @@ class TouchableOpacity extends React.Component<
           !this.props.disabled
         }
         tooltip={this.props.tooltip}
+        mouseDownCanMoveWindow={false}
         onMouseEnter={this.props.onMouseEnter}
         onMouseLeave={this.props.onMouseLeave}
         onAuxClick={this.props.onAuxClick}

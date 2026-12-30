@@ -1351,7 +1351,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
   NSAttributedString *attributedString = _backedTextInputView.attributedText;
   auto data = _state->getData();
-  _lastStringStateWasUpdatedWith = attributedString;
+  _lastStringStateWasUpdatedWith = [attributedString copy]; // [macOS]
   data.attributedStringBox = RCTAttributedStringBoxFromNSAttributedString(attributedString);
   _mostRecentEventCount += _comingFromJS ? 0 : 1;
   data.mostRecentEventCount = _mostRecentEventCount;
@@ -1443,6 +1443,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [self _updateTypingAttributes];
   _lastStringStateWasUpdatedWith = attributedString;
 #else // [macOS
+  _lastStringStateWasUpdatedWith = [_backedTextInputView.attributedText copy];
   if (selectedRange.length == 0) {
     // Maintaining a cursor position relative to the end of the old text.
     NSInteger start = selectedRange.location;
