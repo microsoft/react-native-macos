@@ -112,7 +112,7 @@ RCT_EXPORT_MODULE()
 
 #if TARGET_OS_OSX // [macOS
   [[NSNotificationCenter defaultCenter] addObserver:self
-                                           selector:@selector(windowDidResize:)
+                                           selector:@selector(interfaceFrameDidChange)
                                                name:NSWindowDidResizeNotification
                                              object:nil];
 #endif // macOS]
@@ -196,41 +196,21 @@ static BOOL RCTIsIPhoneNotched()
 
 
 #if TARGET_OS_OSX // [macOS
-// The key window can be an alert, a sheet, a floating panel or the Help menu's search field, whose
-// size isn't the app's. An ordinary window is preferred; an app whose only window is a panel or a
-// floating window is still measured by it.
-static BOOL RCTIsOrdinaryWindow(NSWindow *window)
+static NSWindow *RCTDimensionsWindow(void)
 {
-  return window != nil && window.isVisible && window.level == NSNormalWindowLevel &&
-      ![window isKindOfClass:[NSPanel class]] && window.sheetParent == nil;
-}
-
-static BOOL RCTIsFallbackDimensionsWindow(NSWindow *window)
-{
-  return window != nil && window.isVisible && window.sheetParent == nil && window != NSApp.modalWindow &&
-      window.level < NSModalPanelWindowLevel;
-}
-
-static NSWindow *RCTFirstWindowPassing(BOOL (*test)(NSWindow *))
-{
-  NSWindow *keyWindow = RCTKeyWindow();
-  if (test(keyWindow)) {
-    return keyWindow;
-  }
-  if (test(NSApp.mainWindow)) {
+  if (NSApp.mainWindow != nil) {
     return NSApp.mainWindow;
   }
   for (NSWindow *candidate in NSApp.orderedWindows) {
-    if (test(candidate)) {
+    if (candidate.isVisible && candidate.canBecomeMainWindow) {
       return candidate;
     }
   }
-  return nil;
-}
-
-static NSWindow *RCTDimensionsWindow(void)
-{
-  return RCTFirstWindowPassing(RCTIsOrdinaryWindow) ?: RCTFirstWindowPassing(RCTIsFallbackDimensionsWindow);
+  // An app whose only window is a panel has no main window.
+  NSWindow *keyWindow = RCTKeyWindow();
+  BOOL isTransient = keyWindow.sheetParent != nil || keyWindow == NSApp.modalWindow ||
+      keyWindow.level >= NSModalPanelWindowLevel;
+  return isTransient ? nil : keyWindow;
 }
 #endif // macOS]
 
@@ -381,16 +361,6 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
     [weakSelf _interfaceFrameDidChange];
   });
 }
-
-#if TARGET_OS_OSX // [macOS
-- (void)windowDidResize:(NSNotification *)notification
-{
-  // A provider measures what it likes, so every resize may change its answer.
-  if (_dimensionsProvider != nil || notification.object == RCTDimensionsWindow()) {
-    [self interfaceFrameDidChange];
-  }
-}
-#endif // macOS]
 
 - (void)_interfaceFrameDidChange
 {
