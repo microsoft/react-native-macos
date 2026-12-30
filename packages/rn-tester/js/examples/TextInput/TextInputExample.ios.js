@@ -20,7 +20,7 @@ import type {SettingChangeEvent} from 'react-native/Libraries/Components/TextInp
 import RNTesterText from '../../components/RNTesterText';
 import ExampleTextInput from './ExampleTextInput';
 import TextInputSharedExamples from './TextInputSharedExamples';
-import React from 'react';
+import * as React from 'react';
 import {useRef} from 'react';
 import {
   Alert,
@@ -382,6 +382,41 @@ function SpellingAndGrammarEvents(): React.Node {
         }
       />
     </>
+  );
+}
+
+function ReadOnlyAndDisabledExample(): React.Node {
+  const [disabled, setDisabled] = React.useState(true);
+  // Removing the prop entirely, rather than passing `{disabled: false}`, must also re-enable the inputs.
+  return (
+    <View>
+      <ExampleTextInput
+        testID="macos-textinput-readonly"
+        editable={false}
+        defaultValue="editable={false}: focusable and selectable, not editable"
+      />
+      <ExampleTextInput
+        testID="macos-textinput-disabled"
+        accessibilityState={disabled ? {disabled: true} : undefined}
+        defaultValue="accessibilityState.disabled: skipped by Tab"
+      />
+      <ExampleTextInput
+        testID="macos-textinput-disabled-multiline"
+        multiline={true}
+        accessibilityState={disabled ? {disabled: true} : undefined}
+        defaultValue="Multiline with accessibilityState.disabled"
+        style={styles.multiline}
+      />
+      <Button
+        testID="macos-textinput-toggle-disabled"
+        title={
+          disabled
+            ? 'Remove accessibilityState'
+            : 'Set accessibilityState={{disabled: true}}'
+        }
+        onPress={() => setDisabled(!disabled)}
+      />
+    </View>
   );
 }
 // macOS]
@@ -1205,15 +1240,37 @@ if (Platform.OS === 'macos') {
         );
       },
     },
+    {
+      title: 'Read-only and disabled',
+      name: 'macos-readonly-disabled',
+      render: function (): React.Node {
+        return <ReadOnlyAndDisabledExample />;
+      },
+    },
+    {
+      title: 'Tab stops',
+      name: 'macos-tab-stops',
+      description:
+        ('Each TextInput is a single Tab stop: three presses of Tab or Shift+Tab move across the row.': string),
+      render: function (): React.Node {
+        return (
+          <View style={{flexDirection: 'row', columnGap: 8}}>
+            <ExampleTextInput testID="macos-tab-stop-1" placeholder="First" />
+            <ExampleTextInput testID="macos-tab-stop-2" placeholder="Second" />
+            <ExampleTextInput testID="macos-tab-stop-3" placeholder="Third" />
+          </View>
+        );
+      },
+    },
   );
 }
 // macOS]
 
-module.exports = ({
-  displayName: (undefined: ?string),
+module.exports = {
+  displayName: undefined as ?string,
   title: 'TextInput',
   documentationURL: 'https://reactnative.dev/docs/TextInput',
   category: 'Basic',
   description: 'Single and multi-line text inputs.',
   examples: textInputExamples,
-}: RNTesterModule);
+} as RNTesterModule;

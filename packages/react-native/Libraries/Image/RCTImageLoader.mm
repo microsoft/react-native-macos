@@ -40,38 +40,6 @@ static NSInteger RCTImageBytesForImage(RCTPlatformImage *image) // [macOS]
 #endif // macOS]
 }
 
-#if TARGET_OS_OSX // [macOS
-
-/**
- * Github #1611 - We can't depend on RCTUIKit here, because this file's podspec (React-RCTImage) doesn't
- * take a dependency on RCTUIKit's pod `React-Core`. Let's just copy the methods we want to shim here
- */
-
-static NSData *NSImageDataForFileType(NSImage *image, NSBitmapImageFileType fileType, NSDictionary<NSString *, id> *properties)
-{
-  RCTAssert(image.representations.count == 1, @"Expected only a single representation since UIImage only supports one.");
-
-  NSBitmapImageRep *imageRep = (NSBitmapImageRep *)image.representations.firstObject;
-  if (![imageRep isKindOfClass:[NSBitmapImageRep class]]) {
-    RCTAssert([imageRep isKindOfClass:[NSBitmapImageRep class]], @"We need an NSBitmapImageRep to create an image.");
-    return nil;
-  }
-
-  return [imageRep representationUsingType:fileType properties:properties];
-}
-
-
-NSData *UIImagePNGRepresentation(NSImage *image) {
-  return NSImageDataForFileType(image, NSBitmapImageFileTypePNG, @{});
-}
-
-NSData *UIImageJPEGRepresentation(NSImage *image, CGFloat compressionQuality) {
-  return NSImageDataForFileType(image,
-                                NSBitmapImageFileTypeJPEG,
-                                @{NSImageCompressionFactor: @(compressionQuality)});
-}
-#endif // macOS]
-
 static auto currentRequestCount = std::atomic<uint64_t>(0);
 
 static NSError *addResponseHeadersToError(NSError *originalError, NSHTTPURLResponse *response)
@@ -760,17 +728,19 @@ static RCTImageLoaderCancellationBlock RCTLoadImageURLFromLoader(
                                                        completionHandler
 {
   RCTNetworking *networking = [_moduleRegistry moduleForName:"Networking"];
-  if (RCT_DEBUG && !networking) {
+  if (!networking) {
     RCTLogError(
         @"No suitable image URL loader found for %@. You may need to "
          " import the RCTNetwork library in order to load images.",
         request.URL.absoluteString);
+    completionHandler(RCTErrorWithMessage(@"RCTNetworking module is not available"), nil, nil);
     return NULL;
   }
 
   // Check if networking module can load image
-  if (RCT_DEBUG && ![networking canHandleRequest:request]) {
+  if (![networking canHandleRequest:request]) {
     RCTLogError(@"No suitable image URL loader found for %@", request.URL.absoluteString);
+    completionHandler(RCTErrorWithMessage(@"No suitable URL loader for request"), nil, nil);
     return NULL;
   }
 

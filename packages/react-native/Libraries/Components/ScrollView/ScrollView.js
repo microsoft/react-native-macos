@@ -868,7 +868,7 @@ class ScrollView extends React.Component<ScrollViewProps, ScrollViewState> {
   getScrollResponder: ScrollViewImperativeMethods['getScrollResponder'] =
     () => {
       // $FlowFixMe[unclear-type]
-      return ((this: any): ScrollResponderType);
+      return this as any as ScrollResponderType;
     };
 
   getScrollableNode: ScrollViewImperativeMethods['getScrollableNode'] = () => {
@@ -1755,7 +1755,8 @@ class ScrollView extends React.Component<ScrollViewProps, ScrollViewState> {
     // this is the case.
     const preserveChildren =
       this.props.maintainVisibleContentPosition != null ||
-      (Platform.OS === 'android' && this.props.snapToAlignment != null);
+      (Platform.OS === 'android' && this.props.snapToAlignment != null) ||
+      (Platform.OS === 'macos' && this.props.inverted === true); // [macOS]
 
     const contentContainer = (
       <NativeScrollContentView
@@ -1993,5 +1994,5 @@ ScrollViewWrapper.displayName = 'ScrollView';
 // $FlowExpectedError[prop-missing]
 ScrollViewWrapper.Context = ScrollViewContext;
 
-export default ((ScrollViewWrapper: $FlowFixMe): typeof ScrollViewWrapper &
-  ScrollViewComponentStatics);
+export default ScrollViewWrapper as $FlowFixMe as typeof ScrollViewWrapper &
+  ScrollViewComponentStatics;

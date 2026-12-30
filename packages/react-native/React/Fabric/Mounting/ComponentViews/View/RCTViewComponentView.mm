@@ -6,6 +6,7 @@
  */
 
 #import "RCTViewComponentView.h"
+#import <React/RCTSurfaceHostingProxyRootView.h>
 
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
@@ -47,6 +48,189 @@ using namespace facebook::react;
 
 const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
 
+#if TARGET_OS_OSX // [macOS
+// The role an accessibility element reports when React Native does not override it. NSControl subclasses, such as the
+// NSTextField behind a single-line TextInput, report their role through their cell; the control's own
+// `accessibilityRole` getter returns NSAccessibilityUnknownRole until a role is set explicitly.
+static NSAccessibilityRole RCTDefaultAccessibilityRoleForElement(NSView *element)
+{
+  if ([element isKindOfClass:[NSControl class]]) {
+    NSAccessibilityRole cellRole = ((NSControl *)element).cell.accessibilityRole;
+    if (cellRole != nil) {
+      return cellRole;
+    }
+  }
+  return NSAccessibilityUnknownRole;
+}
+
+// Fabric keeps these mappings local instead of depending on Paper's RCTConvert.
+static NSAccessibilityRole RCTAccessibilityRoleFromString(NSString *role, BOOL useAriaMappings)
+{
+  if (useAriaMappings && [role isEqualToString:@"rowgroup"]) {
+    return nil;
+  }
+
+  static NSDictionary<NSString *, NSAccessibilityRole> *ariaRoleToNSAccessibilityRole;
+  static NSDictionary<NSString *, NSAccessibilityRole> *traitOrRoleToAccessibilityRole;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    ariaRoleToNSAccessibilityRole = @{
+      @"alert" : NSAccessibilityGroupRole,
+      @"alertdialog" : NSAccessibilityGroupRole,
+      @"application" : NSAccessibilityGroupRole,
+      @"article" : NSAccessibilityGroupRole,
+      @"banner" : NSAccessibilityGroupRole,
+      @"button" : NSAccessibilityButtonRole,
+      @"cell" : NSAccessibilityCellRole,
+      @"checkbox" : NSAccessibilityCheckBoxRole,
+      @"columnheader" : NSAccessibilityCellRole,
+      @"combobox" : NSAccessibilityComboBoxRole,
+      @"complementary" : NSAccessibilityGroupRole,
+      @"contentinfo" : NSAccessibilityGroupRole,
+      @"definition" : NSAccessibilityGroupRole,
+      @"dialog" : NSAccessibilityGroupRole,
+      @"directory" : NSAccessibilityListRole,
+      @"document" : NSAccessibilityGroupRole,
+      @"feed" : NSAccessibilityGroupRole,
+      @"figure" : NSAccessibilityGroupRole,
+      @"form" : NSAccessibilityGroupRole,
+      @"grid" : NSAccessibilityTableRole,
+      @"gridcell" : NSAccessibilityCellRole,
+      @"group" : NSAccessibilityGroupRole,
+      @"heading" : NSAccessibilityStaticTextRole,
+      @"image" : NSAccessibilityImageRole,
+      @"img" : NSAccessibilityImageRole,
+      @"link" : NSAccessibilityLinkRole,
+      @"list" : NSAccessibilityListRole,
+      @"listbox" : NSAccessibilityListRole,
+      @"listitem" : NSAccessibilityGroupRole,
+      @"log" : NSAccessibilityGroupRole,
+      @"main" : NSAccessibilityGroupRole,
+      @"marquee" : NSAccessibilityGroupRole,
+      @"math" : NSAccessibilityGroupRole,
+      @"menu" : NSAccessibilityMenuRole,
+      @"menubar" : NSAccessibilityMenuBarRole,
+      @"menuitem" : NSAccessibilityMenuItemRole,
+      @"menuitemcheckbox" : NSAccessibilityMenuItemRole,
+      @"menuitemradio" : NSAccessibilityMenuItemRole,
+      @"meter" : NSAccessibilityLevelIndicatorRole,
+      @"navigation" : NSAccessibilityGroupRole,
+      @"none" : NSAccessibilityGroupRole,
+      @"note" : NSAccessibilityGroupRole,
+      @"option" : NSAccessibilityStaticTextRole,
+      @"presentation" : NSAccessibilityGroupRole,
+      @"progressbar" : NSAccessibilityProgressIndicatorRole,
+      @"radio" : NSAccessibilityRadioButtonRole,
+      @"radiogroup" : NSAccessibilityRadioGroupRole,
+      @"region" : NSAccessibilityGroupRole,
+      @"row" : NSAccessibilityRowRole,
+      @"rowheader" : NSAccessibilityCellRole,
+      @"scrollbar" : NSAccessibilityScrollBarRole,
+      @"search" : NSAccessibilityGroupRole,
+      @"searchbox" : NSAccessibilityTextFieldRole,
+      @"separator" : NSAccessibilitySplitterRole,
+      @"slider" : NSAccessibilitySliderRole,
+      @"spinbutton" : NSAccessibilityIncrementorRole,
+      @"status" : NSAccessibilityGroupRole,
+      @"switch" : NSAccessibilityCheckBoxRole,
+      @"tab" : NSAccessibilityRadioButtonRole,
+      @"table" : NSAccessibilityTableRole,
+      @"tablist" : NSAccessibilityTabGroupRole,
+      @"tabpanel" : NSAccessibilityGroupRole,
+      @"term" : NSAccessibilityGroupRole,
+      @"textbox" : NSAccessibilityTextFieldRole,
+      @"timer" : NSAccessibilityGroupRole,
+      @"toolbar" : NSAccessibilityToolbarRole,
+      @"tooltip" : NSAccessibilityGroupRole,
+      @"tree" : NSAccessibilityOutlineRole,
+      @"treegrid" : NSAccessibilityTableRole,
+      @"treeitem" : NSAccessibilityRowRole,
+    };
+    traitOrRoleToAccessibilityRole = @{
+      @"adjustable" : NSAccessibilitySliderRole,
+      @"alert" : NSAccessibilityStaticTextRole,
+      @"button" : NSAccessibilityButtonRole,
+      @"checkbox" : NSAccessibilityCheckBoxRole,
+      @"combobox" : NSAccessibilityComboBoxRole,
+      @"header" : NSAccessibilityStaticTextRole,
+      @"image" : NSAccessibilityImageRole,
+      @"imagebutton" : NSAccessibilityButtonRole,
+      @"keyboardkey" : NSAccessibilityButtonRole,
+      @"link" : NSAccessibilityLinkRole,
+      @"menu" : NSAccessibilityMenuRole,
+      @"menubar" : NSAccessibilityMenuBarRole,
+      @"menuitem" : NSAccessibilityMenuItemRole,
+      @"none" : NSAccessibilityUnknownRole,
+      @"progressbar" : NSAccessibilityProgressIndicatorRole,
+      @"radio" : NSAccessibilityRadioButtonRole,
+      @"radiogroup" : NSAccessibilityRadioGroupRole,
+      @"scrollbar" : NSAccessibilityScrollBarRole,
+      @"search" : NSAccessibilityTextFieldRole,
+      @"spinbutton" : NSAccessibilityIncrementorRole,
+      @"summary" : NSAccessibilityStaticTextRole,
+      @"switch" : NSAccessibilityCheckBoxRole,
+      @"tab" : NSAccessibilityButtonRole,
+      @"tablist" : NSAccessibilityTabGroupRole,
+      @"text" : NSAccessibilityStaticTextRole,
+      @"textbox" : NSAccessibilityTextFieldRole,
+      @"timer" : NSAccessibilityStaticTextRole,
+      @"toolbar" : NSAccessibilityToolbarRole,
+      @"disclosure" : NSAccessibilityDisclosureTriangleRole,
+      @"group" : NSAccessibilityGroupRole,
+      @"list" : NSAccessibilityListRole,
+      @"popupbutton" : NSAccessibilityPopUpButtonRole,
+      @"menubutton" : NSAccessibilityMenuButtonRole,
+      @"table" : NSAccessibilityTableRole,
+    };
+  });
+
+  NSAccessibilityRole accessibilityRole =
+      useAriaMappings ? ariaRoleToNSAccessibilityRole[role] : traitOrRoleToAccessibilityRole[role];
+  if (accessibilityRole == nil && useAriaMappings) {
+    accessibilityRole = traitOrRoleToAccessibilityRole[role];
+  }
+  return accessibilityRole ?: NSAccessibilityUnknownRole;
+}
+
+// Matches Paper (`-[RCTViewManager updateAccessibilityRole:withDefaultView:]`): `role` takes precedence over
+// `accessibilityRole`, and the element's default role is used when neither is set.
+static NSAccessibilityRole RCTAccessibilityRoleFromViewProps(const ViewProps &props, NSView *element)
+{
+  if (props.role != Role::None) {
+    return RCTAccessibilityRoleFromString(RCTNSStringFromString(toString(props.role)), YES);
+  }
+  if (!props.accessibilityRole.empty()) {
+    return RCTAccessibilityRoleFromString(RCTNSStringFromString(props.accessibilityRole), NO);
+  }
+  NSAccessibilityRole traitsRole =
+      RCTAccessibilityRoleFromTraits(RCTUIAccessibilityTraitsFromAccessibilityTraits(props.accessibilityTraits));
+  if (![traitsRole isEqualToString:NSAccessibilityUnknownRole]) {
+    return traitsRole;
+  }
+  return RCTDefaultAccessibilityRoleForElement(element);
+}
+
+// Setting an NSAccessibility state property makes AppKit advertise that attribute, so like Paper
+// (`-[RCTView isAccessibilitySelectorAllowed:]`) only expose a state when JS provides it. `disabled` and `selected` are
+// plain bools in `AccessibilityState`, so they count as provided whenever `accessibilityState` is set.
+static BOOL RCTViewPropsProvideAccessibilityEnabled(const ViewProps &props)
+{
+  const auto traits = RCTUIAccessibilityTraitsFromAccessibilityTraits(props.accessibilityTraits);
+  return props.accessibilityState.has_value() || (traits & RCTUIAccessibilityTraitNotEnabled) != 0;
+}
+
+static BOOL RCTViewPropsProvideAccessibilitySelected(const ViewProps &props)
+{
+  const auto traits = RCTUIAccessibilityTraitsFromAccessibilityTraits(props.accessibilityTraits);
+  return props.accessibilityState.has_value() || (traits & RCTUIAccessibilityTraitSelected) != 0;
+}
+
+static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
+{
+  return props.accessibilityState.has_value() && props.accessibilityState->expanded.has_value();
+}
+#endif // macOS]
+
 @implementation RCTViewComponentView {
   RCTPlatformColor *_backgroundColor; // [macOS]
   CALayer *_backgroundColorLayer;
@@ -64,13 +248,15 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   NSTrackingArea *_trackingArea;
   BOOL _allowsVibrancy;
   RCTViewAccessibilityElement *_axElementDescribingSelf;
+  CATransform3D _requestedTransform3D;
 #endif // macOS]
   NSMutableArray<RCTUIView *> *_reactSubviews; // [macOS]
   NSSet<NSString *> *_Nullable _propKeysManagedByAnimated_DO_NOT_USE_THIS_IS_BROKEN;
-  RCTPlatformView *_containerView; // [macOS]
+  RCTUIView *_containerView; // [macOS]
   BOOL _useCustomContainerView;
   NSMutableSet<NSString *> *_accessibilityOrderNativeIDs;
   RCTSwiftUIContainerViewWrapper *_swiftUIWrapper;
+  BOOL _focusable;
 }
 
 #ifdef RCT_DYNAMIC_FRAMEWORKS
@@ -92,6 +278,7 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
     _removeClippedSubviews = NO;
 #if TARGET_OS_OSX // [macOS
     _allowsVibrancy = NO;
+    _requestedTransform3D = CATransform3DIdentity;
     self.mouseDownCanMoveWindow = YES;
 #endif // macOS]
   }
@@ -125,8 +312,25 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   }
 }
 
+// Rejects hits against views whose 2D transform collapses an axis (e.g. `scaleX: 0`,
+// `scaleY: 0`, or any other non-invertible affine). Such views are visually degenerate, and
+// UIKit's `-convertPoint:fromView:` falls back to the original matrix when
+// `CGAffineTransformInvert` can't invert, so without this check the degenerate transform is
+// applied to the touch point and the view can still register hits along the collapsed axis.
+static BOOL RCTLayerTransformCollapsesAxis(CALayer *layer)
+{
+  CATransform3D t = layer.transform;
+  // Determinant of the 2x2 projection onto the XY plane. Anything non-zero is invertible; we
+  // treat values within float epsilon as zero to avoid numerical issues near machine precision.
+  CGFloat det = t.m11 * t.m22 - t.m12 * t.m21;
+  return fabs(det) < (CGFloat)1e-6;
+}
+
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
 {
+  if (RCTLayerTransformCollapsesAxis(self.layer)) {
+    return NO;
+  }
   if (UIEdgeInsetsEqualToEdgeInsets(self.hitTestEdgeInsets, UIEdgeInsetsZero)) {
     return [super pointInside:point withEvent:event];
   }
@@ -213,11 +417,18 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
     [_reactSubviews removeObjectAtIndex:index];
   } else {
     RCTAssert(
-        childComponentView.superview == self.currentContainerView,
-        @"Attempt to unmount a view which is mounted inside different view. (parent: %@, child: %@, index: %@)",
+        childComponentView.superview != nil,
+        @"Attempt to unmount a view which is not mounted. (parent: %@, child: %@, index: %@)",
         self,
         childComponentView,
         @(index));
+    RCTAssert(
+        childComponentView.superview == self.currentContainerView,
+        @"Attempt to unmount a view which is mounted inside a different view. (parent: %@, child: %@, index: %@, existing parent: %@)",
+        self,
+        childComponentView,
+        @(index),
+        @([childComponentView.superview tag]));
     RCTAssert(
         (self.currentContainerView.subviews.count > index) &&
             [self.currentContainerView.subviews objectAtIndex:index] == childComponentView,
@@ -230,6 +441,30 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   }
 
   [childComponentView removeFromSuperview];
+}
+
+- (void)_updateRemoveClippedSubviewsState
+{
+  if (_removeClippedSubviews) {
+    // Toggled ON: populate _reactSubviews from the current view hierarchy.
+    // Actual clipping will happen on the next scroll event.
+    RCTAssert(
+        _reactSubviews.count == 0,
+        @"_reactSubviews should be empty when toggling removeClippedSubviews on. (view: %@, count: %@)",
+        self,
+        @(_reactSubviews.count));
+    if (self.currentContainerView.subviews.count > 0) {
+      _reactSubviews = [NSMutableArray arrayWithArray:self.currentContainerView.subviews];
+    }
+  } else {
+    // Toggled OFF: re-mount all children in the correct order, then clear the tracking array.
+    // addSubview: on an already-present child moves it to the front, so iterating in order
+    // produces the correct subview ordering.
+    for (RCTUIView *view in _reactSubviews) { // [macOS]
+      [self.currentContainerView addSubview:view];
+    }
+    [_reactSubviews removeAllObjects];
+  }
 }
 
 - (void)updateClippedSubviewsWithClipRect:(CGRect)clipRect relativeToView:(RCTUIView *)clipView // [macOS]
@@ -297,9 +532,7 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   if (!ReactNativeFeatureFlags::enableViewCulling()) {
     if (oldViewProps.removeClippedSubviews != newViewProps.removeClippedSubviews) {
       _removeClippedSubviews = newViewProps.removeClippedSubviews;
-      if (_removeClippedSubviews && self.currentContainerView.subviews.count > 0) {
-        _reactSubviews = [NSMutableArray arrayWithArray:self.currentContainerView.subviews];
-      }
+      [self _updateRemoveClippedSubviewsState];
     }
   }
 
@@ -342,6 +575,11 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   // `cursor`
   if (oldViewProps.cursor != newViewProps.cursor) {
     needsInvalidateLayer = YES;
+#if TARGET_OS_OSX // [macOS
+    // AppKit reads a view's cursor rects only when they are invalidated, so a cursor that
+    // changes after the view is in its window wouldn't show until the window is resized.
+    [self.window invalidateCursorRectsForView:self];
+#endif // macOS]
   }
 
   // `shouldRasterize`
@@ -494,22 +732,49 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
     }
   }
 
+#if !TARGET_OS_OSX // [macOS]
   // `accessibilityTraits`
   if (oldViewProps.accessibilityTraits != newViewProps.accessibilityTraits) {
-#if !TARGET_OS_OSX // [macOS]
     self.accessibilityElement.accessibilityTraits =
         RCTUIAccessibilityTraitsFromAccessibilityTraits(newViewProps.accessibilityTraits);
-#else // [macOS
-    // On macOS, accessibilityElement returns self (NSView*) which doesn't have accessibilityTraits.
-    // Set role directly on self based on traits.
-    RCTUIAccessibilityTraits traits = RCTUIAccessibilityTraitsFromAccessibilityTraits(newViewProps.accessibilityTraits);
-    self.accessibilityRole = RCTAccessibilityRoleFromTraits(traits);
-    self.accessibilityEnabled = (traits & RCTUIAccessibilityTraitNotEnabled) == 0;
-    if (_axElementDescribingSelf != nil) {
-      _axElementDescribingSelf.accessibilityTraits = traits;
-    }
-#endif // macOS]
   }
+#else // [macOS
+  // `role`, `accessibilityRole` and `accessibilityTraits`
+  // NSAccessibility has no traits, so all three resolve to a single role on the accessibility element.
+  // Role props can change without accessibilityTraits changing, so check all three.
+  if (oldViewProps.role != newViewProps.role || oldViewProps.accessibilityRole != newViewProps.accessibilityRole ||
+      oldViewProps.accessibilityTraits != newViewProps.accessibilityTraits) {
+    self.accessibilityElement.accessibilityRole =
+        RCTAccessibilityRoleFromViewProps(newViewProps, self.accessibilityElement);
+  }
+
+  // `accessibilityState`
+  // `disabled` and `selected` can also come from the NotEnabled and Selected traits. Only update a state that is, or
+  // was, provided so that elements without it do not start advertising it.
+  if (oldViewProps.accessibilityState != newViewProps.accessibilityState ||
+      oldViewProps.accessibilityTraits != newViewProps.accessibilityTraits) {
+    const auto accessibilityState = newViewProps.accessibilityState.value_or(AccessibilityState{});
+    const auto traits = RCTUIAccessibilityTraitsFromAccessibilityTraits(newViewProps.accessibilityTraits);
+    if (RCTViewPropsProvideAccessibilityEnabled(newViewProps) ||
+        RCTViewPropsProvideAccessibilityEnabled(oldViewProps)) {
+      self.accessibilityElement.accessibilityEnabled =
+          !accessibilityState.disabled && (traits & RCTUIAccessibilityTraitNotEnabled) == 0;
+    }
+    if (RCTViewPropsProvideAccessibilitySelected(newViewProps) ||
+        RCTViewPropsProvideAccessibilitySelected(oldViewProps)) {
+      self.accessibilityElement.accessibilitySelected =
+          accessibilityState.selected || (traits & RCTUIAccessibilityTraitSelected) != 0;
+    }
+    if (RCTViewPropsProvideAccessibilityExpanded(newViewProps) ||
+        RCTViewPropsProvideAccessibilityExpanded(oldViewProps)) {
+      self.accessibilityElement.accessibilityExpanded = accessibilityState.expanded.value_or(false);
+    }
+  }
+
+  if (_axElementDescribingSelf != nil) {
+    [self updateAXElementDescribingSelfFromProps:oldViewProps toProps:newViewProps];
+  }
+#endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS]
   // `accessibilityState`
@@ -572,6 +837,13 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
     needsInvalidateLayer = YES;
   }
 
+  // `focusable`
+#if TARGET_OS_TV
+  if (oldViewProps.focusable != newViewProps.focusable) {
+    _focusable = (bool)newViewProps.focusable;
+  }
+#endif
+
   // `mixBlendMode`
   if (oldViewProps.mixBlendMode != newViewProps.mixBlendMode) {
     switch (newViewProps.mixBlendMode) {
@@ -619,6 +891,9 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
         break;
       case BlendMode::Luminosity:
         self.layer.compositingFilter = @"luminosityBlendMode";
+        break;
+      case BlendMode::PlusLighter:
+        self.layer.compositingFilter = @"linearDodgeBlendMode";
         break;
       case BlendMode::Normal:
         self.layer.compositingFilter = nil;
@@ -745,6 +1020,13 @@ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
   if (_swiftUIWrapper != nullptr) {
     [_swiftUIWrapper updateLayoutWithBounds:self.bounds];
   }
+
+#if TARGET_OS_OSX // [macOS
+  [self applyFrameForSuperview];
+  if (_invertsSubviewsHorizontally && layoutMetrics.frame.size.width != oldLayoutMetrics.frame.size.width) {
+    [self updateSubviewFramesForHorizontalInversion];
+  }
+#endif // macOS]
 }
 
 - (BOOL)isJSResponder
@@ -1136,7 +1418,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
 
   if (_useCustomContainerView) {
     if (!_containerView) {
-      _containerView = [[RCTPlatformView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
+      _containerView = [[RCTUIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
       for (RCTPlatformView *subview = nullptr in effectiveContentView.subviews) { // [macOS]
         [_containerView addSubview:subview];
       }
@@ -1630,8 +1912,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
         _axElementDescribingSelf = [[RCTViewAccessibilityElement alloc] initWithView:self];
       }
       _axElementDescribingSelf.isAccessibilityElement = [super isAccessibilityElement];
-      _axElementDescribingSelf.accessibilityTraits =
-          RCTUIAccessibilityTraitsFromAccessibilityTraits(_props->accessibilityTraits);
+      [self updateAXElementDescribingSelfFromProps:*_props toProps:*_props];
       [accessibilityElements addObject:_axElementDescribingSelf];
       continue;
     }
@@ -1645,6 +1926,24 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
 
   self.accessibilityElements = accessibilityElements;
 }
+
+#if TARGET_OS_OSX // [macOS
+// Copies the role and the states that JS provides, or just stopped providing, from the view.
+- (void)updateAXElementDescribingSelfFromProps:(const ViewProps &)oldProps toProps:(const ViewProps &)newProps
+{
+  NSView *element = self.accessibilityElement;
+  _axElementDescribingSelf.accessibilityRole = element.accessibilityRole;
+  if (RCTViewPropsProvideAccessibilityEnabled(newProps) || RCTViewPropsProvideAccessibilityEnabled(oldProps)) {
+    _axElementDescribingSelf.accessibilityEnabled = element.isAccessibilityEnabled;
+  }
+  if (RCTViewPropsProvideAccessibilitySelected(newProps) || RCTViewPropsProvideAccessibilitySelected(oldProps)) {
+    _axElementDescribingSelf.accessibilitySelected = element.isAccessibilitySelected;
+  }
+  if (RCTViewPropsProvideAccessibilityExpanded(newProps) || RCTViewPropsProvideAccessibilityExpanded(oldProps)) {
+    _axElementDescribingSelf.accessibilityExpanded = element.isAccessibilityExpanded;
+  }
+}
+#endif // macOS]
 
 + (void)collectAccessibilityElements:(RCTPlatformView *)view // [macOS]
                       intoDictionary:(NSMutableDictionary<NSString *, RCTPlatformView *> *)dict // [macOS]
@@ -1664,6 +1963,12 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   // Result string is initialized lazily to prevent useless but costly allocations.
   NSMutableString *result = nil;
   for (RCTUIView *subview in view.subviews) { // [macOS]
+#if !TARGET_OS_OSX // [macOS]
+    // Skip subviews that have accessibilityElementsHidden set to YES
+    if (subview.accessibilityElementsHidden) {
+      continue;
+    }
+#endif // [macOS]
     NSString *label = subview.accessibilityLabel;
     if (!label) {
       label = RCTRecursiveAccessibilityLabel(subview);
@@ -1704,6 +2009,11 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   return !super.accessibilityLabel && super.isAccessibilityElement;
 }
 
+- (BOOL)canBecomeFocused
+{
+  return _focusable;
+}
+
 - (BOOL)isAccessibilityElement
 {
   if (self.contentView != nil) {
@@ -1712,6 +2022,23 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
 
   return [super isAccessibilityElement];
 }
+
+#if TARGET_OS_OSX // [macOS
+- (BOOL)isAccessibilitySelectorAllowed:(SEL)selector
+{
+  const auto &props = static_cast<const ViewProps &>(*_props);
+  if (selector == @selector(isAccessibilityEnabled)) {
+    return RCTViewPropsProvideAccessibilityEnabled(props);
+  }
+  if (selector == @selector(isAccessibilitySelected)) {
+    return RCTViewPropsProvideAccessibilitySelected(props);
+  }
+  if (selector == @selector(isAccessibilityExpanded)) {
+    return RCTViewPropsProvideAccessibilityExpanded(props);
+  }
+  return [super isAccessibilitySelectorAllowed:selector];
+}
+#endif // macOS]
 
 - (NSString *)accessibilityValue
 {
@@ -2319,6 +2646,121 @@ enum MouseEventType {
   [super viewDidMoveToWindow];
 }
 
+#pragma mark - Inverted ScrollView content
+
+// AppKit hit-tests, tracks the pointer and scrolls in view coordinates, which leave out layer
+// transforms, so an inverted list can't be flipped with scaleY(-1) as on iOS. Its ScrollView lays
+// the content out from the bottom instead (RCTScrollViewComponentView), and the cells' flips are
+// left off. The flips stay in the props, so layout and measurement see what iOS sees.
+
+static BOOL RCTIsVerticalFlip(CATransform3D transform)
+{
+  return CATransform3DEqualToTransform(transform, CATransform3DMakeScale(1, -1, 1));
+}
+
+static BOOL RCTIsHorizontalFlip(CATransform3D transform)
+{
+  return CATransform3DEqualToTransform(transform, CATransform3DMakeScale(-1, 1, 1));
+}
+
+// AppKit works out where a view's layer goes, flipped or not, when the view's frame is set.
+static void RCTRelayoutLayer(RCTPlatformView *view)
+{
+  NSPoint origin = view.frame.origin;
+  [view setFrameOrigin:NSMakePoint(origin.x + 1, origin.y)];
+  [view setFrameOrigin:origin];
+}
+
+- (BOOL)isFlipped
+{
+  return !_invertsSubviewsVertically;
+}
+
+- (void)setInvertsSubviewsVertically:(BOOL)invertsSubviewsVertically
+{
+  if (_invertsSubviewsVertically == invertsSubviewsVertically) {
+    return;
+  }
+  _invertsSubviewsVertically = invertsSubviewsVertically;
+  RCTRelayoutLayer(self);
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyTransform3DForSuperview];
+    }
+    RCTRelayoutLayer(subview);
+  }
+}
+
+- (void)setInvertsSubviewsHorizontally:(BOOL)invertsSubviewsHorizontally
+{
+  if (_invertsSubviewsHorizontally == invertsSubviewsHorizontally) {
+    return;
+  }
+  _invertsSubviewsHorizontally = invertsSubviewsHorizontally;
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyTransform3DForSuperview];
+      [(RCTViewComponentView *)subview applyFrameForSuperview];
+    }
+  }
+}
+
+- (void)updateSubviewFramesForHorizontalInversion
+{
+  for (RCTPlatformView *subview in self.subviews) {
+    if ([subview isKindOfClass:[RCTViewComponentView class]]) {
+      [(RCTViewComponentView *)subview applyFrameForSuperview];
+    }
+  }
+}
+
+- (void)applyFrameForSuperview
+{
+  if (_layoutMetrics == EmptyLayoutMetrics) {
+    return;
+  }
+  CGRect frame = RCTCGRectFromRect(_layoutMetrics.frame);
+  if ([self.superview respondsToSelector:@selector(invertsSubviewsHorizontally)] &&
+      [(id)self.superview invertsSubviewsHorizontally]) {
+    frame.origin.x = self.superview.bounds.size.width - frame.origin.x - frame.size.width;
+  }
+  if (!CGRectEqualToRect(self.frame, frame)) {
+    self.frame = frame;
+  }
+}
+
+- (void)setTransform3D:(CATransform3D)transform3D
+{
+  _requestedTransform3D = transform3D;
+  [super setTransform3D:[self transform3DForSuperview]];
+}
+
+- (CATransform3D)transform3DForSuperview
+{
+  if ([self.superview isKindOfClass:[RCTViewComponentView class]]) {
+    RCTViewComponentView *superview = (RCTViewComponentView *)self.superview;
+    if ((RCTIsVerticalFlip(_requestedTransform3D) && superview.invertsSubviewsVertically) ||
+        (RCTIsHorizontalFlip(_requestedTransform3D) && superview.invertsSubviewsHorizontally)) {
+      return CATransform3DIdentity;
+    }
+  }
+  return _requestedTransform3D;
+}
+
+- (void)applyTransform3DForSuperview
+{
+  if (RCTIsVerticalFlip(_requestedTransform3D) || RCTIsHorizontalFlip(_requestedTransform3D)) {
+    [super setTransform3D:[self transform3DForSuperview]];
+  }
+}
+
+- (void)viewDidMoveToSuperview
+{
+  [super viewDidMoveToSuperview];
+  [self applyTransform3DForSuperview];
+  [self applyFrameForSuperview];
+}
+
 - (void)updateTrackingAreas
 {
   BOOL hasMouseEventHandler =
@@ -2366,6 +2808,13 @@ enum MouseEventType {
 
   _hasMouseOver = NO;
   [self emitMouseEvent:MouseLeave];
+}
+
+- (void)mouseDown:(NSEvent *)event
+{
+  if (self.mouseDownCanMoveWindow) {
+    [super mouseDown:event];
+  }
 }
 
 - (void)mouseUp:(NSEvent *)event
@@ -2500,9 +2949,11 @@ enum MouseEventType {
 }
 
 #if !TARGET_OS_OSX // [macOS] macOS provides its own focus/blur implementation in the TARGET_OS_OSX block above
+#pragma mark - Focus Events
+
 - (BOOL)canBecomeFirstResponder
 {
-  return YES;
+  return ReactNativeFeatureFlags::enableImperativeFocus();
 }
 
 - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args
@@ -2518,17 +2969,42 @@ enum MouseEventType {
   }
 }
 
+#if TARGET_OS_TV
+/// Finds the containing RCTSurfaceHostingProxyRootView by walking up the view
+/// hierarchy.
+- (RCTSurfaceHostingProxyRootView *)containingRootView
+{
+  UIView *view = self;
+  while (view != nil) {
+    if ([view isKindOfClass:[RCTSurfaceHostingProxyRootView class]]) {
+      return (RCTSurfaceHostingProxyRootView *)view;
+    }
+    view = view.superview;
+  }
+  return nil;
+}
+#endif
+
 - (void)focus
 {
   [self becomeFirstResponder];
+
+#if TARGET_OS_TV
+  RCTSurfaceHostingProxyRootView *rootView = [self containingRootView];
+  if (rootView == nil) {
+    return;
+  }
+
+  rootView.reactPreferredFocusedView = self;
+  [rootView setNeedsFocusUpdate];
+  [rootView updateFocusIfNeeded];
+#endif
 }
 
 - (void)blur
 {
   [self resignFirstResponder];
 }
-
-#pragma mark - Focus Events
 
 - (BOOL)becomeFirstResponder
 {
@@ -2556,6 +3032,30 @@ enum MouseEventType {
   return YES;
 }
 #endif // [macOS]
+
+#if TARGET_OS_TV
+
+- (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context
+       withAnimationCoordinator:(UIFocusAnimationCoordinator *)coordinator
+{
+  if (context.previouslyFocusedView == context.nextFocusedView) {
+    return;
+  }
+
+  // Do not resignFirstRespodner if we lost focus, let whoever took focus
+  // becomeFirstResponder thereby resigning for us. If we resign here,
+  // first responder will be assigned to some ancestor view and they
+  // can temporarily call onFocus/onBlur
+  if (context.nextFocusedView == self) {
+    [self becomeFirstResponder];
+  } else if (context.previouslyFocusedView == self && context.nextFocusedView == nil) {
+    [self resignFirstResponder];
+  }
+
+  [super didUpdateFocusInContext:context withAnimationCoordinator:coordinator];
+}
+
+#endif
 
 @end
 
