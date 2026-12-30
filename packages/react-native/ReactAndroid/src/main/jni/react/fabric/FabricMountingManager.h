@@ -7,18 +7,20 @@
 
 #pragma once
 
+#include <memory>
 #include <mutex>
 #include <unordered_map>
-#include <unordered_set>
 
+#include <React/RendererCore.h>
 #include <fbjni/fbjni.h>
 #include <react/fabric/JFabricUIManager.h>
-#include <react/renderer/uimanager/primitives.h>
+#include <react/renderer/mounting/ShadowView.h>
 
 namespace facebook::react {
 
+struct AnimatedProps;
+
 class MountingTransaction;
-struct ShadowView;
 
 class FabricMountingManager final {
  public:
@@ -30,17 +32,49 @@ class FabricMountingManager final {
 
   void onSurfaceStop(SurfaceId surfaceId);
 
+  /*
+   * Can be called from any thread.
+   */
   void maybePreallocateShadowNode(const ShadowNode &shadowNode);
 
+  /*
+   * Can be called from any thread.
+   */
   void destroyUnmountedShadowNode(const ShadowNodeFamily &family);
 
   /*
-   * Drains preallocatedViewsQueue_ by calling preallocateShadowView on each
-   * item in the queue. Can be called by any thread.
+   * Drains preallocatedViewsQueue_: preallocates each queued view on the Java
+   * side and registers its tag in allocatedViewRegistry_ so that executeMount
+   * skips the redundant Create mount item for this tag. In the pull model, it
+   * skips the views whose family was destroyed. Must be called on the UI
+   * thread.
    */
   void drainPreallocateViewsQueue();
 
-  void executeMount(const MountingTransaction &transaction);
+  /*
+   * Returns true if the given tag is registered in allocatedViewRegistry_
+   * for the given surface. A registered tag means executeMount will skip
+   * the Create mount item (the view was already preallocated).
+   */
+  bool isViewAllocated(SurfaceId surfaceId, Tag tag);
+
+  /*
+   * Converts the transaction's mutations into an IntBufferBatchMountItem and
+   * hands it to Java.
+   *
+   * In the push model (`synchronous` = false), the batch is
+   * scheduled onto the UI thread asynchronously.
+   *
+   * In the pull model (`synchronous` = true) the batch is
+   * applied immediately on the calling (UI) thread.
+   */
+  void executeMount(const MountingTransaction &transaction, bool synchronous = false);
+
+  /*
+   * Pull model: notify Java that a transaction is available for `surfaceId` so
+   * the UI thread pulls it at its next mount dispatch.
+   */
+  void onTransactionAvailable(SurfaceId surfaceId);
 
   void dispatchCommand(const ShadowView &shadowView, const std::string &commandName, const folly::dynamic &args);
 
@@ -54,8 +88,20 @@ class FabricMountingManager final {
 
   void synchronouslyUpdateViewOnUIThread(Tag viewTag, const folly::dynamic &props);
 
+  void synchronouslyUpdateAnimatedProps(const std::unordered_map<Tag, AnimatedProps> &updates);
+
+  void captureViewSnapshot(Tag tag, SurfaceId surfaceId);
+
+  void setViewSnapshot(Tag sourceTag, Tag targetTag, SurfaceId surfaceId);
+
+  void clearPendingSnapshots();
+
+  void scheduleReactRevisionMerge(SurfaceId surfaceId);
+
  private:
   bool isOnMainThread();
+
+  void preallocateRegisteredView(const ShadowView &shadowView);
 
   jni::global_ref<JFabricUIManager::javaobject> javaUIManager_;
 
@@ -66,19 +112,29 @@ class FabricMountingManager final {
    */
   std::mutex preallocateMutex_;
 
+  struct QueuedView {
+    ShadowView shadowView;
+    std::weak_ptr<const ShadowNodeFamily> family;
+  };
+
   /*
    * A queue of views to be preallocated on the Java side.
    */
-  std::vector<ShadowView> preallocatedViewsQueue_{};
+  std::vector<QueuedView> preallocatedViewsQueue_{};
 
-  std::unordered_map<SurfaceId, std::unordered_set<Tag>> allocatedViewRegistry_{};
+  enum class AllocatedViewState { Preallocated, Mounted };
+
+  struct AllocatedView {
+    /*
+     * With enablePreallocatedPropsDiffOnInsertAndroid, the props the view was
+     * preallocated with, until its first Insert. nullptr otherwise.
+     */
+    Props::Shared preallocatedProps;
+    AllocatedViewState state;
+  };
+
+  std::unordered_map<SurfaceId, std::unordered_map<Tag, AllocatedView>> allocatedViewRegistry_{};
   std::recursive_mutex allocatedViewsMutex_;
-
-  /*
-   * Calls FabricUIManager.preallocateView() on the Java side if view needs to
-   * be preallocated.
-   */
-  void preallocateShadowView(const ShadowView &shadowView);
 };
 
 } // namespace facebook::react

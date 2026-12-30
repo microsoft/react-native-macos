@@ -20,6 +20,7 @@ import com.facebook.react.common.SystemClock.nanoTime
 import com.facebook.react.common.SystemClock.uptimeMillis
 import com.facebook.react.common.annotations.internal.LegacyArchitecture
 import com.facebook.react.devsupport.interfaces.DevSupportManager
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.jstasks.HeadlessJsTaskContext
 import com.facebook.react.jstasks.HeadlessJsTaskEventListener
 import java.util.PriorityQueue
@@ -32,8 +33,6 @@ import kotlin.math.sign
 /**
  * This class is the native implementation for JS timer execution on Android. It schedules JS timers
  * to be invoked on frame boundaries using [ReactChoreographer].
- *
- * This is used by the NativeModule [TimingModule].
  */
 public open class JavaTimerManager(
     private val reactApplicationContext: ReactApplicationContext,
@@ -52,6 +51,7 @@ public open class JavaTimerManager(
   private val idleCallbackGuard = Any()
   private val timerIdsToTimers: SparseArray<Timer> = SparseArray()
   private val isPaused = AtomicBoolean(true)
+  private val isDestroyed = AtomicBoolean(false)
   private val isRunningTasks = AtomicBoolean(false)
   private val timerFrameCallback = TimerFrameCallback()
   private val idleFrameCallback = IdleFrameCallback()
@@ -67,6 +67,15 @@ public open class JavaTimerManager(
   init {
     reactApplicationContext.addLifecycleEventListener(this)
     HeadlessJsTaskContext.getInstance(reactApplicationContext).addTaskEventListener(this)
+    if (ReactNativeFeatureFlags.keepTimersRunningWhileHostPausedAndroid()) {
+      // The host may never resume (e.g. no React screen is shown), so start timers here.
+      UiThreadUtil.runOnUiThread {
+        if (!isDestroyed.get()) {
+          setChoreographerCallback()
+          maybeSetChoreographerIdleCallback()
+        }
+      }
+    }
   }
 
   override fun onHostPause() {
@@ -107,9 +116,20 @@ public open class JavaTimerManager(
   public open fun onInstanceDestroy() {
     HeadlessJsTaskContext.getInstance(reactApplicationContext).removeTaskEventListener(this)
     reactApplicationContext.removeLifecycleEventListener(this)
+    isDestroyed.set(true)
     clearFrameCallback()
     clearChoreographerIdleCallback()
   }
+
+  // Timers always stop once the instance is destroyed: its JS thread and runtime are gone, so
+  // headless tasks left active on its context can no longer run JS. With the flag, timers
+  // otherwise follow the instance lifetime like iOS, so JS work keeps progressing while no React
+  // screen is resumed.
+  private fun isStopped(): Boolean =
+      isDestroyed.get() ||
+          (!ReactNativeFeatureFlags.keepTimersRunningWhileHostPausedAndroid() &&
+              isPaused.get() &&
+              !isRunningTasks.get())
 
   @LegacyArchitecture
   private fun maybeSetChoreographerIdleCallback() {
@@ -122,7 +142,7 @@ public open class JavaTimerManager(
 
   @LegacyArchitecture
   private fun maybeIdleCallback() {
-    if (isPaused.get() && !isRunningTasks.get()) {
+    if (isStopped()) {
       clearFrameCallback()
     }
   }
@@ -138,8 +158,7 @@ public open class JavaTimerManager(
   }
 
   private fun clearFrameCallback() {
-    val headlessJsTaskContext = HeadlessJsTaskContext.getInstance(reactApplicationContext)
-    if (frameCallbackPosted && isPaused.get() && !headlessJsTaskContext.hasActiveTasks()) {
+    if (frameCallbackPosted && isStopped()) {
       reactChoreographer.removeFrameCallback(
           ReactChoreographer.CallbackType.TIMERS_EVENTS,
           timerFrameCallback,
@@ -214,7 +233,7 @@ public open class JavaTimerManager(
       if (driftTime > 60000) {
         javaScriptTimerExecutor.emitTimeDriftWarning(
             "Debugger and device times have drifted by more than 60s. Please correct this by " +
-                "running adb shell \"date `date +%m%d%H%M%Y.%S`\" on your debugger machine."
+                "running adb shell \"date `date +%m%d%H%M%Y.%S`\" on your debugger machine.",
         )
       }
     }
@@ -288,13 +307,13 @@ public open class JavaTimerManager(
 
     /** Calls all timers that have expired since the last time this frame callback was called. */
     override fun doFrame(frameTimeNanos: Long) {
-      if (isPaused.get() && !isRunningTasks.get()) {
+      if (isStopped()) {
         return
       }
       val frameTimeMillis = frameTimeNanos / 1000000
       synchronized(timerGuard) {
         while (!timers.isEmpty() && timers.peek()!!.targetTime < frameTimeMillis) {
-          var timer = timers.poll()
+          val timer = timers.poll()
           if (timer == null) {
             break
           }
@@ -320,16 +339,18 @@ public open class JavaTimerManager(
 
   private inner class IdleFrameCallback : Choreographer.FrameCallback {
     override fun doFrame(frameTimeNanos: Long) {
-      if (isPaused.get() && !isRunningTasks.get()) {
+      if (isStopped()) {
         return
       }
 
       // If the JS thread is busy for multiple frames we cancel any other pending runnable.
       // We also capture the idleCallbackRunnable to tentatively fix:
       // https://github.com/facebook/react-native/issues/44842
+      // https://github.com/facebook/react-native/issues/54983
       currentIdleCallbackRunnable?.cancel()
-      currentIdleCallbackRunnable = IdleCallbackRunnable(frameTimeNanos)
-      reactApplicationContext.runOnJSQueueThread(currentIdleCallbackRunnable)
+      val idleCallbackRunnable = IdleCallbackRunnable(frameTimeNanos)
+      currentIdleCallbackRunnable = idleCallbackRunnable
+      reactApplicationContext.runOnJSQueueThread(idleCallbackRunnable)
       reactChoreographer.postFrameCallback(ReactChoreographer.CallbackType.IDLE_EVENT, this)
     }
   }
@@ -350,7 +371,7 @@ public open class JavaTimerManager(
       if (FRAME_DURATION_MS - frameTimeElapsed.toFloat() < IDLE_CALLBACK_FRAME_DEADLINE_MS) {
         return
       }
-      var sendIdleEvents: Boolean
+      val sendIdleEvents: Boolean
       synchronized(idleCallbackGuard) { sendIdleEvents = this@JavaTimerManager.sendIdleEvents }
       if (sendIdleEvents) {
         javaScriptTimerExecutor.callIdleCallbacks(absoluteFrameStartTime.toDouble())

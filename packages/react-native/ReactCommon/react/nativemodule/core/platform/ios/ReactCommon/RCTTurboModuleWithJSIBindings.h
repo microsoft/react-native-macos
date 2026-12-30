@@ -8,7 +8,7 @@
 #import <Foundation/Foundation.h>
 
 #ifdef __cplusplus
-#include <ReactCommon/CallInvoker.h>
+#include <React/CallInvoker.h>
 #include <jsi/jsi.h>
 #endif
 
@@ -19,9 +19,6 @@
 @optional
 - (void)installJSIBindingsWithRuntime:(facebook::jsi::Runtime &)runtime
                           callInvoker:(const std::shared_ptr<facebook::react::CallInvoker> &)callinvoker;
-
-- (void)installJSIBindingsWithRuntime:(facebook::jsi::Runtime &)runtime
-    __attribute__((deprecated("Use 'installJSIBindingsWithRuntime:callInvoker:' instead")));
 
 #endif
 

@@ -11,7 +11,7 @@
 #include <react/common/mapbuffer/JReadableMapBuffer.h>
 #include <react/debug/react_native_assert.h>
 #include <react/featureflags/ReactNativeFeatureFlags.h>
-#include <react/jni/ReadableNativeMap.h>
+#include <react/jni/NativeArray.h>
 #include <react/renderer/attributedstring/conversions.h>
 #include <react/renderer/core/conversions.h>
 #include <react/renderer/mapbuffer/MapBuffer.h>
@@ -23,7 +23,7 @@
 namespace facebook::react {
 
 static_assert(TextLayoutManagerExtended::supportsLineMeasurement());
-static_assert(TextLayoutManagerExtended::supportsPreparedLayout());
+static_assert(TextLayoutManagerExtended::supportsPreparedTextLayout());
 
 namespace {
 
@@ -41,7 +41,6 @@ int countAttachments(const AttributedString& attributedString) {
 
 Size measureText(
     const std::shared_ptr<const ContextContainer>& contextContainer,
-    Tag rootTag,
     MapBuffer attributedString,
     MapBuffer paragraphAttributes,
     float minWidth,
@@ -49,13 +48,12 @@ Size measureText(
     float minHeight,
     float maxHeight,
     jfloatArray attachmentPositions) {
-  const jni::global_ref<jobject>& fabricUIManager =
-      contextContainer->at<jni::global_ref<jobject>>("FabricUIManager");
+  auto fabricUIManager =
+      contextContainer->at<jni::alias_ref<jobject>>("FabricUIManager");
 
   static auto measure =
       jni::findClassStatic("com/facebook/react/fabric/FabricUIManager")
           ->getMethod<jlong(
-              jint,
               JReadableMapBuffer::javaobject,
               JReadableMapBuffer::javaobject,
               jfloat,
@@ -71,7 +69,6 @@ Size measureText(
 
   return yogaMeassureToSize(measure(
       fabricUIManager,
-      rootTag,
       attributedStringBuffer.get(),
       paragraphAttributesBuffer.get(),
       minWidth,
@@ -105,7 +102,6 @@ TextMeasurement doMeasure(
 
   auto size = measureText(
       contextContainer,
-      layoutContext.surfaceId,
       std::move(attributedStringMap),
       std::move(paragraphAttributesMap),
       minimumSize.width,
@@ -197,7 +193,8 @@ TextMeasurement TextLayoutManager::measure(
       : textMeasureCache_.get(
             {.attributedString = attributedString,
              .paragraphAttributes = paragraphAttributes,
-             .layoutConstraints = layoutConstraints},
+             .layoutConstraints = layoutConstraints,
+             .pointScaleFactor = layoutContext.pointScaleFactor},
             std::move(measureText));
 
   measurement.size = layoutConstraints.clamp(measurement.size);
@@ -221,7 +218,6 @@ TextMeasurement TextLayoutManager::measureCachedSpannableById(
 
   auto size = measureText(
       contextContainer_,
-      layoutContext.surfaceId,
       localDataBuilder.build(),
       toMapBuffer(paragraphAttributes),
       minimumSize.width,
@@ -249,8 +245,8 @@ LinesMeasurements TextLayoutManager::measureLines(
   const auto& attributedString = attributedStringBox.getValue();
 
   auto doMeasureLines = [&]() {
-    const jni::global_ref<jobject>& fabricUIManager =
-        contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
+    auto fabricUIManager =
+        contextContainer_->at<jni::alias_ref<jobject>>("FabricUIManager");
     static auto measureLines =
         jni::findClassStatic("com/facebook/react/fabric/FabricUIManager")
             ->getMethod<NativeArray::javaobject(
@@ -296,7 +292,7 @@ LinesMeasurements TextLayoutManager::measureLines(
             std::move(doMeasureLines));
 }
 
-TextLayoutManager::PreparedLayout TextLayoutManager::prepareLayout(
+TextLayoutManager::PreparedTextLayout TextLayoutManager::prepareLayout(
     const AttributedString& attributedString,
     const ParagraphAttributes& paragraphAttributes,
     const TextLayoutContext& layoutContext,
@@ -304,7 +300,6 @@ TextLayoutManager::PreparedLayout TextLayoutManager::prepareLayout(
   static auto prepareTextLayout =
       jni::findClassStatic("com/facebook/react/fabric/FabricUIManager")
           ->getMethod<JPreparedLayout::javaobject(
-              jint,
               JReadableMapBuffer::javaobject,
               JReadableMapBuffer::javaobject,
               jfloat,
@@ -321,10 +316,11 @@ TextLayoutManager::PreparedLayout TextLayoutManager::prepareLayout(
   const auto [key, preparedText] = preparedTextCache_.getWithKey(
       {.attributedString = attributedString,
        .paragraphAttributes = paragraphAttributes,
-       .layoutConstraints = layoutConstraints},
+       .layoutConstraints = layoutConstraints,
+       .pointScaleFactor = layoutContext.pointScaleFactor},
       [&]() {
-        const auto& fabricUIManager =
-            contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
+        auto fabricUIManager =
+            contextContainer_->at<jni::alias_ref<jobject>>("FabricUIManager");
         auto attributedStringMB = JReadableMapBuffer::createWithContents(
             toMapBuffer(attributedString));
         auto paragraphAttributesMB = JReadableMapBuffer::createWithContents(
@@ -333,9 +329,8 @@ TextLayoutManager::PreparedLayout TextLayoutManager::prepareLayout(
         auto minimumSize = layoutConstraints.minimumSize;
         auto maximumSize = layoutConstraints.maximumSize;
 
-        return PreparedLayout{jni::make_global(prepareTextLayout(
+        return PreparedTextLayout{jni::make_global(prepareTextLayout(
             fabricUIManager,
-            layoutContext.surfaceId,
             attributedStringMB.get(),
             paragraphAttributesMB.get(),
             minimumSize.width,
@@ -369,21 +364,22 @@ TextLayoutManager::PreparedLayout TextLayoutManager::prepareLayout(
     javaReactTags->setRegion(
         0, static_cast<jsize>(reactTags.size()), reactTags.data());
 
-    const auto& fabricUIManager =
-        contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
-    return PreparedLayout{jni::make_global(reusePreparedLayoutWithNewReactTags(
-        fabricUIManager, preparedText->get(), javaReactTags.get()))};
+    auto fabricUIManager =
+        contextContainer_->at<jni::alias_ref<jobject>>("FabricUIManager");
+    return PreparedTextLayout{
+        jni::make_global(reusePreparedLayoutWithNewReactTags(
+            fabricUIManager, preparedText->get(), javaReactTags.get()))};
   } else {
-    return PreparedLayout{*preparedText};
+    return PreparedTextLayout{*preparedText};
   }
 }
 
 TextMeasurement TextLayoutManager::measurePreparedLayout(
-    const PreparedLayout& preparedLayout,
+    const PreparedTextLayout& preparedLayout,
     const TextLayoutContext& /*layoutContext*/,
     const LayoutConstraints& layoutConstraints) const {
-  const auto& fabricUIManager =
-      contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
+  auto fabricUIManager =
+      contextContainer_->at<jni::alias_ref<jobject>>("FabricUIManager");
 
   static auto measurePreparedLayout =
       jni::findClassStatic("com/facebook/react/fabric/FabricUIManager")

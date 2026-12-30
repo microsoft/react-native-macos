@@ -10,8 +10,13 @@
 
 package com.facebook.react.modules.network
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Base64
+import androidx.annotation.VisibleForTesting
 import com.facebook.common.logging.FLog
 import com.facebook.fbreact.specs.NativeNetworkingAndroidSpec
 import com.facebook.react.bridge.ReactApplicationContext
@@ -20,6 +25,7 @@ import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableMap
+import com.facebook.react.common.build.ReactBuildConfig
 import com.facebook.react.common.network.OkHttpCallUtil
 import com.facebook.react.module.annotations.ReactModule
 import java.io.IOException
@@ -32,11 +38,9 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.Headers
-import okhttp3.JavaNetCookieJar
 import okhttp3.MediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -60,30 +64,30 @@ public class NetworkingModule(
    */
   internal interface UriHandler {
     /** Returns if the handler should be used for an URI. */
-    public fun supports(uri: Uri, responseType: String): Boolean
+    fun supports(uri: Uri, responseType: String): Boolean
 
     /**
      * Fetch the URI and return a tuple containing the JS body payload and the raw response body.
      */
-    @Throws(IOException::class) public fun fetch(uri: Uri): Pair<WritableMap, ByteArray>
+    @Throws(IOException::class) fun fetch(uri: Uri): Pair<WritableMap, ByteArray>
   }
 
   /** Allows adding custom handling to build the [RequestBody] from the JS body payload. */
   internal interface RequestBodyHandler {
     /** Returns if the handler should be used for a JS body payload. */
-    public fun supports(map: ReadableMap): Boolean
+    fun supports(map: ReadableMap): Boolean
 
     /** Returns the [RequestBody] for the JS body payload. */
-    public fun toRequestBody(map: ReadableMap, contentType: String?): RequestBody?
+    fun toRequestBody(map: ReadableMap, contentType: String?): RequestBody?
   }
 
   /** Allows adding custom handling to build the JS body payload from the [ResponseBody]. */
   internal interface ResponseHandler {
     /** Returns if the handler should be used for a response type. */
-    public fun supports(responseType: String): Boolean
+    fun supports(responseType: String): Boolean
 
     /** Returns the JS body payload for the [ResponseBody]. */
-    @Throws(IOException::class) public fun toResponseData(data: ByteArray): WritableMap
+    @Throws(IOException::class) fun toResponseData(data: ByteArray): WritableMap
   }
 
   private val client: OkHttpClient
@@ -114,13 +118,18 @@ public class NetworkingModule(
         } else {
           null
         }
-    this.defaultUserAgent = defaultUserAgent
+    val resolvedUserAgent =
+        defaultUserAgent ?: createDefaultUserAgent(reactContext.applicationContext ?: reactContext)
+    this.defaultUserAgent = resolvedUserAgent
   }
 
   /**
    * @param context the ReactContext of the application
    * @param defaultUserAgent the User-Agent header that will be set for all requests where the
-   *   caller does not provide one explicitly
+   *   caller (JS) does not provide one explicitly. When `null`, a default is derived from the
+   *   application's label and version name (`AppName/versionName`). If neither the label nor the
+   *   package name can be resolved (e.g. no PackageManager), no default User-Agent is applied and
+   *   requests are sent without one unless JS supplies the header.
    * @param client the [OkHttpClient] to be used for networking
    */
   internal constructor(
@@ -131,7 +140,7 @@ public class NetworkingModule(
 
   /** @param context the ReactContext of the application */
   public constructor(
-      context: ReactApplicationContext
+      context: ReactApplicationContext,
   ) : this(context, null, OkHttpClientProvider.createClient(context.applicationContext), null)
 
   /**
@@ -152,7 +161,9 @@ public class NetworkingModule(
   /**
    * @param context the ReactContext of the application
    * @param defaultUserAgent the User-Agent header that will be set for all requests where the
-   *   caller does not provide one explicitly
+   *   caller (JS) does not provide one explicitly. When `null`, a default is derived from the
+   *   application's label and version name; see the [NetworkingModule] constructor taking a
+   *   `client` for the full null/fallback behavior.
    */
   public constructor(
       context: ReactApplicationContext,
@@ -166,12 +177,12 @@ public class NetworkingModule(
 
   @Deprecated(
       """To be removed in a future release. See
-        https://github.com/facebook/react-native/pull/37798#pullrequestreview-1518338914"""
+        https://github.com/facebook/react-native/pull/37798#pullrequestreview-1518338914""",
   )
   public interface CustomClientBuilder : com.facebook.react.modules.network.CustomClientBuilder
 
   override fun initialize() {
-    cookieJarContainer?.setCookieJar(JavaNetCookieJar(cookieHandler))
+    cookieJarContainer?.setCookieJar(CookieHandlerCookieJar(cookieHandler))
   }
 
   override fun invalidate() {
@@ -310,21 +321,14 @@ public class NetworkingModule(
         if (handler.supports(uri, responseType)) {
           val (res, rawBody) = handler.fetch(uri)
           val encodedDataLength = res.toString().toByteArray().size
-          // fix: UriHandlers which are not using file:// scheme fail in whatwg-fetch at this line
-          // https://github.com/JakeChampion/fetch/blob/main/fetch.js#L547
-          val response =
-              Response.Builder()
-                  .protocol(Protocol.HTTP_1_1)
-                  .request(Request.Builder().url(url.orEmpty()).build())
-                  .code(200)
-                  .message("OK")
-                  .build()
           NetworkEventUtil.onResponseReceived(
               reactApplicationContext,
               requestId,
               devToolsRequestId,
               url,
-              response,
+              200,
+              emptyMap(),
+              encodedDataLength.toLong(),
           )
           NetworkEventUtil.onDataReceived(
               reactApplicationContext,
@@ -611,7 +615,16 @@ public class NetworkingModule(
 
     addRequest(requestId)
     val request = requestBuilder.build()
-    NetworkEventUtil.onCreateRequest(devToolsRequestId, request)
+
+    NetworkEventUtil.onCreateRequest(
+        devToolsRequestId,
+        request.url().toString(),
+        request.method(),
+        NetworkEventUtil.okHttpHeadersToMap(request.headers()),
+        if (ReactBuildConfig.DEBUG) NetworkEventUtil.getRequestBodyPreview(request.body())
+        else null,
+        request.body()?.contentLength() ?: 0,
+    )
 
     client
         .newCall(request)
@@ -639,13 +652,16 @@ public class NetworkingModule(
                   return
                 }
                 removeRequest(requestId)
+                var responseBody: ResponseBody? = response.body() // Nullable before OkHttp 5
                 // Before we touch the body send headers to JS
                 NetworkEventUtil.onResponseReceived(
                     reactApplicationContext,
                     requestId,
                     devToolsRequestId,
-                    url,
-                    response,
+                    response.request().url().toString(),
+                    response.code(),
+                    NetworkEventUtil.okHttpHeadersToMap(response.headers()),
+                    responseBody?.contentLength() ?: 0L,
                 )
 
                 try {
@@ -663,7 +679,6 @@ public class NetworkingModule(
                   // it used transparent gzip.
                   // See
                   // https://github.com/square/okhttp/blob/5b37cda9e00626f43acf354df145fd452c3031f1/okhttp/src/main/java/okhttp3/internal/http/BridgeInterceptor.java#L76-L111
-                  var responseBody: ResponseBody? = response.body()
                   if (responseBody == null) {
                     NetworkEventUtil.onRequestError(
                         reactApplicationContext,
@@ -769,9 +784,17 @@ public class NetworkingModule(
                       e.message,
                       e,
                   )
+                } catch (e: OutOfMemoryError) {
+                  NetworkEventUtil.onRequestError(
+                      reactApplicationContext,
+                      requestId,
+                      devToolsRequestId,
+                      "Out of memory while processing network response",
+                      null,
+                  )
                 }
               }
-            }
+            },
         )
   }
 
@@ -1035,6 +1058,89 @@ public class NetworkingModule(
     return headersBuilder.build()
   }
 
+  /**
+   * Visible for testing so the null / fallback branches can be exercised without a real
+   * PackageManager.
+   */
+  @VisibleForTesting internal fun getDefaultUserAgentForTest(): String? = defaultUserAgent
+
+  private fun createDefaultUserAgent(context: Context): String? {
+    val pm = context.packageManager ?: return null
+    val packageName = context.packageName ?: return null
+    val packageInfo =
+        try {
+          pm.getPackageInfo(packageName, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+          null
+        }
+    val appInfo =
+        try {
+          pm.getApplicationInfo(packageName, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+          null
+        }
+    return createDefaultUserAgentInternal(pm, packageName, packageInfo, appInfo)
+  }
+
+  @VisibleForTesting
+  internal fun createDefaultUserAgentInternal(
+      pm: PackageManager?,
+      packageName: String?,
+      packageInfo: PackageInfo?,
+      appInfo: ApplicationInfo?,
+  ): String? {
+    if (pm == null || packageName == null) return null
+    // The application label is human-facing and may contain whitespace, punctuation, or
+    // non-ASCII characters (localized names, emoji, symbols like the (c) sign). OkHttp's
+    // Headers.Builder.add() rejects any value outside \u0020..\u007E, so an unsanitized label
+    // would throw on every request, and spaces/invalid chars would violate the RFC 7231
+    // User-Agent product-token syntax. Reduce the label to token-safe characters; if nothing
+    // usable remains, fall back to the package name, which is always a valid token.
+    val label = appInfo?.let { pm.getApplicationLabel(it).toString() }
+    val appName = sanitizeToUserAgentToken(label).ifEmpty { sanitizeToUserAgentToken(packageName) }
+    if (appName.isEmpty()) return null
+    val version =
+        packageInfo?.versionName?.let { sanitizeToUserAgentToken(it) }?.takeIf { it.isNotEmpty() }
+    return if (version != null) "$appName/$version" else appName
+  }
+
+  /**
+   * Reduces [value] to characters allowed in an RFC 7231 `token` (ASCII letters and digits plus
+   * `!#$%&'*+-.^_\`|~`). All other characters - whitespace, punctuation outside that set, and any
+   * non-ASCII character - are dropped, so the result is always a well-formed User-Agent product
+   * token that OkHttp will accept without throwing.
+   */
+  private fun sanitizeToUserAgentToken(value: String?): String {
+    if (value.isNullOrEmpty()) return ""
+    val sb = StringBuilder(value.length)
+    for (c in value) {
+      if (isUserAgentTokenChar(c)) {
+        sb.append(c)
+      }
+    }
+    return sb.toString()
+  }
+
+  private fun isUserAgentTokenChar(c: Char): Boolean =
+      c in 'a'..'z' ||
+          c in 'A'..'Z' ||
+          c in '0'..'9' ||
+          c == '!' ||
+          c == '#' ||
+          c == '\u0024' ||
+          c == '%' ||
+          c == '&' ||
+          c == '\'' ||
+          c == '*' ||
+          c == '+' ||
+          c == '-' ||
+          c == '.' ||
+          c == '^' ||
+          c == '_' ||
+          c == '`' ||
+          c == '|' ||
+          c == '~'
+
   public companion object {
     public const val NAME: String = NativeNetworkingAndroidSpec.NAME
     private const val TAG: String = NativeNetworkingAndroidSpec.NAME
@@ -1053,7 +1159,7 @@ public class NetworkingModule(
 
     @JvmStatic
     public fun setCustomClientBuilder(
-        ccb: com.facebook.react.modules.network.CustomClientBuilder?
+        ccb: com.facebook.react.modules.network.CustomClientBuilder?,
     ) {
       customClientBuilder = ccb
     }

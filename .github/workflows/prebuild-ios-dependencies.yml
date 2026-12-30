@@ -3,22 +3,21 @@ name: Prebuild iOS Dependencies
 on:
   workflow_call: # this directive allow us to call this workflow from other workflows
 
-
 jobs:
   prepare_workspace:
     name: Prepare workspace
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Setup node.js
         uses: ./.github/actions/setup-node
       - name: Restore cache if present
         id: restore-ios-prebuilds
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: packages/react-native/third-party/
-          key: v3-ios-dependencies-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
+          key: v4-ios-dependencies-${{ hashfiles('scripts/releases/ios-prebuild/**/*', 'scripts/releases/prepare-ios-prebuilds.js', 'packages/react-native/scripts/ios-configure-glog.sh', 'packages/react-native/third-party-podspecs/**/PrivacyInfo.xcprivacy', '.github/workflows/prebuild-ios-dependencies.yml') }}
           enableCrossOsArchive: true
       - name: Yarn Install
         if: steps.restore-ios-prebuilds.outputs.cache-hit != 'true'
@@ -32,56 +31,57 @@ jobs:
         run: |
           node scripts/releases/prepare-ios-prebuilds.js -w
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v4.3.4
+        uses: ./.github/actions/upload-artifact
         with:
           name: ios-prebuilds-workspace
           path: packages/react-native/third-party/
       - name: Save Cache
-        uses: actions/cache/save@v4
-        if: ${{ github.ref == 'refs/heads/main' }} # To avoid that the cache explode
+        uses: actions/cache/save@v5
+        if: ${{ github.ref == 'refs/heads/0.89-stable' && steps.restore-ios-prebuilds.outputs.cache-hit != 'true' }}
         with:
-          key: v3-ios-dependencies-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
+          key: ${{ steps.restore-ios-prebuilds.outputs.cache-primary-key }}
           enableCrossOsArchive: true
           path: packages/react-native/third-party/
 
   build-apple-slices:
     name: Build Apple Slice
-    runs-on: macos-15
+    runs-on: xcode-27
     needs: [prepare_workspace]
     strategy:
       fail-fast: false
       matrix:
         flavor: ['Debug', 'Release']
-        slice: ['ios',
-                'ios-simulator',
-                'macos',
-                'mac-catalyst',
-                'tvos',
-                'tvos-simulator',
-                'xros',
-                'xros-simulator']
+        slice:
+          [
+            'ios',
+            'ios-simulator',
+            'macos',
+            'mac-catalyst',
+            'tvos',
+            'tvos-simulator',
+            'xros',
+            'xros-simulator',
+          ]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Setup node.js
         uses: ./.github/actions/setup-node
       - name: Restore slice folder
         id: restore-slice-folder
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: packages/react-native/third-party/.build/Build/Products
-          key: v3-ios-dependencies-slice-folder-${{ matrix.slice }}-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
+          key: v4-ios-dependencies-slice-folder-${{ matrix.slice }}-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/**/*', 'scripts/releases/prepare-ios-prebuilds.js', 'packages/react-native/scripts/ios-configure-glog.sh', 'packages/react-native/third-party-podspecs/**/PrivacyInfo.xcprivacy', '.github/workflows/prebuild-ios-dependencies.yml', '.github/actions/setup-xcode/action.yml') }}
       - name: Setup xcode
         if: steps.restore-slice-folder.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-xcode
-        with:
-          platform: ${{ matrix.slice }}
       - name: Yarn Install
         if: steps.restore-slice-folder.outputs.cache-hit != 'true'
         uses: ./.github/actions/yarn-install
       - name: Restore workspace
         if: steps.restore-slice-folder.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-artifact
         with:
           name: ios-prebuilds-workspace
           path: packages/react-native/third-party/
@@ -90,25 +90,27 @@ jobs:
         run: ls -lR packages/react-native/third-party
       - name: Build slice ${{ matrix.slice }} for ${{ matrix.flavor }}
         if: steps.restore-slice-folder.outputs.cache-hit != 'true'
-        run:  node scripts/releases/prepare-ios-prebuilds.js -b -p ${{ matrix.slice }} -r ${{ matrix.flavor }}
+        run: node scripts/releases/prepare-ios-prebuilds.js -b -p ${{ matrix.slice }} -r ${{ matrix.flavor }}
+      - name: Compress slice to preserve symlinks
+        run: |
+          tar -czf "$RUNNER_TEMP/prebuild-slice-${{ matrix.flavor }}-${{ matrix.slice }}.tar.gz" \
+            -C packages/react-native/third-party/.build/Build/Products .
       - name: Upload Artifacts
-        uses: actions/upload-artifact@v4.3.4
+        uses: ./.github/actions/upload-artifact
         with:
           name: prebuild-slice-${{ matrix.flavor }}-${{ matrix.slice }}
-          path: |
-            packages/react-native/third-party/.build/Build/Products
+          path: ${{ runner.temp }}/prebuild-slice-${{ matrix.flavor }}-${{ matrix.slice }}.tar.gz
       - name: Save Cache
-        uses: actions/cache/save@v4
-        if: ${{ github.ref == 'refs/heads/main' }} # To avoid that the cache explode
+        uses: actions/cache/save@v5
+        if: ${{ github.ref == 'refs/heads/0.89-stable' && steps.restore-slice-folder.outputs.cache-hit != 'true' }}
         with:
-          key: v3-ios-dependencies-slice-folder-${{ matrix.slice }}-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
-          enableCrossOsArchive: true
+          key: ${{ steps.restore-slice-folder.outputs.cache-primary-key }}
           path: |
             packages/react-native/third-party/.build/Build/Products
 
   create-xcframework:
     name: Prepare XCFramework
-    runs-on: macos-15
+    runs-on: xcode-27
     needs: [build-apple-slices]
     strategy:
       fail-fast: false
@@ -119,37 +121,44 @@ jobs:
       REACT_ORG_CODE_SIGNING_P12_CERT_PWD: ${{ secrets.REACT_ORG_CODE_SIGNING_P12_CERT_PWD }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
       - name: Setup node.js
         uses: ./.github/actions/setup-node
       - name: Setup xcode
         uses: ./.github/actions/setup-xcode
-        with:
-          xcode-version: '16.1'
       - name: Restore XCFramework
         id: restore-xcframework
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
-            packages/react-native/third-party/
-          key: v3-ios-dependencies-xcframework-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
+            packages/react-native/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz
+            packages/react-native/third-party/ReactNativeDependenciesHeaders${{ matrix.flavor }}.xcframework.tar.gz
+            packages/react-native/third-party/Symbols/ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
+          key: v8-ios-dependencies-xcframework-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/**/*', 'scripts/releases/prepare-ios-prebuilds.js', 'packages/react-native/scripts/ios-configure-glog.sh', 'packages/react-native/third-party-podspecs/**/PrivacyInfo.xcprivacy', '.github/workflows/prebuild-ios-dependencies.yml', '.github/actions/setup-xcode/action.yml', 'packages/react-native/scripts/ios-prebuild/headers-xcframework.js', 'packages/react-native/scripts/ios-prebuild/headers-spec.js', 'packages/react-native/scripts/ios-prebuild/strip-symbols.js') }}
       # If cache hit, we already have our binary. We don't need to do anything.
       - name: Yarn Install
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
         uses: ./.github/actions/yarn-install
       - name: Restore workspace
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-artifact
         with:
           name: ios-prebuilds-workspace
           path: packages/react-native/third-party/
       - name: Download slices
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v4
+        uses: ./.github/actions/download-artifact
         with:
           pattern: prebuild-slice-${{ matrix.flavor }}-*
-          path: packages/react-native/third-party/.build/Build/Products
+          path: ${{ runner.temp }}/prebuild-slices
           merge-multiple: true
+      - name: Extract slices
+        if: steps.restore-xcframework.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p packages/react-native/third-party/.build/Build/Products
+          for archive in "$RUNNER_TEMP"/prebuild-slices/*.tar.gz; do
+            tar -xzf "$archive" -C packages/react-native/third-party/.build/Build/Products
+          done
       - name: Setup Keychain
         if: ${{ steps.restore-xcframework.outputs.cache-hit != 'true' && env.REACT_ORG_CODE_SIGNING_P12_CERT != '' }}
         uses: apple-actions/import-codesign-certs@v3 # https://github.com/marketplace/actions/import-code-signing-certificates
@@ -158,15 +167,21 @@ jobs:
           p12-password: ${{ secrets.REACT_ORG_CODE_SIGNING_P12_CERT_PWD }}
       - name: Create XCFramework
         if: ${{ steps.restore-xcframework.outputs.cache-hit != 'true' && env.REACT_ORG_CODE_SIGNING_P12_CERT == '' }}
-        run: node scripts/releases/prepare-ios-prebuilds.js -c
+        run: node scripts/releases/prepare-ios-prebuilds.js -c -r ${{ matrix.flavor }}
       - name: Create and Sign XCFramework
         if: ${{ steps.restore-xcframework.outputs.cache-hit != 'true' && env.REACT_ORG_CODE_SIGNING_P12_CERT != '' }}
-        run: node scripts/releases/prepare-ios-prebuilds.js -c -i "React Org"
+        run: node scripts/releases/prepare-ios-prebuilds.js -c -r ${{ matrix.flavor }} -i "React Org"
       - name: Compress and Rename XCFramework
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
         run: |
           tar -cz -f packages/react-native/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz \
-            packages/react-native/third-party/ReactNativeDependencies.xcframework
+            packages/react-native/third-party/ReactNativeDependencies.xcframework \
+            packages/react-native/third-party/ReactNativeDependenciesHeaders.xcframework
+      - name: Compress Headers Sidecar XCFramework
+        if: steps.restore-xcframework.outputs.cache-hit != 'true'
+        run: |
+          tar -cz -f packages/react-native/third-party/ReactNativeDependenciesHeaders${{ matrix.flavor }}.xcframework.tar.gz \
+            packages/react-native/third-party/ReactNativeDependenciesHeaders.xcframework
       - name: Show Symbol folder content
         if: steps.restore-xcframework.outputs.cache-hit != 'true'
         run: ls -lR packages/react-native/third-party/Symbols
@@ -177,21 +192,27 @@ jobs:
           tar -cz -f ../ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz .
           mv ../ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz ./ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
       - name: Upload XCFramework Artifact
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-artifact
         with:
           name: ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz
           path: packages/react-native/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz
+      - name: Upload Headers Sidecar XCFramework Artifact
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: ReactNativeDependenciesHeaders${{ matrix.flavor }}.xcframework.tar.gz
+          path: packages/react-native/third-party/ReactNativeDependenciesHeaders${{ matrix.flavor }}.xcframework.tar.gz
       - name: Upload dSYM Artifact
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/upload-artifact
         with:
           name: ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
           path: |
             packages/react-native/third-party/Symbols/ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
       - name: Save XCFramework in Cache
-        if: ${{ github.ref == 'refs/heads/main' }} # To avoid that the cache explode
-        uses: actions/cache/save@v4
+        if: ${{ github.ref == 'refs/heads/0.89-stable' && steps.restore-xcframework.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
         with:
           path: |
             packages/react-native/third-party/ReactNativeDependencies${{ matrix.flavor }}.xcframework.tar.gz
-            packages/react-native/third-party/ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
-          key: v3-ios-dependencies-xcframework-${{ matrix.flavor }}-${{ hashfiles('scripts/releases/ios-prebuild/configuration.js') }}
+            packages/react-native/third-party/ReactNativeDependenciesHeaders${{ matrix.flavor }}.xcframework.tar.gz
+            packages/react-native/third-party/Symbols/ReactNativeDependencies${{ matrix.flavor }}.framework.dSYM.tar.gz
+          key: ${{ steps.restore-xcframework.outputs.cache-primary-key }}

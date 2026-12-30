@@ -13,37 +13,45 @@
 const {
   generateFBReactNativeSpecIOS,
 } = require('../codegen/generate-artifacts-executor/generateFBReactNativeSpecIOS');
-const headers = require('./headers');
+const {stubSlicesFromXcframework} = require('./headers-xcframework');
+const {stripLocalSymbols} = require('./strip-symbols');
 const utils = require('./utils');
-const childProcess = require('child_process');
-const fs = require('fs');
-const path = require('path');
+const childProcess = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const {execSync} = childProcess;
-const {getHeaderFilesFromPodspecs} = headers;
-const {createFolderIfNotExists, createLogger} = utils;
+const {execFileSync} = childProcess; // [macOS]
+const {createLogger, findFirst} = utils;
 
 const frameworkLog = createLogger('XCFramework');
 
-/**
- * Path to the React umbrella header file.
- * This umbrella header contains ONLY the list of headers that are accessible by Swift, so no C++ construct are allowed in the headers.
- */
-const REACT_CORE_UMBRELLA_HEADER_PATH /*: string*/ = path.join(
-  __dirname,
-  'React-umbrella.h',
-);
+function resolveHermesHeaders(
+  buildFolder /*: string */,
+  required /*: boolean */,
+) /*: ?string */ {
+  const hermesArtifacts = path.join(buildFolder, 'artifacts', 'hermes');
+  const baseInclude = path.join(hermesArtifacts, 'destroot', 'include');
+  if (fs.existsSync(path.join(baseInclude, 'hermes', 'hermes.h'))) {
+    return baseInclude;
+  }
 
-/**
- * Path to the React umbrella header file.
- * This umbrella header contains ONLY the list of headers that are accessible by Swift, so no C++ construct are allowed in the headers.
- */
-const RCT_APP_DELEGATE_UMBRELLA_HEADER_PATH /*: string*/ = path.join(
-  __dirname,
-  'React_RCTAppDelegate-umbrella.h',
-);
+  const includeDir = findFirst(hermesArtifacts, name => name === 'include', 8);
+  if (
+    includeDir != null &&
+    fs.existsSync(path.join(includeDir, 'hermes', 'hermes.h'))
+  ) {
+    return includeDir;
+  }
 
-const RN_MODULEMAP_PATH /*: string*/ = path.join(__dirname, 'module.modulemap');
+  if (required) {
+    throw new Error(
+      'Cannot compose ReactNativeHeaders: <hermes/...> will not resolve because ' +
+        "hermes/hermes.h is missing. Stage the hermes-ios tarball's " +
+        'destroot/include into .build/artifacts/hermes before composing.',
+    );
+  }
+  return null;
+}
 
 function buildXCFrameworks(
   rootFolder /*: string */,
@@ -51,6 +59,7 @@ function buildXCFrameworks(
   frameworkFolders /*: Array<string> */,
   buildType /*: BuildFlavor */,
   identity /*: ?string */,
+  requireHermes /*: boolean */ = false,
 ) {
   // Let's run codegen for FBReactNativeSpec otherwise some headers will be missing
   generateFBReactNativeSpecIOS('.');
@@ -62,7 +71,7 @@ function buildXCFrameworks(
     buildType,
     'React.xcframework',
   );
-  // Delete all target platform folders (everything but the Headers and Modules folders)
+  // Delete any previous output
   try {
     fs.rmSync(outputPath, {recursive: true, force: true});
   } catch (error) {
@@ -74,20 +83,22 @@ function buildXCFrameworks(
   }
 
   // Build the XCFrameworks by using each framework folder as input
-  const frameworks = frameworkFolders
-    .map(frameworkFolder => {
-      return `-framework "${frameworkFolder}"`;
-    })
-    .join(' ');
+  // [macOS
+  const buildArguments = ['-create-xcframework'];
+  frameworkFolders.forEach(frameworkFolder => {
+    buildArguments.push('-framework', frameworkFolder);
+  });
+  buildArguments.push('-output', outputPath, '-allow-internal-distribution');
+  // macOS]
 
-  const buildCommand = `xcodebuild -create-xcframework ${frameworks} -output ${outputPath} -allow-internal-distribution`;
-
-  frameworkLog(buildCommand);
+  frameworkLog(`xcodebuild ${buildArguments.join(' ')}`);
   try {
-    execSync(buildCommand, {
+    // [macOS
+    execFileSync('xcodebuild', buildArguments, {
       cwd: rootFolder,
       stdio: 'inherit',
     });
+    // macOS]
   } catch (error) {
     frameworkLog(
       `Error building XCFramework: ${error.message}. Check if the build was successful.`,
@@ -96,106 +107,131 @@ function buildXCFrameworks(
     return;
   }
 
-  // Use the header files from podspecs
-  const podSpecsWithHeaderFiles = getHeaderFilesFromPodspecs(rootFolder);
+  // Copy Symbols to symbols folder
+  const symbolicatedSlices = copySymbols(outputPath, frameworkFolders);
 
-  // Delete header files to the output path
-  const outputHeadersPath = path.join(outputPath, 'Headers');
-
-  // Store umbrella headers keyed on podspec names
-  const umbrellaHeaders /*: {[key: string]: string} */ = {};
-  const copiedHeaderFilesWithPodspecNames /*: {[key: string]: string[]} */ = {};
-
-  // Enumerate podspecs and copy headers, create umbrella headers and module map file
-  Object.keys(podSpecsWithHeaderFiles).forEach(podspec => {
-    const headerFiles = podSpecsWithHeaderFiles[podspec];
-    if (headerFiles.length > 0) {
-      // Get podspec name without directory and extension and make sure it is a valid identifier
-      // by replacing any non-alphanumeric characters with an underscore.
-      let podSpecName = path
-        .basename(podspec, '.podspec')
-        .replace(/[^a-zA-Z0-9_]/g, '_');
-
-      // Fix for FBReactNativeSpec. RN expect FBReactNative spec headers
-      // To be in a folder named FBReactNativeSpec.
-      if (podSpecName === 'React_RCTFBReactNativeSpec') {
-        podSpecName = 'FBReactNativeSpec';
-      }
-
-      // Create a folder for the podspec in the output headers path
-      const podSpecFolder = path.join(outputHeadersPath, podSpecName);
-      createFolderIfNotExists(podSpecFolder);
-
-      // Copy each header file to the podspec folder
-      copiedHeaderFilesWithPodspecNames[podSpecName] = headerFiles.map(
-        headerFile => {
-          // Header files shall be flattened into the podSpecFoldder:
-          const targetFile = path.join(
-            podSpecFolder,
-            path.basename(headerFile),
-          );
-          fs.copyFileSync(headerFile, targetFile);
-          return targetFile;
-        },
-      );
-      // Create umbrella header file for the podspec
-      const umbrellaHeaderFilename = path.join(
-        podSpecFolder,
-        podSpecName + '-umbrella.h',
-      );
-
-      if (
-        podSpecName === 'React_Core' ||
-        podSpecName === 'React_RCTAppDelegate'
-      ) {
-        if (podSpecName === 'React_Core') {
-          // Copy the React-umbrella.h file to the umbrella header filename
-          fs.copyFileSync(
-            REACT_CORE_UMBRELLA_HEADER_PATH,
-            umbrellaHeaderFilename,
-          );
-        } else {
-          fs.copyFileSync(
-            RCT_APP_DELEGATE_UMBRELLA_HEADER_PATH,
-            umbrellaHeaderFilename,
-          );
-        }
-
-        // Store the umbrella header filename in the umbrellaHeaders object
-        umbrellaHeaders[podSpecName] = umbrellaHeaderFilename;
-      }
-    }
-  });
-
-  // Create the module map file using the header files in podSpecsWithHeaderFiles
-  const moduleMapFile = createModuleMapFile(outputPath);
-  if (!moduleMapFile) {
-    frameworkLog(
-      'Failed to create module map file. The XCFramework may not work correctly. Stopping.',
-      'error',
-    );
-    return;
-  }
-
-  linkArchFolders(
-    outputPath,
-    moduleMapFile,
-    umbrellaHeaders,
-    copiedHeaderFilesWithPodspecNames,
+  // Emit the headers-spec layout into every slice's React.framework and build
+  // the ReactNativeHeaders headers-only xcframework beside it. This is the only
+  // header surface consumers compile against — no root Headers/, no clang VFS
+  // overlay. MUST run before signing (spec R7: the signature pins the manifest).
+  const {
+    buildReactNativeHeadersXcframework,
+    computeSpecPlan,
+    emitReactFrameworkHeaders,
+  } = require('./headers-compose');
+  const plan = computeSpecPlan(rootFolder);
+  // Built header tree from the slice jobs (downloaded to `.build/headers`).
+  // When present, the compose sources header CONTENT from here (see
+  // stageEntries) so build-time generated/stamped headers — notably the
+  // version-stamped ReactNativeVersion.h — ship without re-stamping this
+  // checkout. Absent (e.g. a local compose with no prior build) → source tree.
+  const builtHeadersDir = path.join(buildFolder, 'headers');
+  const overlayDir = fs.existsSync(builtHeadersDir) ? builtHeadersDir : null;
+  emitReactFrameworkHeaders(outputPath, plan, rootFolder, overlayDir);
+  // ReactNativeHeaders is PURE-RN — the third-party deps namespaces ship in
+  // the ReactNativeDependenciesHeaders sidecar built by the deps prebuild
+  // (scripts/releases/ios-prebuild), so the core compose no longer needs the
+  // deps artifact's headers.
+  // Fold the Hermes public headers (`<hermes/...>`) into the PUBLISHED
+  // ReactNativeHeaders so consumers resolve `<hermes/hermes.h>` out of the box
+  // (same fold ensureHeadersLayout does consumer-side). The hermes-ios tarball
+  // is staged at .build/artifacts/hermes/destroot/include by the hermes prebuild
+  // step; pass it when its `hermes/` namespace is present, else null for local
+  // development. CI release composition requires it and fails closed.
+  const hermesHeaders = resolveHermesHeaders(buildFolder, requireHermes);
+  const headersXcfw = buildReactNativeHeadersXcframework(
+    path.dirname(outputPath),
+    plan,
+    rootFolder,
+    stubSlicesFromXcframework(outputPath),
+    hermesHeaders,
+    overlayDir,
   );
 
-  // Copy Symbols to symbols folder
-  copySymbols(outputPath, frameworkFolders);
+  // Strip only slices whose dSYM was copied (it is made from the unstripped
+  // binary), and only after the headers are emitted: the re-sign seals the
+  // framework's final contents.
+  if (buildType === 'Release') {
+    symbolicatedSlices.forEach(slice =>
+      stripLocalSymbols(
+        path.join(slice, 'React.framework'),
+        'React',
+        frameworkLog,
+      ),
+    );
+  }
 
   if (identity) {
     signXCFramework(identity, outputPath);
+    signXCFramework(identity, headersXcfw);
+  }
+
+  // Tar the output folder to a .tar.gz file
+  const tarFilePath = path.join(
+    buildFolder,
+    'output',
+    'xcframeworks',
+    buildType,
+    'React.xcframework.tar.gz',
+  );
+  frameworkLog('Creating tar file: ' + tarFilePath);
+  try {
+    // Ship ReactNativeHeaders.xcframework alongside React.xcframework in the
+    // reactnative-core artifact so the React-Core-prebuilt pod can vend both
+    // (React.framework -> <React/...>, ReactNativeHeaders -> every other
+    // namespace). The headers-only xcframework is a sibling of React.xcframework.
+    execFileSync(
+      'tar',
+      [
+        '-czf',
+        tarFilePath,
+        '-C',
+        path.dirname(outputPath),
+        'React.xcframework',
+        path.basename(headersXcfw),
+      ],
+      {stdio: 'inherit'},
+    );
+  } catch (error) {
+    frameworkLog(
+      `Error creating tar file: ${error.message}. Check if the tar command is available.`,
+      'warning',
+    );
+  }
+
+  // Publish ReactNativeHeaders alongside React.
+  const headersTarPath = path.join(
+    buildFolder,
+    'output',
+    'xcframeworks',
+    buildType,
+    'ReactNativeHeaders.xcframework.tar.gz',
+  );
+  frameworkLog('Creating tar file: ' + headersTarPath);
+  try {
+    execFileSync(
+      'tar',
+      [
+        '-czf',
+        headersTarPath,
+        '-C',
+        path.dirname(headersXcfw),
+        'ReactNativeHeaders.xcframework',
+      ],
+      {stdio: 'inherit'},
+    );
+  } catch (error) {
+    frameworkLog(
+      `Error creating ReactNativeHeaders tar: ${error.message}`,
+      'warning',
+    );
   }
 }
 
 function copySymbols(
   outputPath /*:string*/,
   frameworkFolders /*:Array<string>*/,
-) {
+) /*: Array<string> */ {
   frameworkLog('Copying symbols to symbols folder...');
   const targetArchFolders = fs
     .readdirSync(outputPath)
@@ -209,6 +245,7 @@ function copySymbols(
     });
 
   const symbolOutput = path.join(outputPath, '..', 'Symbols');
+  const symbolicatedSlices = [];
   frameworkFolders.forEach(frameworkFolder => {
     // Get archs for current symbol slice
     const frameworkPlatforms = getArchsFromFramework(
@@ -238,139 +275,37 @@ function copySymbols(
         '..',
         'React.framework.dSYM',
       );
+      if (!fs.existsSync(sourceSymbolPath)) {
+        throw new Error(`dSYM folder ${sourceSymbolPath} not found`);
+      }
       console.log(
         `  ${path.relative(outputPath, sourceSymbolPath)} → ${path.basename(targetFolder)}`,
       );
       fs.mkdirSync(targetSymbolPath, {recursive: true});
-      execSync(`cp -r ${sourceSymbolPath} ${targetSymbolPath}`);
+      // [macOS
+      fs.cpSync(
+        sourceSymbolPath,
+        path.join(targetSymbolPath, path.basename(sourceSymbolPath)),
+        {recursive: true},
+      );
+      // macOS]
+      symbolicatedSlices.push(targetFolder);
     }
   });
-}
-
-function linkArchFolders(
-  outputPath /*:string*/,
-  moduleMapFile /*:string*/,
-  umbrellaHeaderFiles /*:{[key: string]: string}*/,
-  outputHeaderFiles /*: {[key: string]: string[]} */,
-) {
-  frameworkLog('Linking modules and headers to platform folders...');
-
-  // Enumerate all platform folders in the output path
-  const platformFolders = fs
-    .readdirSync(outputPath)
-    .map(folder => path.join(outputPath, folder))
-    .filter(folder => {
-      return (
-        fs.statSync(folder).isDirectory() &&
-        !folder.endsWith('Headers') &&
-        !folder.endsWith('Modules')
-      );
-    });
-
-  platformFolders.forEach(platformFolder => {
-    // Link the Modules folder into the platform folder
-    const targetModulesFolder = path.join(
-      platformFolder,
-      'React.Framework',
-      'Modules',
-    );
-    createFolderIfNotExists(targetModulesFolder);
-
-    try {
-      fs.linkSync(
-        moduleMapFile,
-        path.join(targetModulesFolder, path.basename(moduleMapFile)),
-      );
-    } catch (error) {
-      frameworkLog(
-        `Error copying module map file: ${error.message}. Check if the file exists at ${moduleMapFile}.`,
-        'error',
-      );
-    }
-    // Copy headers folder into the platform folder
-    const targetHeadersFolder = path.join(
-      platformFolder,
-      'React.Framework',
-      'Headers',
-    );
-
-    // Link umbrella / header files into the platform folder
-    Object.keys(umbrellaHeaderFiles).forEach(podSpecName => {
-      const umbrellaHeaderFile = umbrellaHeaderFiles[podSpecName];
-
-      // Create the target folder for the umbrella header file
-      const targetPodSpecFolder = path.join(targetHeadersFolder, podSpecName);
-      createFolderIfNotExists(targetPodSpecFolder);
-      // Link the umbrella header file to the target folder
-      try {
-        fs.linkSync(
-          umbrellaHeaderFile,
-          path.join(targetPodSpecFolder, path.basename(umbrellaHeaderFile)),
-        );
-      } catch (error) {
-        frameworkLog(
-          `Error linking umbrella header file: ${error.message}. Check if the file exists.`,
-          'error',
-        );
-      }
-    });
-
-    Object.keys(outputHeaderFiles).forEach(podSpecName => {
-      outputHeaderFiles[podSpecName].forEach(headerFile => {
-        // Create the target folder for the umbrella header file
-        const targetPodSpecFolder = path.join(targetHeadersFolder, podSpecName);
-        createFolderIfNotExists(targetPodSpecFolder);
-        // Link the header file to the target folder - here we might have a few files with the same name
-        // since we're flattening the imports. Yoga has two files - these can be ignored.
-        const targetHeaderFile = path.join(
-          targetPodSpecFolder,
-          path.basename(headerFile),
-        );
-        if (!fs.existsSync(targetHeaderFile)) {
-          try {
-            fs.linkSync(headerFile, targetHeaderFile);
-          } catch (error) {
-            frameworkLog(
-              `Error linking header file: ${error.message}. Check if the file exists.`,
-              'error',
-            );
-          }
-        }
-      });
-    });
-  });
-}
-
-function createModuleMapFile(outputPath /*: string */) {
-  // Create/get the module map folder
-  const moduleMapFolder = path.join(outputPath, 'Modules');
-  createFolderIfNotExists(moduleMapFolder);
-
-  // Create the module map file
-  const moduleMapFile = path.join(moduleMapFolder, 'module.modulemap');
-
-  frameworkLog('Creating module map file: ' + moduleMapFile);
-
-  try {
-    fs.copyFileSync(RN_MODULEMAP_PATH, moduleMapFile);
-    return moduleMapFile;
-  } catch (error) {
-    frameworkLog(
-      `Error creating module map file: ${error.message}. Check if the file exists.`,
-      'error',
-    );
-    return null;
-  }
+  return symbolicatedSlices;
 }
 
 function getArchsFromFramework(frameworkPath /*:string*/) {
   try {
-    return execSync(`vtool -show-build ${frameworkPath}|grep platform`)
+    // [macOS
+    return execFileSync('vtool', ['-show-build', frameworkPath])
       .toString()
       .split('\n')
+      .filter(line => line.includes('platform'))
       .map(p => p.trim().split(' ')[1])
       .sort((a, b) => a.localeCompare(b))
       .join(' ');
+    // macOS]
   } catch (error) {
     return '';
   }
@@ -381,10 +316,16 @@ function signXCFramework(
   xcframeworkPath /*: string */,
 ) {
   frameworkLog('Signing XCFramework...');
-  const command = `codesign --timestamp --sign "${identity}" ${xcframeworkPath}`;
-  execSync(command, {stdio: 'inherit'});
+  // [macOS
+  execFileSync(
+    'codesign',
+    ['--timestamp', '--sign', identity, xcframeworkPath],
+    {stdio: 'inherit'},
+  );
+  // macOS]
 }
 
 module.exports = {
   buildXCFrameworks,
+  resolveHermesHeaders,
 };

@@ -139,6 +139,11 @@ export type AccessibilityActionName =
    */
   | 'decrement'
   /**
+   * Generated when an accessibility service sets an adjustable component to a specific value.
+   * @platform android
+   */
+  | 'setProgress'
+  /**
    * Generated when a TalkBack user places accessibility focus on the component and double taps and holds one finger on the screen.
    * @platform android
    */
@@ -146,16 +151,16 @@ export type AccessibilityActionName =
   /**
    * Generated when a VoiceOver user places focus on or inside the component and double taps with two fingers.
    * @platform ios
-   * */
+   */
   | 'magicTap'
   /**
    * Generated when a VoiceOver user places focus on or inside the component and performs a two finger scrub gesture (left, right, left).
    * @platform ios
-   * */
+   */
   | 'escape';
 
 // the info associated with an accessibility action
-export type AccessibilityActionInfo = $ReadOnly<{
+export type AccessibilityActionInfo = Readonly<{
   name: AccessibilityActionName | string,
   label?: string,
   ...
@@ -163,7 +168,7 @@ export type AccessibilityActionInfo = $ReadOnly<{
 
 // The info included in the event sent to onAccessibilityAction
 export type AccessibilityActionEvent = NativeSyntheticEvent<
-  $ReadOnly<{actionName: string, ...}>,
+  Readonly<{actionName: string, value?: number, ...}>,
 >;
 
 export type AccessibilityState = {
@@ -190,7 +195,7 @@ export type AccessibilityState = {
   ...
 };
 
-export type AccessibilityValue = $ReadOnly<{
+export type AccessibilityValue = Readonly<{
   /**
    * The minimum value of this component's range. (should be an integer)
    */
@@ -212,7 +217,7 @@ export type AccessibilityValue = $ReadOnly<{
   text?: Stringish,
 }>;
 
-export type AccessibilityPropsAndroid = $ReadOnly<{
+export type AccessibilityPropsAndroid = Readonly<{
   /**
    * Identifies the element that labels the element it is applied to. When the assistive technology focuses on the component with this props,
    * the text is read aloud. The value should should match the nativeID of the related element.
@@ -250,9 +255,15 @@ export type AccessibilityPropsAndroid = $ReadOnly<{
   'aria-live'?: ?('polite' | 'assertive' | 'off'),
 
   /**
-   * Controls how view is important for accessibility which is if it
-   * fires accessibility events and if it is reported to accessibility services
-   * that query the screen. Works for Android only.
+   * Controls how view is important for accessibility which is if it fires accessibility events
+   * and if it is reported to accessibility services that query the screen.
+   * Works for Android only. See http://developer.android.com/reference/android/R.attr.html#importantForAccessibility for references.
+   *
+   * Possible values:
+   *      'auto' - The system determines whether the view is important for accessibility - default (recommended).
+   *      'yes' - The view is important for accessibility.
+   *      'no' - The view is not important for accessibility.
+   *      'no-hide-descendants' - The view is not important for accessibility, nor are any of its descendant views.
    *
    * @platform android
    *
@@ -269,7 +280,7 @@ export type AccessibilityPropsAndroid = $ReadOnly<{
   screenReaderFocusable?: boolean,
 }>;
 
-export type AccessibilityPropsIOS = $ReadOnly<{
+export type AccessibilityPropsIOS = Readonly<{
   /**
    * Prevents view from being inverted if set to true and color inversion is turned on.
    *
@@ -289,6 +300,9 @@ export type AccessibilityPropsIOS = $ReadOnly<{
   accessibilityViewIsModal?: ?boolean,
 
   /**
+   * A Boolean value that indicates whether or not to show the item in the large content viewer.
+   * Available on iOS 13.0+
+   *
    * @platform ios
    *
    * See https://reactnative.dev/docs/view#accessibilityshowslargecontentviewer
@@ -296,6 +310,8 @@ export type AccessibilityPropsIOS = $ReadOnly<{
   accessibilityShowsLargeContentViewer?: ?boolean,
 
   /**
+   * When `accessibilityShowsLargeContentViewer` is set, this string will be used as title for the large content viewer.
+   *
    * @platform ios
    *
    * See https://reactnative.dev/docs/view#accessibilitylargecontenttitle
@@ -339,9 +355,7 @@ export type AccessibilityPropsIOS = $ReadOnly<{
   accessibilityRespondsToUserInteraction?: ?boolean,
 }>;
 
-export type AccessibilityProps = $ReadOnly<{
-  ...AccessibilityPropsAndroid,
-  ...AccessibilityPropsIOS,
+type AccessibilityPropsCore = Readonly<{
   /**
    * When `true`, indicates that the view is an accessibility element.
    * By default, all the touchable elements are accessible.
@@ -404,7 +418,7 @@ export type AccessibilityProps = $ReadOnly<{
    * Provides an array of custom actions available for accessibility.
    *
    */
-  accessibilityActions?: ?$ReadOnlyArray<AccessibilityActionInfo>,
+  accessibilityActions?: ?ReadonlyArray<AccessibilityActionInfo>,
 
   /**
    * alias for accessibilityState
@@ -422,4 +436,11 @@ export type AccessibilityProps = $ReadOnly<{
    * See https://reactnative.dev/docs/view#aria-hidden
    */
   'aria-hidden'?: ?boolean,
+}>;
+
+/** @build-types emit-as-interface react-native-web compatibility */
+export type AccessibilityProps = Readonly<{
+  ...AccessibilityPropsAndroid,
+  ...AccessibilityPropsIOS,
+  ...AccessibilityPropsCore,
 }>;

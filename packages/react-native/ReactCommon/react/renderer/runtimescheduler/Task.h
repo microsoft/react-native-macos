@@ -7,9 +7,11 @@
 
 #pragma once
 
-#include <ReactCommon/SchedulerPriority.h>
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/CallInvoker.h>
+#include <React/Timing.h>
 #include <jsi/jsi.h>
-#include <react/timing/primitives.h>
 
 #include <cstdint>
 #include <optional>
@@ -17,7 +19,9 @@
 
 namespace facebook::react {
 
+#ifndef RCT_REMOVE_LEGACY_ARCH
 class RuntimeScheduler_Legacy;
+#endif
 class RuntimeScheduler_Modern;
 class TaskPriorityComparer;
 
@@ -29,7 +33,9 @@ struct Task final : public jsi::NativeState {
   Task(SchedulerPriority priority, RawCallback &&callback, HighResTimeStamp expirationTime);
 
  private:
+#ifndef RCT_REMOVE_LEGACY_ARCH
   friend RuntimeScheduler_Legacy;
+#endif
   friend RuntimeScheduler_Modern;
   friend TaskPriorityComparer;
 

@@ -4,30 +4,40 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @flow
+ * @flow strict-local
  * @format
  */
 
+import type {HostInstance} from '../../src/private/types/HostInstance';
+
 const {dispatchCommand} = require('../ReactNative/RendererProxy');
 
-type NativeCommandsOptions<T = string> = $ReadOnly<{
-  supportedCommands: $ReadOnlyArray<T>,
+type NativeCommandsOptions<T = string> = Readonly<{
+  supportedCommands: ReadonlyArray<T>,
 }>;
 
-function codegenNativeCommands<T: interface {}>(
-  options: NativeCommandsOptions<$Keys<T>>,
+declare function castCommandObject<T extends interface {}>(commandObj: {
+  [keyof T]: (...ReadonlyArray<unknown>) => void,
+}): T;
+function castCommandObject(commandObj: interface {}) {
+  return commandObj;
+}
+
+function codegenNativeCommands<T extends interface {}>(
+  options: NativeCommandsOptions<keyof T & string>,
 ): T {
-  const commandObj: {[$Keys<T>]: (...$ReadOnlyArray<mixed>) => void} = {};
+  const commandObj: {[keyof T]: (...ReadonlyArray<unknown>) => void} = {};
 
   options.supportedCommands.forEach(command => {
-    // $FlowFixMe[missing-local-annot]
-    commandObj[command] = (ref, ...args) => {
-      // $FlowFixMe[incompatible-type]
+    commandObj[command] = (
+      ref: HostInstance,
+      ...args: Array<unknown>
+    ): void => {
       dispatchCommand(ref, command, args);
     };
   });
 
-  return ((commandObj: any): T);
+  return castCommandObject(commandObj);
 }
 
 export default codegenNativeCommands;

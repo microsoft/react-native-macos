@@ -25,8 +25,8 @@ export interface DOMRectInit {
   height?: ?number;
 }
 
-function castToNumber(value: mixed): number {
-  return value ? Number(value) : 0;
+function castToNumber(value: unknown): number {
+  return value == null ? 0 : Number(value);
 }
 
 /**

@@ -7,11 +7,6 @@
  * @format
  */
 
-let plugins = ['prettier-plugin-hermes-parser'];
-try {
-  plugins = require('./.prettier-plugins.fb.js');
-} catch {}
-
 module.exports = {
   arrowParens: 'avoid',
   bracketSameLine: true,
@@ -20,7 +15,6 @@ module.exports = {
   singleQuote: true,
   trailingComma: 'all',
   endOfLine: 'lf',
-  plugins,
   overrides: [
     {
       files: ['*.code-workspace'],
@@ -29,9 +23,9 @@ module.exports = {
       },
     },
     {
-      files: ['*.js', '*.js.flow'],
+      files: ['*.js', '*.js.flow', '*.json.flow'],
       options: {
-        parser: 'hermes',
+        parser: 'flow',
       },
     },
     {
@@ -39,6 +33,12 @@ module.exports = {
       options: {
         parser: 'markdown',
         proseWrap: 'always',
+        requirePragma: false,
+      },
+    },
+    {
+      files: ['*.yml', '*.yaml'],
+      options: {
         requirePragma: false,
       },
     },

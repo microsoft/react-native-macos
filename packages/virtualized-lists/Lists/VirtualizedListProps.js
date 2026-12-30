@@ -28,7 +28,7 @@ export type Item = any;
 export type Separators = {
   highlight: () => void,
   unhighlight: () => void,
-  updateProps: (select: 'leading' | 'trailing', newProps: Object) => void,
+  updateProps: (select: 'leading' | 'trailing', newProps: LegacyObject) => void,
   ...
 };
 
@@ -39,7 +39,7 @@ export type ListRenderItemInfo<ItemT> = {
   ...
 };
 
-export type CellRendererProps<ItemT> = $ReadOnly<{
+export type CellRendererProps<ItemT> = Readonly<{
   cellKey: string,
   children: React.Node,
   index: number,

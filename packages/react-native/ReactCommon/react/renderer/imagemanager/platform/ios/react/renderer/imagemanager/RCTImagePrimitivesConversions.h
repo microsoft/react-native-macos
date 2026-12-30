@@ -5,11 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #import <React/RCTUIKit.h> // [macOS]
 
+#import <React/ImageManager.h>
 #import <React/RCTConvert.h>
 #import <React/RCTImageLoader.h>
-#import <react/renderer/imagemanager/primitives.h>
 
 inline static UIViewContentMode RCTContentModeFromImageResizeMode(facebook::react::ImageResizeMode imageResizeMode)
 {
@@ -55,16 +57,12 @@ inline static NSURLRequestCachePolicy NSURLRequestCachePolicyFromImageSource(
   switch (imageSource.cache) {
     case facebook::react::ImageSource::CacheStategy::Reload:
       return NSURLRequestReloadIgnoringLocalCacheData;
-      break;
     case facebook::react::ImageSource::CacheStategy::ForceCache:
       return NSURLRequestReturnCacheDataElseLoad;
-      break;
     case facebook::react::ImageSource::CacheStategy::OnlyIfCached:
       return NSURLRequestReturnCacheDataDontLoad;
-      break;
     default:
       return NSURLRequestUseProtocolCachePolicy;
-      break;
   }
 }
 

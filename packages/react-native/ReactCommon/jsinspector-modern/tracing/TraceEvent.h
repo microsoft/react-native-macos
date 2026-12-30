@@ -7,7 +7,10 @@
 
 #pragma once
 
-#include <react/timing/primitives.h>
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/Timing.h>
+#include <jsinspector-modern/tracing/TracingCategory.h>
 
 #include <folly/dynamic.h>
 
@@ -40,7 +43,7 @@ struct TraceEvent {
    * A comma separated list of categories for the event, configuring how
    * events are shown in the Trace Viewer UI.
    */
-  std::string cat;
+  Categories cat;
 
   /**
    * The event type. This is a single character which changes depending on the

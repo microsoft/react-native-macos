@@ -8,19 +8,19 @@
  * @format
  */
 
-import type {TurboModule} from 'react-native/Libraries/TurboModule/RCTExport';
+import type {TurboModule} from 'react-native';
 
-import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
+import {TurboModuleRegistry} from 'react-native';
 
 export interface Spec extends TurboModule {
-  +getBool: (a: ?boolean) => ?boolean;
-  +getNumber: (a: ?number) => ?number;
-  +getString: (a: ?number) => ?string;
-  +getArray: (a: ?Array<any>) => ?Array<any>;
-  +getObject: (a: ?Object) => ?Object;
-  +getValueWithPromise: () => ?Promise<string>;
+  readonly getBool: (a: ?boolean) => ?boolean;
+  readonly getNumber: (a: ?number) => ?number;
+  readonly getString: (a: ?number) => ?string;
+  readonly getArray: (a: ?Array<any>) => ?Array<any>;
+  readonly getObject: (a: ?Object) => ?Object;
+  readonly getValueWithPromise: () => ?Promise<string>;
 }
 
-export default (TurboModuleRegistry.getEnforcing<Spec>(
+export default TurboModuleRegistry.getEnforcing<Spec>(
   'SampleTurboModule',
-): Spec);
+) as Spec;

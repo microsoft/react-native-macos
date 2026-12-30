@@ -23,6 +23,19 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
 
+/**
+ * Represents a CSS radial gradient for background rendering.
+ *
+ * This class implements the CSS radial-gradient specification, supporting circular and elliptical
+ * shapes, various sizing keywords, and custom positioning. It generates an Android Shader for
+ * rendering.
+ *
+ * @property shape The shape of the gradient (circle or ellipse)
+ * @property size The sizing specification (keyword or explicit dimensions)
+ * @property position The center position of the gradient
+ * @property colorStops The list of color stops defining the gradient colors
+ * @see <a href="https://www.w3.org/TR/css-images-3/#radial-gradients">CSS Radial Gradients</a>
+ */
 internal class RadialGradient(
     val shape: Shape,
     val size: GradientSize,
@@ -115,7 +128,14 @@ internal class RadialGradient(
                         else -> colorStop.getInt("color")
                       }
                   val colorStopPosition =
-                      LengthPercentage.setFromDynamic(colorStop.getDynamic("position"))
+                      if (colorStop.hasKey("position") && !colorStop.isNull("position")) {
+                        LengthPercentage.setFromDynamic(
+                            colorStop.getDynamic("position"),
+                            allowNegative = true,
+                        )
+                      } else {
+                        null
+                      }
                   stops.add(ColorStop(color, colorStopPosition))
                 }
                 stops
@@ -129,8 +149,15 @@ internal class RadialGradient(
     }
   }
 
+  /**
+   * Enum representing the shape of a radial gradient.
+   *
+   * @see <a href="https://www.w3.org/TR/css-images-3/#valdef-radial-gradient-circle">CSS circle</a>
+   */
   internal enum class Shape {
+    /** A circular gradient with equal horizontal and vertical radii. */
     CIRCLE,
+    /** An elliptical gradient that can have different horizontal and vertical radii. */
     ELLIPSE;
 
     companion object {
@@ -144,11 +171,33 @@ internal class RadialGradient(
     }
   }
 
+  /**
+   * Sealed class representing the sizing specification for a radial gradient.
+   *
+   * Sizes can be specified using keywords (closest-side, farthest-corner, etc.) or explicit
+   * dimensions.
+   */
   sealed class GradientSize {
+    /**
+     * Represents a size specified using a CSS keyword.
+     *
+     * @property keyword The sizing keyword
+     */
     class Keyword(val keyword: KeywordType) : GradientSize()
 
+    /**
+     * Represents a size specified using explicit horizontal and vertical dimensions.
+     *
+     * @property x The horizontal radius
+     * @property y The vertical radius
+     */
     class Dimensions(val x: LengthPercentage, val y: LengthPercentage) : GradientSize()
 
+    /**
+     * Enum of CSS radial gradient sizing keywords.
+     *
+     * @property value The CSS string value
+     */
     enum class KeywordType(val value: String) {
       CLOSEST_SIDE("closest-side"),
       FARTHEST_SIDE("farthest-side"),
@@ -195,7 +244,13 @@ internal class RadialGradient(
 
     val (radiusX, radiusY) = calculateRadius(centerX, centerY, width, height)
 
-    val finalStops = ColorStopUtils.getFixedColorStops(colorStops, max(radiusX, radiusY))
+    // Length stops resolve against radiusX: the gradient line starts at the center and "extends
+    // toward the right". https://drafts.csswg.org/css-images-3/#radial-color-stops
+    val fixedStops = ColorStopUtils.getFixedColorStops(colorStops, radiusX)
+    // Unlike negative stops, stops past the ending shape stay visible outside it, so the radius
+    // grows to fit them.
+    val radiusScale = max(fixedStops.lastOrNull()?.position ?: 1f, 1f)
+    val finalStops = ColorStopUtils.clipColorStops(fixedStops, radiusScale)
     val colors = IntArray(finalStops.size)
     val positions = FloatArray(finalStops.size)
 
@@ -203,12 +258,12 @@ internal class RadialGradient(
       val color = colorStop.color
       if (color != null && colorStop.position != null) {
         colors[i] = color
-        positions[i] = colorStop.position
+        positions[i] = colorStop.position / radiusScale
       }
     }
 
     // max is used to handle 0 radius user input. Radius has to be a positive float
-    val radius = max(radiusX, 0.00001f)
+    val radius = max(radiusX * radiusScale, 0.00001f)
 
     val shader =
         AndroidRadialGradient(centerX, centerY, radius, colors, positions, Shader.TileMode.CLAMP)
@@ -297,7 +352,7 @@ internal class RadialGradient(
     var distance =
         sqrt(
             (centerX - corners[cornerIndex].first).pow(2) +
-                (centerY - corners[cornerIndex].second).pow(2)
+                (centerY - corners[cornerIndex].second).pow(2),
         )
     val isClosestCorner = sizeKeyword == GradientSize.KeywordType.CLOSEST_CORNER
 

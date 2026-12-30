@@ -27,12 +27,10 @@ std::string componentNameByReactViewName(std::string viewName) {
   if (viewName == "Text") {
     return "Paragraph";
   }
-
-  // TODO T63839307: remove this condition after deleting TextInlineImage from
-  // old renderer code
-  if (viewName == "TextInlineImage") {
-    return "Image";
+  if (viewName == "SelectableText") {
+    return "SelectableParagraph";
   }
+
   if (viewName == "VirtualText") {
     return "Text";
   }
@@ -51,13 +49,6 @@ std::string componentNameByReactViewName(std::string viewName) {
 
   if (viewName == "RefreshControl") {
     return "PullToRefreshView";
-  }
-
-  // We need this temporarily for testing purposes until we have proper
-  // implementation of core components.
-  // iOS-only
-  if (viewName == "ScrollContentView") {
-    return "View";
   }
 
   // iOS-only

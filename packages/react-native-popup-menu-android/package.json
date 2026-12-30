@@ -1,8 +1,12 @@
 {
   "name": "@react-native/popup-menu-android",
-  "version": "0.83.0-main",
-  "private": true,
+  "version": "0.89.1",
   "description": "PopupMenu for the Android platform",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/react/react-native.git",
+    "directory": "packages/react-native-popup-menu-android"
+  },
   "main": "index.js",
   "files": [
     "js",
@@ -27,7 +31,7 @@
   "peerDependencies": {
     "@types/react": "^19.1.0",
     "react": "*",
-    "react-native": "*"
+    "react-native": "0.89.1"
   },
   "peerDependenciesMeta": {
     "@types/react": {
@@ -48,5 +52,6 @@
     "android": {
       "javaPackageName": "com.facebook.react.viewmanagers"
     }
-  }
+  },
+  "private": true
 }

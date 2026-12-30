@@ -22,12 +22,15 @@
 @class RCTModuleRegistry;
 @class RCTViewRegistry;
 @class RCTCallableJSModules;
+@class RCTPerformanceLogger;
+
+NS_ASSUME_NONNULL_BEGIN
 
 /**
  * The type of a block that is capable of sending a response to a bridged
  * operation. Use this for returning callback methods to JS.
  */
-typedef void (^RCTResponseSenderBlock)(NSArray *response);
+typedef void (^RCTResponseSenderBlock)(NSArray *_Nullable response);
 
 /**
  * The type of a block that is capable of sending an error response to a
@@ -39,14 +42,14 @@ typedef void (^RCTResponseErrorBlock)(NSError *error);
  * Block that bridge modules use to resolve the JS promise waiting for a result.
  * Nil results are supported and are converted to JS's undefined value.
  */
-typedef void (^RCTPromiseResolveBlock)(id result);
+typedef void (^RCTPromiseResolveBlock)(id _Nullable result);
 
 /**
  * Block that bridge modules use to reject the JS promise waiting for a result.
  * The error may be nil but it is preferable to pass an NSError object for more
  * precise error messages.
  */
-typedef void (^RCTPromiseRejectBlock)(NSString *code, NSString *message, NSError *error);
+typedef void (^RCTPromiseRejectBlock)(NSString *_Nullable code, NSString *_Nullable message, NSError *_Nullable error);
 
 RCT_EXTERN_C_BEGIN
 
@@ -81,6 +84,18 @@ RCT_EXTERN_C_END
  * will be used as the JS module name. If omitted, the JS module name will
  * match the Objective-C class name.
  */
+#if defined(RCT_REMOVE_LEGACY_MODULE_INTEROP) && defined(RCT_REMOVE_LEGACY_COMPONENT_INTEROP)
+
+// With both legacy interop layers removed, RCTRegisterModule is compiled out, so
+// static module registration is a no-op: only the JS module name is emitted.
+#define RCT_EXPORT_MODULE(js_name) \
+  +(NSString *)moduleName          \
+  {                                \
+    return @ #js_name;             \
+  }
+
+#else
+
 #ifndef RCT_DISABLE_STATIC_MODULE_REGISTRATION
 #define RCT_EXPORT_MODULE(js_name)          \
   RCT_EXTERN void RCTRegisterModule(Class); \
@@ -120,10 +135,21 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
   }                                                                                 \
   _Pragma("clang diagnostic pop")
 
-// Implemented by RCT_EXPORT_MODULE
-+ (NSString *)moduleName;
+#endif // defined(RCT_REMOVE_LEGACY_MODULE_INTEROP) && defined(RCT_REMOVE_LEGACY_COMPONENT_INTEROP)
 
 @optional
+
+// Implemented by RCT_EXPORT_MODULE. When absent, callers fall back to the ObjC class
+// name, so a TurboModule resolved via a provider or plugin socket need not declare it.
+// Deliberately left without nullability: implementations inside NS_ASSUME_NONNULL regions
+// are implicitly nonnull while others (e.g. Expo's EXModuleRegistryHolderReactModule) are
+// explicitly nullable, and either specifier here would conflict with one of them.
+#pragma clang assume_nonnull end
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnullability-completeness"
++ (NSString *)moduleName;
+#pragma clang diagnostic pop
+#pragma clang assume_nonnull begin
 
 /**
  * A reference to the RCTModuleRegistry. Useful for modules that require access
@@ -131,7 +157,7 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * moduleRegistry = _moduleRegistry;`. If using Swift, add
  * `@objc var moduleRegistry: RCTModuleRegistry!` to your module.
  */
-@property (nonatomic, weak, readwrite) RCTModuleRegistry *moduleRegistry;
+@property (nonatomic, weak, nullable, readwrite) RCTModuleRegistry *moduleRegistry;
 
 /**
  * A reference to the RCTViewRegistry. Useful for modules that query UIViews,
@@ -142,7 +168,7 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * viewRegistry_DEPRECATED = _viewRegistry_DEPRECATED;`. If using Swift, add
  * `@objc var viewRegistry_DEPRECATED: RCTViewRegistry!` to your module.
  */
-@property (nonatomic, weak, readwrite) RCTViewRegistry *viewRegistry_DEPRECATED;
+@property (nonatomic, weak, nullable, readwrite) RCTViewRegistry *viewRegistry_DEPRECATED;
 
 /**
  * A reference to the RCTBundleManager. Useful for modules that need to read
@@ -152,7 +178,7 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * _bundleManager;`. If using Swift, add `@objc var bundleManager:
  * RCTBundleManager!` to your module.
  */
-@property (nonatomic, weak, readwrite) RCTBundleManager *bundleManager;
+@property (nonatomic, weak, nullable, readwrite) RCTBundleManager *bundleManager;
 
 /**
  * A reference to an RCTCallableJSModules. Useful for modules that need to
@@ -163,7 +189,26 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * _callableJSModules;`. If using Swift, add `@objc var callableJSModules:
  * RCTCallableJSModules!` to your module.
  */
-@property (nonatomic, weak, readwrite) RCTCallableJSModules *callableJSModules;
+@property (nonatomic, weak, nullable, readwrite) RCTCallableJSModules *callableJSModules;
+
+/**
+ * The launch options that were used to initialize the React instance.
+ * Useful for modules that need to read launch-time configuration.
+ *
+ * To implement this in your module, just add `@synthesize launchOptions =
+ * _launchOptions;`. If using Swift, add `@objc var launchOptions:
+ * NSDictionary!` to your module.
+ */
+@property (nonatomic, copy, readwrite) NSDictionary *launchOptions;
+
+/**
+ * Link to the Performance Logger that logs React Native perf events.
+ *
+ * To implement this in your module, just add `@synthesize performanceLogger =
+ * _performanceLogger;`. If using Swift, add `@objc var performanceLogger:
+ * RCTPerformanceLogger!` to your module.
+ */
+@property (nonatomic, strong, readwrite) RCTPerformanceLogger *performanceLogger;
 
 /**
  * A reference to the RCTBridge. Useful for modules that require access
@@ -172,7 +217,7 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * To implement this in your module, just add `@synthesize bridge = _bridge;`
  * If using Swift, add `@objc var bridge: RCTBridge!` to your module.
  */
-@property (nonatomic, weak, readonly) RCTBridge *bridge RCT_DEPRECATED;
+@property (nonatomic, weak, nullable, readonly) RCTBridge *bridge RCT_DEPRECATED;
 
 /**
  * This property is deprecated. This selector used to support two functionalities.
@@ -356,7 +401,7 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  * methods defined using the macros above.  This method is called only once,
  * before registration.
  */
-- (NSArray<id<RCTBridgeMethod>> *)methodsToExport;
+- (nullable NSArray<id<RCTBridgeMethod>> *)methodsToExport;
 
 /**
  * Injects constants into JS. These constants are made accessible via NativeModules.ModuleName.X. It is only called once
@@ -369,31 +414,23 @@ RCT_EXPORT_MODULE_LOAD // [macOS]
  */
 - (NSDictionary *)constantsToExport;
 
-/**
- * Notifies the module that a batch of JS method invocations has just completed.
- */
-- (void)batchDidComplete RCT_DEPRECATED;
-
 @end
 
 /**
  * A class that allows NativeModules and TurboModules to look up one another.
  */
 @interface RCTModuleRegistry : NSObject
-#ifndef RCT_REMOVE_LEGACY_ARCH
-- (void)setBridge:(RCTBridge *)bridge;
-#endif // RCT_REMOVE_LEGACY_ARCH
 - (void)setTurboModuleRegistry:(id<RCTTurboModuleRegistry>)turboModuleRegistry;
 
-- (id)moduleForName:(const char *)moduleName;
-- (id)moduleForName:(const char *)moduleName lazilyLoadIfNecessary:(BOOL)lazilyLoad;
+- (nullable id)moduleForName:(const char *)moduleName;
+- (nullable id)moduleForName:(const char *)moduleName lazilyLoadIfNecessary:(BOOL)lazilyLoad;
 - (BOOL)moduleIsInitialized:(Class)moduleClass;
 
 // Note: This method lazily load the module as necessary.
-- (id)moduleForClass:(Class)moduleClass;
+- (nullable id)moduleForClass:(Class)moduleClass;
 @end
 
-typedef RCTPlatformView * (^RCTBridgelessComponentViewProvider)(NSNumber *); // [macOS]
+typedef RCTPlatformView *_Nullable (^RCTBridgelessComponentViewProvider)(NSNumber *); // [macOS]
 
 typedef void (^RCTViewRegistryUIBlock)(RCTViewRegistry *viewRegistry);
 
@@ -401,34 +438,30 @@ typedef void (^RCTViewRegistryUIBlock)(RCTViewRegistry *viewRegistry);
  * A class that allows NativeModules to query for views, given React Tags.
  */
 @interface RCTViewRegistry : NSObject
-#ifndef RCT_REMOVE_LEGACY_ARCH
-- (void)setBridge:(RCTBridge *)bridge;
-#endif // RCT_REMOVE_LEGACY_ARCH
 - (void)setBridgelessComponentViewProvider:(RCTBridgelessComponentViewProvider)bridgelessComponentViewProvider;
 
-- (RCTPlatformView *)viewForReactTag:(NSNumber *)reactTag; // [macOS]
-- (void)addUIBlock:(RCTViewRegistryUIBlock)block;
+- (nullable RCTPlatformView *)viewForReactTag:(NSNumber *)reactTag; // [macOS]
+- (void)addUIBlock:(nullable RCTViewRegistryUIBlock)block;
 @end
 
 typedef void (^RCTBridgelessJSModuleMethodInvoker)(
     NSString *moduleName,
     NSString *methodName,
-    NSArray *args,
-    dispatch_block_t onComplete);
+    NSArray *_Nullable args,
+    dispatch_block_t _Nullable onComplete);
 
 /**
  * A class that allows NativeModules to call methods on JavaScript modules registered
  * as callable with React Native.
  */
 @interface RCTCallableJSModules : NSObject
-#ifndef RCT_REMOVE_LEGACY_ARCH
-- (void)setBridge:(RCTBridge *)bridge;
-#endif // RCT_REMOVE_LEGACY_ARCH
 - (void)setBridgelessJSModuleMethodInvoker:(RCTBridgelessJSModuleMethodInvoker)bridgelessJSModuleMethodInvoker;
 
-- (void)invokeModule:(NSString *)moduleName method:(NSString *)methodName withArgs:(NSArray *)args;
+- (void)invokeModule:(NSString *)moduleName method:(NSString *)methodName withArgs:(nullable NSArray *)args;
 - (void)invokeModule:(NSString *)moduleName
               method:(NSString *)methodName
-            withArgs:(NSArray *)args
-          onComplete:(dispatch_block_t)onComplete;
+            withArgs:(nullable NSArray *)args
+          onComplete:(nullable dispatch_block_t)onComplete;
 @end
+
+NS_ASSUME_NONNULL_END

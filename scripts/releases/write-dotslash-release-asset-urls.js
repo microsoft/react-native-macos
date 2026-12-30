@@ -24,8 +24,8 @@ const {
   validateDotSlashArtifactData,
 } = require('./utils/dotslash-utils');
 const {diff: jestDiff} = require('jest-diff');
-const path = require('path');
-const {parseArgs} = require('util');
+const path = require('node:path');
+const {parseArgs} = require('node:util');
 
 const FIRST_PARTY_DOTSLASH_FILES = [
   'packages/debugger-shell/bin/react-native-devtools',
@@ -99,7 +99,7 @@ async function writeReleaseAssetUrlsToDotSlashFile(
 
 async function updateAndVerifyProviders(
   {providers: providersArg, suggestedFilename, artifactInfo, releaseTag} /*:
-  {providers: $ReadOnlyArray<DotSlashProvider>,
+  {providers: ReadonlyArray<DotSlashProvider>,
   suggestedFilename: string,
   artifactInfo: DotSlashArtifactInfo,
   releaseTag: string,}
@@ -151,8 +151,8 @@ function createReleaseAssetProvider(
 }
 
 function diffProviderArrays(
-  original /*: $ReadOnlyArray<DotSlashProvider> */,
-  updated /*: $ReadOnlyArray<DotSlashProvider> */,
+  original /*: ReadonlyArray<DotSlashProvider> */,
+  updated /*: ReadonlyArray<DotSlashProvider> */,
 ) {
   return jestDiff(original, updated, {
     aAnnotation: 'Original',

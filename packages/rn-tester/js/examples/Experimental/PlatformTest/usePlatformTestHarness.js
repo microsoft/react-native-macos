@@ -32,8 +32,8 @@ function constructAsyncTestHook(
   addTestResult: (newResult: PlatformTestResult) => void,
   updateAsyncTestStatuses: (
     (
-      $ReadOnly<{[string]: AsyncTestStatus}>,
-    ) => $ReadOnly<{[string]: AsyncTestStatus}>,
+      Readonly<{[string]: AsyncTestStatus}>,
+    ) => Readonly<{[string]: AsyncTestStatus}>,
   ) => void,
   runTestCase: (
     testCase: PlatformTestCase,
@@ -42,7 +42,7 @@ function constructAsyncTestHook(
   return (description: string, timeoutMs?: number = 10000) => {
     const assertionsRef = useRef<Array<PlatformTestAssertionResult>>([]);
 
-    const timeoutIDRef = useRef<TimeoutID | null>(null);
+    const timeoutIDRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const timeoutHandler = useCallback(() => {
       timeoutIDRef.current = null;
@@ -131,24 +131,26 @@ function constructAsyncTestHook(
   };
 }
 
-export type PlatformTestHarnessHookResult = $ReadOnly<{
+export type PlatformTestHarnessHookResult = Readonly<{
   testKey: number,
   harness: PlatformTestHarness,
   numPending: number,
   reset: () => void,
-  results: $ReadOnlyArray<PlatformTestResult>,
+  results: ReadonlyArray<PlatformTestResult>,
 }>;
 
 export default function usePlatformTestHarness(): PlatformTestHarnessHookResult {
   const [testResults, updateTestResults] = useState<
-    $ReadOnlyArray<PlatformTestResult>,
+    ReadonlyArray<PlatformTestResult>,
   >([]);
 
   // Since updating the test results array can get expensive at larger sizes
   // we use a basic debouncing logic to minimize the number of re-renders
   // caused by adding test results
   const resultQueueRef = useRef<Array<PlatformTestResult>>([]);
-  const schedulerTimeoutIdRef = useRef<null | TimeoutID>(null);
+  const schedulerTimeoutIdRef = useRef<null | ReturnType<typeof setTimeout>>(
+    null,
+  );
 
   const commitResults = useCallback(() => {
     const queuedResults = resultQueueRef.current;
@@ -180,7 +182,7 @@ export default function usePlatformTestHarness(): PlatformTestHarnessHookResult 
   const [testElementKey, setTestElementKey] = useState<number>(0);
 
   const [asyncTestStatuses, updateAsyncTestStatuses] = useState<
-    $ReadOnly<{[string]: AsyncTestStatus}>,
+    Readonly<{[string]: AsyncTestStatus}>,
   >({});
 
   const reset = useCallback(() => {

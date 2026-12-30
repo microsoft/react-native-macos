@@ -13,7 +13,7 @@
 // [macOS]
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {AccessibilityActionEvent} from 'react-native/Libraries/Components/View/ViewAccessibility';
+import type {AccessibilityActionEvent} from 'react-native';
 
 const React = require('react');
 const ReactNative = require('react-native');

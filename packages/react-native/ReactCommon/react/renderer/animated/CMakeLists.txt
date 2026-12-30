@@ -20,6 +20,7 @@ target_include_directories(react_renderer_animated PUBLIC ${REACT_COMMON_DIR})
 
 target_link_libraries(react_renderer_animated
       react_codegen_rncore
+      react_cxxstableapi
       react_debug
       react_renderer_core
       react_renderer_graphics
@@ -27,9 +28,10 @@ target_link_libraries(react_renderer_animated
       react_renderer_uimanager
       react_renderer_scheduler
       react_renderer_animationbackend
+      react_bridging
+      react_nativemodule_core
       glog
       folly_runtime
 )
 target_compile_reactnative_options(react_renderer_animated PRIVATE)
 target_compile_options(react_renderer_animated PRIVATE -Wpedantic)
-target_compile_definitions(react_renderer_animated PRIVATE RN_USE_ANIMATION_BACKEND)

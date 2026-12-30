@@ -18,13 +18,23 @@ object PropertyUtils {
   const val HERMES_ENABLED = "hermesEnabled"
   const val SCOPED_HERMES_ENABLED = "react.hermesEnabled"
 
-  /** Public property that toggles Hermes V1 */
+  /**
+   * Deprecated property that used to toggle Hermes V1. Hermes V1 is now always enabled. Kept here
+   * so we can detect usage and warn users to remove it from their gradle.properties.
+   */
   const val HERMES_V1_ENABLED = "hermesV1Enabled"
   const val SCOPED_HERMES_V1_ENABLED = "react.hermesV1Enabled"
 
   /** Public property that toggles edge-to-edge */
   const val EDGE_TO_EDGE_ENABLED = "edgeToEdgeEnabled"
   const val SCOPED_EDGE_TO_EDGE_ENABLED = "react.edgeToEdgeEnabled"
+
+  /**
+   * Public property that enforces the C++ stable API for the native code of the app and its
+   * libraries by defining RN_STRICT_API
+   */
+  const val STRICT_CXX_API_ENABLED = "strictCxxApiEnabled"
+  const val SCOPED_STRICT_CXX_API_ENABLED = "react.strictCxxApiEnabled"
 
   /** Public property that excludes jsctooling from core */
   const val USE_THIRD_PARTY_JSC = "useThirdPartyJSC"
@@ -44,6 +54,13 @@ object PropertyUtils {
   const val EXCLUSIVE_ENTEPRISE_REPOSITORY = "exclusiveEnterpriseRepository"
   const val SCOPED_EXCLUSIVE_ENTEPRISE_REPOSITORY = "react.exclusiveEnterpriseRepository"
 
+  /**
+   * Public property that controls whether `--reset-cache` is passed to Metro when bundling the JS
+   * for release builds. Default: true
+   */
+  const val RESET_METRO_CACHE_BEFORE_BUNDLING = "resetMetroCacheBeforeBundling"
+  const val SCOPED_RESET_METRO_CACHE_BEFORE_BUNDLING = "react.resetMetroCacheBeforeBundling"
+
   /** By default we include JitPack to avoid breaking user builds */
   internal const val INCLUDE_JITPACK_REPOSITORY_DEFAULT = true
 
@@ -59,11 +76,23 @@ object PropertyUtils {
    */
   const val INTERNAL_REACT_NATIVE_MAVEN_LOCAL_REPO = "react.internal.mavenLocalRepo"
 
+  /** Internal property that controls the React Native Maven mirror, which is enabled by default. */
+  const val INTERNAL_REACT_NATIVE_MAVEN_MIRROR_ENABLED =
+      "react.internal.reactNativeMavenMirrorEnabled"
+  const val INTERNAL_REACT_NATIVE_MAVEN_MIRROR_ENABLED_DEFAULT = true
+
   /**
    * Internal property used to specify where the Windows Bash executable is located. This is useful
    * for contributors who are running Windows on their machine.
    */
   const val INTERNAL_REACT_WINDOWS_BASH = "react.internal.windowsBashPath"
+
+  /**
+   * Controls whether to use Hermes from stable builds. This will force hermes version set in the
+   * sdks/hermes-engine/version.properties file to be used. This has a higher priority than
+   * react.internal.useHermesNightly.
+   */
+  const val INTERNAL_USE_HERMES_STABLE = "react.internal.useHermesStable"
 
   /**
    * Internal property to force the build to use Hermes from the latest nightly. This speeds up the
@@ -85,5 +114,4 @@ object PropertyUtils {
    * are stored in sdks/hermes-engine/version.properties
    */
   const val INTERNAL_HERMES_VERSION_NAME = "HERMES_VERSION_NAME"
-  const val INTERNAL_HERMES_V1_VERSION_NAME = "HERMES_V1_VERSION_NAME"
 }

@@ -10,12 +10,9 @@
 #import <React/RCTComponentViewProtocol.h>
 #import <React/RCTConstants.h>
 #import <React/RCTTouchableComponentViewProtocol.h>
+#import <React/RendererCore.h>
 #import <React/UIView+ComponentViewProtocol.h>
-#import <react/renderer/components/view/ViewEventEmitter.h>
-#import <react/renderer/components/view/ViewProps.h>
-#import <react/renderer/core/EventEmitter.h>
-#import <react/renderer/core/LayoutMetrics.h>
-#import <react/renderer/core/Props.h>
+#import <React/View.h>
 
 #if TARGET_OS_OSX // [macOS
 #include <react/renderer/components/view/MouseEvent.h>
@@ -83,6 +80,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)finalizeUpdates:(RNComponentViewUpdateMask)updateMask NS_REQUIRES_SUPER;
 - (void)prepareForRecycle NS_REQUIRES_SUPER;
 - (RCTPlatformView *)betterHitTest:(CGPoint)point withEvent:(UIEvent *)event; // [macOS]
+#if TARGET_OS_TV
+- (UIView *)viewToFocus;
+- (void)focus;
+- (void)blur;
+#endif
 
 /*
  * This is the label that would be coopted by another element

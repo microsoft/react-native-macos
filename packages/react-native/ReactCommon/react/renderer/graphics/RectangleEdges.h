@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <tuple>
 
 #include <react/renderer/graphics/Float.h>
@@ -26,16 +28,7 @@ struct RectangleEdges {
   T right{};
   T bottom{};
 
-  bool operator==(const RectangleEdges<T> &rhs) const noexcept
-  {
-    return std::tie(this->left, this->top, this->right, this->bottom) ==
-        std::tie(rhs.left, rhs.top, rhs.right, rhs.bottom);
-  }
-
-  bool operator!=(const RectangleEdges<T> &rhs) const noexcept
-  {
-    return !(*this == rhs);
-  }
+  bool operator==(const RectangleEdges<T> &rhs) const noexcept = default;
 
   bool isUniform() const noexcept
   {

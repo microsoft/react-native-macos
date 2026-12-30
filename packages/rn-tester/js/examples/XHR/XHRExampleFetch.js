@@ -11,7 +11,7 @@
 'use strict';
 
 import {RNTesterThemeContext} from '../../components/RNTesterTheme';
-import React from 'react';
+import * as React from 'react';
 import {
   Button,
   Platform,
@@ -23,8 +23,8 @@ import {
 
 class XHRExampleFetch extends React.Component<any, any> {
   responseURL: ?string;
-  responseHeaders: ?Object;
-  intervalId: ?IntervalID;
+  responseHeaders: ?any;
+  intervalId: ?ReturnType<typeof setInterval>;
 
   constructor(props: any) {
     super(props);

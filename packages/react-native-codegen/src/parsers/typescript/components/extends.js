@@ -24,10 +24,10 @@ function isEvent(typeAnnotation: $FlowFixMe, parser: Parser): boolean {
 }
 
 // $FlowFixMe[unclear-type] TODO(T108222691): Use flow-types for @babel/parser
-type PropsAST = Object;
+type PropsAST = any;
 
 function categorizeProps(
-  typeDefinition: $ReadOnlyArray<PropsAST>,
+  typeDefinition: ReadonlyArray<PropsAST>,
   types: TypeDeclarationMap,
   events: Array<PropsAST>,
   parser: Parser,

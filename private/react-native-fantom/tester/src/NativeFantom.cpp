@@ -36,6 +36,7 @@ SurfaceId NativeFantom::startSurface(
     double viewportWidth,
     double viewportHeight,
     double devicePixelRatio,
+    double fontScale,
     double viewportOffsetX,
     double viewportOffsetY) {
   SurfaceId surfaceId = nextSurfaceId_;
@@ -46,6 +47,7 @@ SurfaceId NativeFantom::startSurface(
       static_cast<float>(viewportHeight),
       surfaceId,
       static_cast<float>(devicePixelRatio),
+      static_cast<float>(fontScale),
       static_cast<float>(viewportOffsetX),
       static_cast<float>(viewportOffsetY));
   return surfaceId;
@@ -59,6 +61,24 @@ void NativeFantom::produceFramesForDuration(
     jsi::Runtime& /*runtime*/,
     double milliseconds) {
   appDelegate_.produceFramesForDuration(milliseconds);
+}
+
+void NativeFantom::setTimerMockEnabled(
+    jsi::Runtime& /*runtime*/,
+    bool enabled) {
+  appDelegate_.setTimerMockEnabled(enabled);
+}
+
+void NativeFantom::advanceTimers(jsi::Runtime& /*runtime*/, double deltaMs) {
+  appDelegate_.advanceTimers(deltaMs);
+}
+
+void NativeFantom::runAllTimers(jsi::Runtime& /*runtime*/) {
+  appDelegate_.runAllTimers();
+}
+
+double NativeFantom::getPendingTimerCount(jsi::Runtime& /*runtime*/) {
+  return static_cast<double>(appDelegate_.getPendingTimerCount());
 }
 
 void NativeFantom::flushMessageQueue(jsi::Runtime& /*runtime*/) {
@@ -86,7 +106,8 @@ std::string NativeFantom::getRenderedOutput(
     SurfaceId surfaceId,
     NativeFantomGetRenderedOutputRenderFormatOptions options) {
   RenderFormatOptions formatOptions{
-      options.includeRoot, options.includeLayoutMetrics};
+      .includeRoot = options.includeRoot,
+      .includeLayoutMetrics = options.includeLayoutMetrics};
 
   auto viewTree = appDelegate_.mountingManager_->getViewTree(surfaceId);
   return appDelegate_.mountingManager_->renderer()->render(
@@ -124,10 +145,10 @@ void NativeFantom::enqueueNativeEvent(
     std::optional<bool> isUnique) {
   if (isUnique.value_or(false)) {
     shadowNode->getEventEmitter()->dispatchUniqueEvent(
-        std::move(type), payload.value_or(folly::dynamic::object()));
+        type, payload.value_or(folly::dynamic::object()));
   } else {
     shadowNode->getEventEmitter()->dispatchEvent(
-        std::move(type),
+        type,
         payload.value_or(folly::dynamic::object()),
         category.value_or(RawEvent::Category::Unspecified));
   }

@@ -41,13 +41,6 @@
         "identifier" : "18FC779A1EF4770B002B3F17",
         "name" : "RNTester-macOSUnitTests"
       }
-    },
-    {
-      "target" : {
-        "containerPath" : "container:RNTester.xcodeproj",
-        "identifier" : "18FC77A51EF4770B002B3F17",
-        "name" : "RNTester-macOSIntegrationTests"
-      }
     }
   ],
   "version" : 1

@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import SwiftUI
 import RCTUIKit
+import SwiftUI
 
 // [macOS
 // These SwiftUI platform types would ideally live with the other RCTPlatform* aliases in
@@ -58,15 +58,19 @@ extension RCTPlatformViewRepresentable {
   @objc public override init() {
     super.init()
     hostingController = RCTPlatformHostingController(rootView: SwiftUIContainerView(viewModel: containerViewModel)) // [macOS]
+    if #available(iOS 16.4, tvOS 16.4, *) {
+      // Disable implicit safe area insets or else the view is shifted by the safe area insets
+      hostingController?.safeAreaRegions = []
+    }
     guard let view = hostingController?.view else {
       return
     }
-#if os(macOS) // [macOS
+    #if os(macOS) // [macOS
     view.wantsLayer = true
     view.layer?.backgroundColor = NSColor.clear.cgColor
-#else // macOS]
+    #else // macOS]
     view.backgroundColor = .clear
-#endif // [macOS]
+    #endif // [macOS]
   }
 
   @objc public func updateContentView(_ view: RCTPlatformView) { // [macOS]

@@ -7,7 +7,9 @@
 
 #pragma once
 
-#include <react/renderer/graphics/Float.h>
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
+#include <React/Graphics.h>
 
 namespace facebook::react {
 
@@ -18,15 +20,7 @@ class ImageRequestParams {
 
   Float blurRadius{};
 
-  bool operator==(const ImageRequestParams &rhs) const
-  {
-    return this->blurRadius == rhs.blurRadius;
-  }
-
-  bool operator!=(const ImageRequestParams &rhs) const
-  {
-    return !(*this == rhs);
-  }
+  bool operator==(const ImageRequestParams &rhs) const = default;
 };
 
 } // namespace facebook::react

@@ -88,6 +88,9 @@ static jsi::Value textInputMetricsScrollPayload(
       "zoomScale",
       textInputMetrics.zoomScale != 0.0f ? textInputMetrics.zoomScale : 1);
 
+  payload.setProperty(
+      runtime, "responderIgnoreScroll", textInputMetrics.responderIgnoreScroll);
+
   return payload;
 };
 
@@ -155,7 +158,8 @@ void TextInputEventEmitter::onBlur(const Metrics& textInputMetrics) const {
 }
 
 void TextInputEventEmitter::onChange(const Metrics& textInputMetrics) const {
-  dispatchTextInputEvent("change", textInputMetrics);
+  dispatchTextInputEvent(
+      "change", textInputMetrics, /* includeSelectionState */ true);
 }
 
 void TextInputEventEmitter::onContentSizeChange(

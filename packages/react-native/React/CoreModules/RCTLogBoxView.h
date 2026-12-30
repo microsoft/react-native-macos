@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#import <React/RCTBridge.h>
 #import <React/RCTSurfacePresenterStub.h>
 #import <React/RCTSurfaceView.h>
 #import <React/RCTUIKit.h> // [macOS]
@@ -22,9 +21,6 @@
 
 - (void)createRootViewController:(RCTPlatformView *)view; // [macOS]
 
-#ifndef RCT_REMOVE_LEGACY_ARCH
-- (instancetype)initWithWindow:(RCTPlatformWindow *)window bridge:(RCTBridge *)bridge; // [macOS]
-#endif // RCT_REMOVE_LEGACY_ARCH
 - (instancetype)initWithWindow:(RCTPlatformWindow *)window surfacePresenter:(id<RCTSurfacePresenterStub>)surfacePresenter; // [macOS]
 
 - (void)show;
@@ -33,5 +29,3 @@
 #endif // macOS]
 
 @end
-
-

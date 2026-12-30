@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 namespace facebook::react {
 
 enum class BackgroundRepeatStyle {
@@ -23,7 +25,6 @@ struct BackgroundRepeat {
   BackgroundRepeat() {}
 
   bool operator==(const BackgroundRepeat &other) const = default;
-  bool operator!=(const BackgroundRepeat &other) const = default;
 };
 
 } // namespace facebook::react

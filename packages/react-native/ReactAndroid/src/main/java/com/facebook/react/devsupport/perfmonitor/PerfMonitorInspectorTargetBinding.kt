@@ -7,7 +7,7 @@
 
 package com.facebook.react.devsupport.perfmonitor
 
-import com.facebook.react.devsupport.interfaces.TracingState
+import com.facebook.react.devsupport.inspector.TracingState
 
 /**
  * [Experimental] Interface implemented by [com.facebook.react.runtime.ReactHostInspectorTarget]
@@ -15,17 +15,17 @@ import com.facebook.react.devsupport.interfaces.TracingState
  */
 internal interface PerfMonitorInspectorTargetBinding {
   /** Get the current CDP or background performance tracing state. */
-  public fun getTracingState(): TracingState
+  fun getTracingState(): TracingState
 
   /**
    * Attempt to pause the current background performance trace, and open in DevTools. Returns true
    * if there is an active session that can display the trace, false otherwise.
    */
-  public fun pauseAndAnalyzeBackgroundTrace(): Boolean
+  fun pauseAndAnalyzeBackgroundTrace(): Boolean
 
   /** Attempt to start a new background performance trace. */
-  public fun resumeBackgroundTrace()
+  fun resumeBackgroundTrace()
 
   /** Attempt to stop the current performance trace. */
-  public fun stopBackgroundTrace()
+  fun stopBackgroundTrace()
 }

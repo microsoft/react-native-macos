@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/graphics/Color.h>
 #include <react/renderer/graphics/RectangleCorners.h>
 #include <react/renderer/graphics/RectangleEdges.h>
@@ -85,11 +87,6 @@ struct ViewEvents {
 inline static bool operator==(const ViewEvents &lhs, const ViewEvents &rhs)
 {
   return lhs.bits == rhs.bits;
-}
-
-inline static bool operator!=(const ViewEvents &lhs, const ViewEvents &rhs)
-{
-  return lhs.bits != rhs.bits;
 }
 
 enum class BackfaceVisibility : uint8_t { Auto, Visible, Hidden };
@@ -186,40 +183,7 @@ struct CascadedRectangleEdges {
     };
   }
 
-  bool operator==(const CascadedRectangleEdges<T> &rhs) const
-  {
-    return std::tie(
-               this->left,
-               this->top,
-               this->right,
-               this->bottom,
-               this->start,
-               this->end,
-               this->horizontal,
-               this->vertical,
-               this->all,
-               this->block,
-               this->blockStart,
-               this->blockEnd) ==
-        std::tie(
-               rhs.left,
-               rhs.top,
-               rhs.right,
-               rhs.bottom,
-               rhs.start,
-               rhs.end,
-               rhs.horizontal,
-               rhs.vertical,
-               rhs.all,
-               rhs.block,
-               rhs.blockStart,
-               rhs.blockEnd);
-  }
-
-  bool operator!=(const CascadedRectangleEdges<T> &rhs) const
-  {
-    return !(*this == rhs);
-  }
+  bool operator==(const CascadedRectangleEdges<T> &rhs) const = default;
 };
 
 template <typename T>
@@ -264,42 +228,7 @@ struct CascadedRectangleCorners {
     };
   }
 
-  bool operator==(const CascadedRectangleCorners<T> &rhs) const
-  {
-    return std::tie(
-               this->topLeft,
-               this->topRight,
-               this->bottomLeft,
-               this->bottomRight,
-               this->topStart,
-               this->topEnd,
-               this->bottomStart,
-               this->bottomEnd,
-               this->all,
-               this->endEnd,
-               this->endStart,
-               this->startEnd,
-               this->startStart) ==
-        std::tie(
-               rhs.topLeft,
-               rhs.topRight,
-               rhs.bottomLeft,
-               rhs.bottomRight,
-               rhs.topStart,
-               rhs.topEnd,
-               rhs.bottomStart,
-               rhs.bottomEnd,
-               rhs.all,
-               rhs.endEnd,
-               rhs.endStart,
-               rhs.startEnd,
-               rhs.startStart);
-  }
-
-  bool operator!=(const CascadedRectangleCorners<T> &rhs) const
-  {
-    return !(*this == rhs);
-  }
+  bool operator==(const CascadedRectangleCorners<T> &rhs) const = default;
 };
 
 using BorderWidths = RectangleEdges<Float>;
@@ -321,17 +250,12 @@ struct BorderMetrics {
   BorderCurves borderCurves{};
   BorderStyles borderStyles{};
 
-  bool operator==(const BorderMetrics &rhs) const
-  {
-    return std::tie(
-               this->borderColors, this->borderWidths, this->borderRadii, this->borderCurves, this->borderStyles) ==
-        std::tie(rhs.borderColors, rhs.borderWidths, rhs.borderRadii, rhs.borderCurves, rhs.borderStyles);
-  }
-
-  bool operator!=(const BorderMetrics &rhs) const
-  {
-    return !(*this == rhs);
-  }
+  bool operator==(const BorderMetrics &rhs) const = default;
 };
+
+inline bool areBorderRadiiCircular(const BorderRadii &borderRadii)
+{
+  return borderRadii.isUniform() && borderRadii.topLeft.horizontal == borderRadii.topLeft.vertical;
+}
 
 } // namespace facebook::react

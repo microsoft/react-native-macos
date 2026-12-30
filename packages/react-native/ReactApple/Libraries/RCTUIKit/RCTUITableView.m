@@ -242,6 +242,8 @@ typedef NS_ENUM(NSInteger, RCTUITableViewSlotKind) {
     _tableView.autoresizingMask = NSViewWidthSizable;
     _tableView.dataSource = self;
     _tableView.delegate = self;
+    _tableView.target = self;
+    _tableView.action = @selector(handleRowClick:);
     _tableView.headerView = nil;
     _tableView.allowsColumnReordering = NO;
     _tableView.allowsColumnResizing = NO;
@@ -462,18 +464,28 @@ typedef NS_ENUM(NSInteger, RCTUITableViewSlotKind) {
   return [self.delegate tableView:self heightForRowAtIndexPath:indexPath];
 }
 
-- (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row
+// AppKit asks about every remaining row when an arrow key finds no selectable row, so this must not have side effects.
+- (BOOL)tableView:(__unused NSTableView *)tableView shouldSelectRow:(__unused NSInteger)row
 {
+  return NO;
+}
+
+- (void)handleRowClick:(NSTableView *)tableView
+{
+  NSInteger row = tableView.clickedRow;
+  if (row < 0 || row >= (NSInteger)_slots.count) {
+    return;
+  }
+
   RCTUITableViewSlot *slot = _slots[row];
   if (slot.kind == RCTUITableViewSlotKindHeader) {
-    return NO;
+    return;
   }
 
   if ([self.delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) {
     NSIndexPath *indexPath = [NSIndexPath indexPathForRow:slot.row inSection:slot.section];
     [self.delegate tableView:self didSelectRowAtIndexPath:indexPath];
   }
-  return NO;
 }
 
 @end

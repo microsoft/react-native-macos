@@ -23,10 +23,8 @@ export type ErrorCode =
   | 'optionalProps'
   | 'nonNullableOfNull'
   | 'nullableOfNonNull'
-  | 'removedUnionCases'
-  | 'addedUnionCases'
-  | 'addedEnumCases'
-  | 'removedEnumCases'
+  | 'removedMemberCases'
+  | 'addedMemberCases'
   | 'removedIntersectCases'
   | 'addedIntersectCases'
   | 'removedModule'
@@ -89,9 +87,7 @@ type ExportableSchemaDiffers = {
 };
 export type SchemaDiffCategory = 'new' | 'deprecated' | SchemaDiffers;
 type ExportableSchemaDiffCategory =
-  | 'new'
-  | 'deprecated'
-  | ExportableSchemaDiffers;
+  'new' | 'deprecated' | ExportableSchemaDiffers;
 export type SchemaDiff = {
   name: string,
   framework: Framework,

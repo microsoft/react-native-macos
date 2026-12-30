@@ -14,12 +14,23 @@
 
 namespace facebook::react {
 
+namespace {
+
+// Same as `a == b`. Props constructors pass the same string literal for a key
+// on every parse, so `a` usually points to the characters stored for that key
+// when the parser was prepared; comparing the pointers first skips `memcmp`.
+inline bool keysEqual(std::string_view a, std::string_view b) noexcept {
+  return a.data() == b.data() ? a.size() == b.size() : a == b;
+}
+
+} // namespace
+
 // During parser initialization, Props structs are used to parse
 // "fake"/empty objects, and `at` is called repeatedly which tells us
 // which props are accessed during parsing, and in which order.
 const RawValue* RawPropsParser::at(
     const RawProps& rawProps,
-    const RawPropsKey& key) const noexcept {
+    std::string_view key) const noexcept {
   if (!ready_) [[unlikely]] {
     // Check against the same key being inserted more than once.
     // This happens commonly with nested Props structs, where the higher-level
@@ -74,14 +85,14 @@ const RawValue* RawPropsParser::at(
       if (resetLoop) {
         LOG(ERROR)
             << "Looked up property name which was not seen when preparing: "
-            << (std::string)key;
+            << key;
         return nullptr;
       }
       resetLoop = true;
 #endif
       rawProps.keyIndexCursor_ = 0;
     }
-  } while (key != keys_[rawProps.keyIndexCursor_]);
+  } while (!keysEqual(key, keys_[rawProps.keyIndexCursor_]));
 
   auto valueIndex = rawProps.keyIndexToValueIndex_[rawProps.keyIndexCursor_];
   return valueIndex == kRawPropsValueIndexEmpty ? nullptr
@@ -126,8 +137,7 @@ void RawPropsParser::preparse(const RawProps& rawProps) const noexcept {
       for (size_t i = 0; i < count; i++) {
         auto nameValue = names.getValueAtIndex(runtime, i).getString(runtime);
         auto name = nameValue.utf8(runtime);
-        auto keyIndex = nameToIndex_.at(
-            name.data(), static_cast<RawPropsPropNameLength>(name.size()));
+        auto keyIndex = nameToIndex_.at(name);
 
         if (keyIndex == kRawPropsValueIndexEmpty) {
           continue;
@@ -136,13 +146,7 @@ void RawPropsParser::preparse(const RawProps& rawProps) const noexcept {
         rawProps.keyIndexToValueIndex_[keyIndex] = valueIndex;
 
         auto value = object.getProperty(runtime, nameValue);
-        RawValue rawValue;
-        if (useRawPropsJsiValue_) {
-          rawValue = RawValue(runtime, std::move(value));
-        } else {
-          rawValue = RawValue(jsi::dynamicFromValue(runtime, value));
-        }
-        rawProps.values_.push_back(std::move(rawValue));
+        rawProps.values_.emplace_back(runtime, std::move(value));
         valueIndex++;
       }
 
@@ -156,8 +160,7 @@ void RawPropsParser::preparse(const RawProps& rawProps) const noexcept {
       for (const auto& pair : dynamic.items()) {
         auto name = pair.first.getString();
 
-        auto keyIndex = nameToIndex_.at(
-            name.data(), static_cast<RawPropsPropNameLength>(name.size()));
+        auto keyIndex = nameToIndex_.at(name);
 
         if (keyIndex == kRawPropsValueIndexEmpty) {
           continue;

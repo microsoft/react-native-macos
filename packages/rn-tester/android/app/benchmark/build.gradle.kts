@@ -5,10 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-plugins {
-  alias(libs.plugins.android.test)
-  alias(libs.plugins.kotlin.android)
-}
+plugins { alias(libs.plugins.android.test) }
 
 android {
   namespace = "com.example.benchmark"

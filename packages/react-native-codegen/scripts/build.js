@@ -24,12 +24,12 @@
 'use strict';
 
 const babel = require('@babel/core');
-const fs = require('fs');
-const glob = require('glob');
 const micromatch = require('micromatch');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+const {styleText} = require('node:util');
 const prettier = require('prettier');
-const {styleText} = require('util');
+const {globSync} = require('tinyglobby');
 
 const prettierConfig = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, '..', 'build.prettierrc'), 'utf8'),
@@ -111,8 +111,11 @@ async function buildFile(file, silent) {
 }
 
 const srcDir = path.resolve(__dirname, '..', SRC_DIR);
-const pattern = path.resolve(srcDir, '**/*');
-const files = glob.sync(pattern, {nodir: true});
+const files = globSync('**/*', {
+  cwd: srcDir,
+  absolute: true,
+  onlyFiles: true,
+});
 
 process.stdout.write(fixedWidth(`${path.basename(PACKAGE_DIR)}\n`));
 

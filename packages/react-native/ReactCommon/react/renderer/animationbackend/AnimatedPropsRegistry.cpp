@@ -1,0 +1,176 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#include "AnimatedPropsRegistry.h"
+#include <react/debug/react_native_assert.h>
+#include <react/renderer/core/PropsParserContext.h>
+#include <algorithm>
+#include <cstring>
+#include "AnimatedProps.h"
+
+namespace facebook::react {
+
+void mergeAnimatedRawProps(
+    folly::dynamic& target,
+    const folly::dynamic& source) {
+  if (!target.isObject() || !source.isObject()) {
+    target = source;
+    return;
+  }
+  for (const auto& [key, value] : source.items()) {
+    target[key] = value;
+  }
+}
+
+std::shared_ptr<const std::vector<std::shared_ptr<const ShadowNode>>>
+childrenWithText(
+    const ShadowNode& shadowNode,
+    const ShadowNodeFragment& fragment,
+    const std::string& text) {
+  const auto& children =
+      fragment.children ? *fragment.children : shadowNode.getChildren();
+  const auto rawText =
+      std::find_if(children.begin(), children.end(), [](const auto& child) {
+        return std::strcmp(child->getComponentName(), "RawText") == 0;
+      });
+  if (rawText == children.end()) {
+    return fragment.children;
+  }
+
+  const auto& rawTextNode = **rawText;
+  PropsParserContext propsParserContext{
+      rawTextNode.getSurfaceId(), *rawTextNode.getContextContainer()};
+  auto newProps = rawTextNode.getComponentDescriptor().cloneProps(
+      propsParserContext,
+      rawTextNode.getProps(),
+      RawProps(folly::dynamic::object("text", text)));
+
+  auto newChildren =
+      std::make_shared<std::vector<std::shared_ptr<const ShadowNode>>>(
+          children);
+  (*newChildren)[std::distance(children.begin(), rawText)] =
+      rawTextNode.clone({.props = newProps});
+  return newChildren;
+}
+
+void AnimatedPropsRegistry::update(
+    const std::vector<AnimationMutations>& batches) {
+  auto lock = std::lock_guard(mutex_);
+  for (const auto& mutations : batches) {
+    for (const auto& mutation : mutations.batch) {
+      const auto& family = mutation.family;
+      react_native_assert(family != nullptr);
+      auto contextIt = surfaceContexts_.find(family->getSurfaceId());
+      if (contextIt == surfaceContexts_.end()) {
+        continue;
+      }
+      auto& surfaceContext = contextIt->second;
+      auto& pendingMap = surfaceContext.pendingMap;
+      surfaceContext.pendingFamilies.insert(family);
+      const auto tag = mutation.tag;
+      const auto& animatedProps = mutation.props;
+      auto it = pendingMap.find(tag);
+      if (it == pendingMap.end()) {
+        it = pendingMap.insert_or_assign(tag, std::make_unique<PropsSnapshot>())
+                 .first;
+      }
+      auto& snapshot = it->second;
+      if (animatedProps.rawProps) {
+        const auto& newRawProps = *animatedProps.rawProps;
+        auto& currentRawProps = snapshot->rawProps;
+
+        if (currentRawProps) {
+          if (const auto* dynamic = newRawProps.getDynamic()) {
+            mergeAnimatedRawProps(*currentRawProps, *dynamic);
+          } else {
+            mergeAnimatedRawProps(*currentRawProps, newRawProps.toDynamic());
+          }
+        } else {
+          currentRawProps =
+              std::make_unique<folly::dynamic>(newRawProps.toDynamic());
+        }
+      }
+      if (animatedProps.text) {
+        snapshot->text = animatedProps.text;
+      }
+      if (!animatedProps.props.empty() && !snapshot->props) {
+        snapshot->props = std::make_unique<BaseViewProps>();
+      }
+      for (const auto& animatedProp : animatedProps.props) {
+        snapshot->propNames.insert(animatedProp->propName);
+        cloneProp(*snapshot->props, *animatedProp);
+      }
+    }
+  }
+}
+
+void AnimatedPropsRegistry::initializeSurface(SurfaceId surfaceId) {
+  auto lock = std::lock_guard(mutex_);
+  surfaceContexts_.try_emplace(surfaceId);
+}
+
+std::pair<
+    std::unordered_set<std::shared_ptr<const ShadowNodeFamily>>&,
+    SnapshotMap&>
+AnimatedPropsRegistry::getMap(SurfaceId surfaceId) {
+  auto lock = std::lock_guard(mutex_);
+  auto& [pendingMap, map, pendingFamilies, families] =
+      surfaceContexts_[surfaceId];
+
+  for (auto& family : pendingFamilies) {
+    families.insert(family);
+  }
+  for (auto& [tag, propsSnapshot] : pendingMap) {
+    auto currentIt = map.find(tag);
+    if (currentIt == map.end()) {
+      map.insert_or_assign(tag, std::move(propsSnapshot));
+    } else {
+      auto& currentSnapshot = currentIt->second;
+      if (propsSnapshot->rawProps) {
+        if (currentSnapshot->rawProps) {
+          mergeAnimatedRawProps(
+              *currentSnapshot->rawProps, *propsSnapshot->rawProps);
+        } else {
+          currentSnapshot->rawProps = std::move(propsSnapshot->rawProps);
+        }
+      }
+      if (propsSnapshot->text) {
+        currentSnapshot->text = std::move(propsSnapshot->text);
+      }
+      if (!currentSnapshot->props) {
+        currentSnapshot->props = std::move(propsSnapshot->props);
+        currentSnapshot->propNames = std::move(propsSnapshot->propNames);
+      } else {
+        for (auto& propName : propsSnapshot->propNames) {
+          currentSnapshot->propNames.insert(propName);
+          updateProp(propName, *currentSnapshot->props, *propsSnapshot);
+        }
+      }
+    }
+  }
+  pendingMap.clear();
+  pendingFamilies.clear();
+
+  return {families, map};
+}
+
+void AnimatedPropsRegistry::clear(SurfaceId surfaceId) {
+  auto lock = std::lock_guard(mutex_);
+  if (auto it = surfaceContexts_.find(surfaceId);
+      it != surfaceContexts_.end()) {
+    auto& surfaceContext = it->second;
+    surfaceContext.families.clear();
+    surfaceContext.map.clear();
+  }
+}
+
+void AnimatedPropsRegistry::clearOnSurfaceStop(SurfaceId surfaceId) {
+  auto lock = std::lock_guard(mutex_);
+  surfaceContexts_.erase(surfaceId);
+}
+
+} // namespace facebook::react

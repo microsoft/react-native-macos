@@ -13,7 +13,7 @@
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
 
 import RNTesterText from '../../components/RNTesterText';
-import React from 'react';
+import * as React from 'react';
 import {
   LayoutAnimation,
   StyleSheet,
@@ -265,7 +265,7 @@ class LayoutUpdateExample extends React.Component<
     height: 100,
   };
 
-  timeout: TimeoutID | null = null;
+  timeout: ReturnType<typeof setTimeout> | null = null;
 
   componentWillUnmount() {
     this._clearTimeout();

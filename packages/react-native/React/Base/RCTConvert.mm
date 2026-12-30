@@ -317,6 +317,8 @@ RCT_ENUM_CONVERTER(
     NSTextAlignment,
     (@{
       @"auto" : @(NSTextAlignmentNatural),
+      @"start" : @(NSTextAlignmentLeft),
+      @"end" : @(NSTextAlignmentRight),
       @"left" : @(NSTextAlignmentLeft),
       @"center" : @(NSTextAlignmentCenter),
       @"right" : @(NSTextAlignmentRight),
@@ -447,6 +449,7 @@ RCT_ENUM_CONVERTER(
   return type;
 }
 
+#if !TARGET_OS_TV
 RCT_MULTI_ENUM_CONVERTER(
     UIDataDetectorTypes,
     (@{
@@ -462,6 +465,7 @@ RCT_MULTI_ENUM_CONVERTER(
     }),
     UIDataDetectorTypePhoneNumber,
     unsignedLongLongValue)
+#endif
 
 RCT_ENUM_CONVERTER(
     UIKeyboardAppearance,
@@ -494,6 +498,7 @@ RCT_ENUM_CONVERTER(
 RCT_ENUM_CONVERTER(
     UIUserInterfaceStyle,
     (@{
+      @"auto" : @(UIUserInterfaceStyleUnspecified),
       @"unspecified" : @(UIUserInterfaceStyleUnspecified),
       @"light" : @(UIUserInterfaceStyleLight),
       @"dark" : @(UIUserInterfaceStyleDark),
@@ -501,6 +506,7 @@ RCT_ENUM_CONVERTER(
     UIUserInterfaceStyleUnspecified,
     integerValue)
 
+#if !TARGET_OS_TV
 RCT_ENUM_CONVERTER(
     UIInterfaceOrientationMask,
     (@{
@@ -512,13 +518,18 @@ RCT_ENUM_CONVERTER(
     }),
     NSNotFound,
     unsignedIntegerValue)
+#endif
 
 RCT_ENUM_CONVERTER(
     UIModalPresentationStyle,
     (@{
       @"fullScreen" : @(UIModalPresentationFullScreen),
+#if !TARGET_OS_TV
       @"pageSheet" : @(UIModalPresentationPageSheet),
+#endif
+#if !TARGET_OS_TV || __TV_OS_VERSION_MIN_REQUIRED >= 260000
       @"formSheet" : @(UIModalPresentationFormSheet),
+#endif
       @"overFullScreen" : @(UIModalPresentationOverFullScreen),
     }),
     UIModalPresentationFullScreen,
@@ -550,6 +561,7 @@ RCT_ENUM_CONVERTER(
 #endif // [macOS]
 
 RCT_ENUM_CONVERTER(
+// [macOS
     RCTCursor,
     (@{
       @"auto" : @(RCTCursorAuto),

@@ -22,7 +22,7 @@ import * as React from 'react';
  */
 export default class StateSafePureComponent<
   Props,
-  State: interface {},
+  State extends interface {},
 > extends React.PureComponent<Props, State> {
   _inAsyncStateUpdate = false;
 
@@ -31,9 +31,10 @@ export default class StateSafePureComponent<
     this._installSetStateHooks();
   }
 
-  setState<K: $Keys<State>>(
+  // $FlowFixMe[incompatible-type]
+  setState<K extends keyof State>(
     partialState: ?(Pick<State, K> | ((State, Props) => ?Pick<State, K>)),
-    callback?: () => mixed,
+    callback?: () => unknown,
   ): void {
     if (typeof partialState === 'function') {
       super.setState((state, props) => {
@@ -73,7 +74,7 @@ export default class StateSafePureComponent<
       get() {
         invariant(
           !that._inAsyncStateUpdate,
-          '"this.state" should not be acceessed during state updates',
+          '"this.state" should not be accessed during state updates',
         );
         return state;
       },

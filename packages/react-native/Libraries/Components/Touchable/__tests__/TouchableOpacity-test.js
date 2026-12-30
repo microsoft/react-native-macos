@@ -10,47 +10,13 @@
 
 'use strict';
 
-const {create} = require('../../../../jest/renderer');
 const Text = require('../../../Text/Text').default;
 const TouchableOpacity = require('../TouchableOpacity').default;
+const {create} = require('@react-native/jest-preset/jest/renderer');
 const React = require('react');
 
+// [macOS] Upstream moved its tests for this component to Fantom.
 describe('TouchableOpacity', () => {
-  it('renders correctly', async () => {
-    const instance = await create(
-      <TouchableOpacity>
-        <Text>Touchable</Text>
-      </TouchableOpacity>,
-    );
-
-    expect(instance.toJSON()).toMatchSnapshot();
-  });
-
-  it('renders in disabled state when a disabled prop is passed', async () => {
-    const instance = await create(
-      <TouchableOpacity disabled={true}>
-        <Text>Touchable</Text>
-      </TouchableOpacity>,
-    );
-
-    expect(instance.toJSON()).toMatchSnapshot();
-  });
-
-  it('renders in disabled state when a key disabled in accessibilityState is passed', async () => {
-    const instance = await create(
-      <TouchableOpacity accessibilityState={{disabled: true}}>
-        <Text>Touchable</Text>
-      </TouchableOpacity>,
-    );
-
-    expect(instance.toJSON()).toMatchSnapshot();
-  });
-
-  it('has displayName', () => {
-    expect(TouchableOpacity.displayName).toEqual('TouchableOpacity');
-  });
-
-  // [macOS
   it('passes onAuxClick to its view', async () => {
     const onAuxClick = jest.fn();
     const instance = await create(
@@ -61,5 +27,4 @@ describe('TouchableOpacity', () => {
 
     expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
   });
-  // macOS]
 });

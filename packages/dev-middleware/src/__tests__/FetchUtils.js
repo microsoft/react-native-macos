@@ -48,7 +48,9 @@ export async function requestLocal(
   };
 }
 
-export async function fetchJson<T: JSONSerializable>(url: string): Promise<T> {
+export async function fetchJson<T extends JSONSerializable>(
+  url: string,
+): Promise<T> {
   const response = await requestLocal(url);
   if (response.statusCode !== 200) {
     throw new Error(`HTTP ${response.statusCode}`);
@@ -77,6 +79,7 @@ export function withFetchSelfSignedCertsForAllTests(
     // For some reason, setting the `selfSignedCertDispatcher` with `setGlobalDispatcher` doesn't work.
     // Instead of using `setGlobalDispatcher`, we'll use a spy to intercept the fetch calls and add the dispatcher.
     fetchSpy.mockImplementation((url, options) =>
+      // $FlowFixMe[cannot-spread-interface]
       fetchOriginal(url, {
         ...options,
         // $FlowFixMe[prop-missing]: dispatcher

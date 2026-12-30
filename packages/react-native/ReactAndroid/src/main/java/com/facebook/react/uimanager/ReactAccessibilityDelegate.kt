@@ -15,6 +15,7 @@ import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -35,7 +36,7 @@ import com.facebook.react.bridge.ReadableType
 import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.UIManagerHelper.getSurfaceId
 import com.facebook.react.uimanager.UIManagerHelper.getUIManager
-import com.facebook.react.uimanager.common.ViewUtil.getUIManagerType
+import com.facebook.react.uimanager.common.UIManagerType
 import com.facebook.react.uimanager.events.Event
 import com.facebook.react.uimanager.util.ReactFindViewUtil.findView
 
@@ -57,7 +58,6 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
         }
       }
   private val accessibilityActionsMap = HashMap<Int, String?>()
-  private var accessibilityLabelledBy: View? = null
 
   init {
     // We need to reset these two properties, as ExploreByTouchHelper sets focusable to "true" and
@@ -68,6 +68,12 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
     hostView.importantForAccessibility = originalImportantForAccessibility
   }
 
+  /** Forgets the actions cached from the props of a view that is about to be recycled. */
+  @JvmName("internal_prepareToRecycle")
+  internal fun prepareToRecycle() {
+    accessibilityActionsMap.clear()
+  }
+
   override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
     super.onInitializeAccessibilityNodeInfo(host, info)
 
@@ -75,7 +81,7 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
       val accessibilityStateExpanded = host.getTag(R.id.accessibility_state_expanded) as Boolean
       info.addAction(
           if (accessibilityStateExpanded) AccessibilityNodeInfoCompat.ACTION_COLLAPSE
-          else AccessibilityNodeInfoCompat.ACTION_EXPAND
+          else AccessibilityNodeInfoCompat.ACTION_EXPAND,
       )
     }
     val accessibilityRole = AccessibilityRole.fromViewTag(host)
@@ -90,9 +96,9 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
 
     val accessibilityLabelledBy = host.getTag(R.id.labelled_by)
     if (accessibilityLabelledBy != null) {
-      this.accessibilityLabelledBy = findView(host.rootView, accessibilityLabelledBy as String)
-      if (this.accessibilityLabelledBy != null) {
-        info.setLabeledBy(this.accessibilityLabelledBy)
+      val labellingView = findView(host.rootView, accessibilityLabelledBy as String)
+      if (labellingView != null) {
+        info.setLabeledBy(labellingView)
       }
     }
 
@@ -227,14 +233,23 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
     if (accessibilityActionsMap.containsKey(action)) {
       val eventData = createMap()
       eventData.putString("actionName", accessibilityActionsMap[action])
+      if (
+          action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id &&
+              args?.containsKey(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE) == true
+      ) {
+        eventData.putDouble(
+            "value",
+            args.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE).toDouble(),
+        )
+      }
       val reactContext = host.context as ReactContext
       if (reactContext.hasActiveReactInstance()) {
         val reactTag = host.id
         val surfaceId = getSurfaceId(reactContext)
-        val uiManager = getUIManager(reactContext, getUIManagerType(reactTag))
+        val uiManager = getUIManager(reactContext, UIManagerType.FABRIC)
         if (uiManager != null) {
           uiManager.eventDispatcher.dispatchEvent(
-              AccessibilityActionEvent(eventData, surfaceId, reactTag)
+              AccessibilityActionEvent(eventData, surfaceId, reactTag),
           )
         }
       } else {
@@ -246,7 +261,7 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
 
       // In order to make Talkback announce the change of the adjustable's value,
       // schedule to send a TYPE_VIEW_SELECTED event after performing the scroll actions.
-      val accessibilityRole = host.getTag(R.id.accessibility_role) as AccessibilityRole
+      val accessibilityRole = host.getTag(R.id.accessibility_role) as AccessibilityRole?
       val accessibilityValue = host.getTag(R.id.accessibility_value) as ReadableMap?
       if (
           accessibilityRole == AccessibilityRole.ADJUSTABLE &&
@@ -399,7 +414,7 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
       return TOP_ACCESSIBILITY_ACTION_EVENT
     }
 
-    public override fun getEventData(): WritableMap? {
+    override fun getEventData(): WritableMap? {
       return accessibilityEventData
     }
   }
@@ -437,6 +452,7 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
     SPINBUTTON,
     SWITCH,
     TAB,
+    TABBAR,
     TABLIST,
     TIMER,
     LIST,
@@ -491,12 +507,17 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
           RADIOGROUP,
           SCROLLBAR,
           TAB,
+          TABBAR,
           TABLIST,
           TIMER,
           TOOLBAR -> "android.view.View"
         }
       }
 
+      /**
+       * Returns the matching role, or [NONE] when [value] is null. Logs a soft exception and
+       * returns [NONE] when [value] is unrecognized.
+       */
       @JvmStatic
       public fun fromValue(value: String?): AccessibilityRole {
         if (value == null) {
@@ -508,7 +529,11 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
             return role
           }
         }
-        throw IllegalArgumentException("Invalid accessibility role value: $value")
+        logSoftException(
+            ReactAccessibilityDelegate.TAG,
+            ReactNoCrashSoftException("Invalid accessibility role value: $value"),
+        )
+        return NONE
       }
 
       @JvmStatic
@@ -566,6 +591,7 @@ public open class ReactAccessibilityDelegate( // The View this delegate is attac
             "longpress" to AccessibilityActionCompat.ACTION_LONG_CLICK.id,
             "increment" to AccessibilityActionCompat.ACTION_SCROLL_FORWARD.id,
             "decrement" to AccessibilityActionCompat.ACTION_SCROLL_BACKWARD.id,
+            "setProgress" to AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id,
             "expand" to AccessibilityActionCompat.ACTION_EXPAND.id,
             "collapse" to AccessibilityActionCompat.ACTION_COLLAPSE.id,
         )

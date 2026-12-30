@@ -8,15 +8,17 @@
  * @format
  */
 
-import type {HostComponent} from 'react-native';
-import type {ViewProps} from 'react-native/Libraries/Components/View/ViewPropTypes';
-import type {ImageSource} from 'react-native/Libraries/Image/ImageSource';
-import type {ColorValue} from 'react-native/Libraries/StyleSheet/StyleSheet';
-import type {PointValue} from 'react-native/Libraries/StyleSheet/StyleSheetTypes';
+import type {
+  ColorValue,
+  HostComponent,
+  ImageSource,
+  PointValue,
+  ViewProps,
+} from 'react-native';
 
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {codegenNativeComponent} from 'react-native';
 
-type NativeProps = $ReadOnly<{
+type NativeProps = Readonly<{
   ...ViewProps,
 
   // Props
@@ -26,6 +28,6 @@ type NativeProps = $ReadOnly<{
   point?: PointValue,
 }>;
 
-export default (codegenNativeComponent<NativeProps>(
+export default codegenNativeComponent<NativeProps>(
   'MultiNativePropNativeComponentView',
-): HostComponent<NativeProps>);
+) as HostComponent<NativeProps>;

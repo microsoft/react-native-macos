@@ -7,9 +7,10 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <memory>
-#include <mutex> // [macOS] Backport upstream #52646.
-#include <shared_mutex>
+#include <mutex>
 
 #include <react/renderer/core/EventEmitter.h>
 #include <react/renderer/core/InstanceHandle.h>
@@ -42,8 +43,8 @@ struct ShadowNodeFamilyFragment {
  */
 class ShadowNodeFamily final : public jsi::NativeState {
  public:
-  using Shared = std::shared_ptr<const ShadowNodeFamily>;
-  using Weak = std::weak_ptr<const ShadowNodeFamily>;
+  using Shared = std::shared_ptr<ShadowNodeFamily>;
+  using Weak = std::weak_ptr<ShadowNodeFamily>;
 
   using AncestorList =
       std::vector<std::pair<std::reference_wrapper<const ShadowNode> /* parentNode */, int /* childIndex */>>;
@@ -59,7 +60,7 @@ class ShadowNodeFamily final : public jsi::NativeState {
    * This is not technically thread-safe, but practically it mutates the object
    * only once (and the model enforces that this first call is not concurrent).
    */
-  void setParent(const ShadowNodeFamily::Shared &parent) const;
+  void setParent(const ShadowNodeFamily::Shared &parent);
 
   /*
    * Returns a handle (or name) associated with the component.
@@ -88,26 +89,38 @@ class ShadowNodeFamily final : public jsi::NativeState {
   SharedEventEmitter getEventEmitter() const;
 
   /**
+   * @param callback will be executed when this ShadowNodeFamily is destroyed.
+   */
+  void onFamilyDestroyed(std::function<void(const ShadowNodeFamily &family)> callback);
+
+  /**
    * @param callback will be executed when an unmounted instance of
    * ShadowNodeFamily is destroyed.
    */
-  void onUnmountedFamilyDestroyed(std::function<void(const ShadowNodeFamily &family)> callback) const;
+  [[deprecated("Use onFamilyDestroyed and check hasBeenMounted() instead")]]
+  void onUnmountedFamilyDestroyed(std::function<void(const ShadowNodeFamily &family)> callback);
 
   /*
    * Sets and gets the most recent state.
    */
   std::shared_ptr<const State> getMostRecentState() const;
-  void setMostRecentState(const std::shared_ptr<const State> &state) const;
+  void setMostRecentState(const std::shared_ptr<const State> &state);
 
   /**
-   * Mark this ShadowNodeFamily as mounted.
+   * Mark this ShadowNodeFamily as part of a committed shadow tree.
    */
-  void setMounted() const;
+  void setMounted();
+
+  /**
+   * Whether this ShadowNodeFamily was ever part of a committed shadow tree.
+   * Its view may not have been mounted on the platform yet.
+   */
+  bool hasBeenMounted() const;
 
   /*
    * Dispatches a state update with given priority.
    */
-  void dispatchRawState(StateUpdate &&stateUpdate, EventQueue::UpdateMode updateMode) const;
+  void dispatchRawState(StateUpdate &&stateUpdate, EventQueue::UpdateMode updateMode);
 
   /*
    * Holds currently applied native props. `nullptr` if setNativeProps API is
@@ -115,7 +128,7 @@ class ShadowNodeFamily final : public jsi::NativeState {
    * architecture and will be removed in the future.
    */
   mutable std::unique_ptr<folly::dynamic> nativeProps_DEPRECATED;
-  mutable std::mutex nativePropsMutex; // [macOS] Backport upstream #52646.
+  mutable std::mutex nativePropsMutex;
 
   /**
    * @return tag for the ShadowNodeFamily.
@@ -124,11 +137,10 @@ class ShadowNodeFamily final : public jsi::NativeState {
 
   jsi::Value getInstanceHandle(jsi::Runtime &runtime) const;
   InstanceHandle::Shared getInstanceHandle() const;
-  void setInstanceHandle(InstanceHandle::Shared &instanceHandle) const;
+  void setInstanceHandle(InstanceHandle::Shared &instanceHandle);
 
   /**
-   * Override destructor to call onUnmountedFamilyDestroyedCallback() for
-   * ShadowViews that were preallocated but never mounted on the screen.
+   * Calls the callback set by onFamilyDestroyed.
    */
   ~ShadowNodeFamily();
 
@@ -144,10 +156,10 @@ class ShadowNodeFamily final : public jsi::NativeState {
   std::shared_ptr<const State> getMostRecentStateIfObsolete(const State &state) const;
 
   EventDispatcher::Weak eventDispatcher_;
-  mutable std::shared_ptr<const State> mostRecentState_;
-  mutable std::shared_mutex mutex_;
+  std::shared_ptr<const State> mostRecentState_;
+  mutable std::mutex mutex_;
 
-  mutable std::function<void(ShadowNodeFamily &family)> onUnmountedFamilyDestroyedCallback_ = nullptr;
+  std::function<void(ShadowNodeFamily &family)> onFamilyDestroyedCallback_ = nullptr;
 
   /*
    * Deprecated.
@@ -162,7 +174,7 @@ class ShadowNodeFamily final : public jsi::NativeState {
   /*
    * Weak reference to the React instance handle
    */
-  mutable InstanceHandle::Shared instanceHandle_;
+  InstanceHandle::Shared instanceHandle_;
 
   /*
    * `EventEmitter` associated with all nodes of the family.
@@ -186,18 +198,18 @@ class ShadowNodeFamily final : public jsi::NativeState {
   /*
    * Points to a family of all parent nodes of all nodes of the family.
    */
-  mutable ShadowNodeFamily::Weak parent_{};
+  ShadowNodeFamily::Weak parent_{};
 
   /*
    * Represents a case where `parent_` is `nullptr`.
    * For optimization purposes only.
    */
-  mutable bool hasParent_{false};
+  bool hasParent_{false};
 
   /*
-   * Determines if the ShadowNodeFamily was ever mounted on the screen.
+   * Determines if the ShadowNodeFamily was ever part of a committed shadow tree.
    */
-  mutable bool hasBeenMounted_{false};
+  bool hasBeenMounted_{false};
 };
 
 } // namespace facebook::react

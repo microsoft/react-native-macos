@@ -13,12 +13,13 @@ import type {
   DirectEventHandler,
   Double,
   Int32,
+  WithDefault,
 } from '../../../../Libraries/Types/CodegenTypes';
 import type {HostComponent} from '../../types/HostComponent';
 
 import codegenNativeComponent from '../../../../Libraries/Utilities/codegenNativeComponent';
 
-export type NativeModeChangeEvent = $ReadOnly<{
+export type NativeModeChangeEvent = Readonly<{
   /**
    * Virtualization mode of the target view.
    *
@@ -34,7 +35,7 @@ export type NativeModeChangeEvent = $ReadOnly<{
   /**
    * Rect of the target view, relative to the nearest ancestor scroll container.
    */
-  targetRect: $ReadOnly<{
+  targetRect: Readonly<{
     x: Double,
     y: Double,
     width: Double,
@@ -51,7 +52,7 @@ export type NativeModeChangeEvent = $ReadOnly<{
    *
    * This can be used to determine whether and how much new content to render.
    */
-  thresholdRect: $ReadOnly<{
+  thresholdRect: Readonly<{
     x: Double,
     y: Double,
     width: Double,
@@ -59,13 +60,13 @@ export type NativeModeChangeEvent = $ReadOnly<{
   }>,
 }>;
 
-type VirtualViewNativeProps = $ReadOnly<{
+type VirtualViewNativeProps = Readonly<{
   ...ViewProps,
 
   /**
    * Whether the initial mode should be `Hidden`.
    */
-  initialHidden?: boolean,
+  initialHidden?: WithDefault<boolean, null>,
 
   /**
    * This was needed to get VirtualViewManagerDelegate to set this property.
@@ -93,4 +94,5 @@ type VirtualViewNativeProps = $ReadOnly<{
 
 export default codegenNativeComponent<VirtualViewNativeProps>('VirtualView', {
   interfaceOnly: true,
+  generateOptionalProperties: true,
 }) as HostComponent<VirtualViewNativeProps>;

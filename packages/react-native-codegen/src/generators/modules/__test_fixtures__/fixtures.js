@@ -130,6 +130,36 @@ const EVENT_EMITTER_MODULES: SchemaType = {
               },
             },
           },
+          {
+            name: 'onEvent7',
+            optional: false,
+            typeAnnotation: {
+              type: 'EventEmitterTypeAnnotation',
+              typeAnnotation: {
+                type: 'DoubleTypeAnnotation',
+              },
+            },
+          },
+          {
+            name: 'onEvent8',
+            optional: false,
+            typeAnnotation: {
+              type: 'EventEmitterTypeAnnotation',
+              typeAnnotation: {
+                type: 'FloatTypeAnnotation',
+              },
+            },
+          },
+          {
+            name: 'onEvent9',
+            optional: false,
+            typeAnnotation: {
+              type: 'EventEmitterTypeAnnotation',
+              typeAnnotation: {
+                type: 'Int32TypeAnnotation',
+              },
+            },
+          },
         ],
         methods: [
           {
@@ -173,34 +203,6 @@ const SIMPLE_NATIVE_MODULES: SchemaType = {
               value: {
                 type: 'NumberLiteralTypeAnnotation',
                 value: 2,
-              },
-            },
-          ],
-        },
-        FloatEnum: {
-          type: 'EnumDeclarationWithMembers',
-          name: 'FloatEnum',
-          memberType: 'NumberTypeAnnotation',
-          members: [
-            {
-              name: 'POINT_ZERO',
-              value: {
-                type: 'NumberLiteralTypeAnnotation',
-                value: 0.0,
-              },
-            },
-            {
-              name: 'POINT_ONE',
-              value: {
-                type: 'NumberLiteralTypeAnnotation',
-                value: 0.1,
-              },
-            },
-            {
-              name: 'POINT_TWO',
-              value: {
-                type: 'NumberLiteralTypeAnnotation',
-                value: 0.2,
               },
             },
           ],
@@ -527,15 +529,6 @@ const SIMPLE_NATIVE_MODULES: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     name: 'NumEnum',
-                    type: 'EnumDeclaration',
-                    memberType: 'NumberTypeAnnotation',
-                  },
-                },
-                {
-                  name: 'enumFloat',
-                  optional: false,
-                  typeAnnotation: {
-                    name: 'FloatEnum',
                     type: 'EnumDeclaration',
                     memberType: 'NumberTypeAnnotation',
                   },
@@ -2353,7 +2346,11 @@ const CXX_ONLY_NATIVE_MODULES: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'NumberTypeAnnotation',
+                    types: [
+                      {
+                        type: 'NumberTypeAnnotation',
+                      },
+                    ],
                   },
                 },
                 {
@@ -2361,14 +2358,18 @@ const CXX_ONLY_NATIVE_MODULES: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'StringTypeAnnotation',
+                    types: [
+                      {
+                        type: 'StringTypeAnnotation',
+                      },
+                    ],
                   },
                 },
                 {
                   name: 'y-literal',
                   optional: false,
                   typeAnnotation: {
-                    type: 'StringLiteralUnionTypeAnnotation',
+                    type: 'UnionTypeAnnotation',
                     types: [
                       {
                         type: 'StringLiteralTypeAnnotation',
@@ -2386,7 +2387,11 @@ const CXX_ONLY_NATIVE_MODULES: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'ObjectTypeAnnotation',
+                    types: [
+                      {
+                        type: 'ObjectTypeAnnotation',
+                      },
+                    ],
                   },
                 },
               ],
@@ -2625,6 +2630,108 @@ const CXX_ONLY_NATIVE_MODULES: SchemaType = {
   },
 };
 
+const ARRAY_BUFFER_NATIVE_MODULE: SchemaType = {
+  modules: {
+    NativeSampleTurboModule: {
+      type: 'NativeModule',
+      aliasMap: {},
+      enumMap: {},
+      spec: {
+        eventEmitters: [],
+        methods: [
+          {
+            name: 'getArrayBuffer',
+            optional: false,
+            typeAnnotation: {
+              type: 'FunctionTypeAnnotation',
+              returnTypeAnnotation: {
+                type: 'ArrayBufferTypeAnnotation',
+              },
+              params: [],
+            },
+          },
+          {
+            name: 'voidArrayBuffer',
+            optional: false,
+            typeAnnotation: {
+              type: 'FunctionTypeAnnotation',
+              returnTypeAnnotation: {
+                type: 'VoidTypeAnnotation',
+              },
+              params: [
+                {
+                  name: 'arg',
+                  optional: false,
+                  typeAnnotation: {
+                    type: 'ArrayBufferTypeAnnotation',
+                  },
+                },
+              ],
+            },
+          },
+          {
+            name: 'voidNullableArrayBuffer',
+            optional: false,
+            typeAnnotation: {
+              type: 'FunctionTypeAnnotation',
+              returnTypeAnnotation: {
+                type: 'VoidTypeAnnotation',
+              },
+              params: [
+                {
+                  name: 'arg',
+                  optional: false,
+                  typeAnnotation: {
+                    type: 'NullableTypeAnnotation',
+                    typeAnnotation: {
+                      type: 'ArrayBufferTypeAnnotation',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+      moduleName: 'SampleTurboModule',
+    },
+  },
+};
+
+// Promise<ArrayBuffer> is only supported by C++ (Cxx) TurboModules (see
+// throwIfUnsupportedPromiseArrayBuffer), so this fixture is excluded on both
+// Android and iOS. It keeps C++ codegen coverage for the async-return case.
+const ARRAY_BUFFER_PROMISE_NATIVE_MODULE: SchemaType = {
+  modules: {
+    NativeSampleTurboModule: {
+      type: 'NativeModule',
+      aliasMap: {},
+      enumMap: {},
+      spec: {
+        eventEmitters: [],
+        methods: [
+          {
+            name: 'promiseArrayBuffer',
+            optional: false,
+            typeAnnotation: {
+              type: 'FunctionTypeAnnotation',
+              returnTypeAnnotation: {
+                type: 'PromiseTypeAnnotation',
+                elementType: {
+                  type: 'ArrayBufferTypeAnnotation',
+                },
+              },
+              params: [],
+            },
+          },
+        ],
+      },
+      moduleName: 'SampleTurboModule',
+      excludedPlatforms: ['android', 'iOS'],
+    },
+  },
+};
+
 const SAMPLE_WITH_UPPERCASE_NAME: SchemaType = {
   modules: {
     NativeSampleTurboModule: {
@@ -2656,7 +2763,20 @@ const UNION_MODULE: SchemaType = {
               type: 'FunctionTypeAnnotation',
               returnTypeAnnotation: {
                 type: 'UnionTypeAnnotation',
-                memberType: 'ObjectTypeAnnotation',
+                types: [
+                  {
+                    type: 'ObjectTypeAnnotation',
+                    properties: [
+                      {
+                        name: 'low',
+                        optional: false,
+                        typeAnnotation: {
+                          type: 'StringTypeAnnotation',
+                        },
+                      },
+                    ],
+                  },
+                ],
               },
               params: [
                 {
@@ -2664,7 +2784,15 @@ const UNION_MODULE: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'NumberTypeAnnotation',
+                    types: [
+                      {
+                        type: 'NumberTypeAnnotation',
+                      },
+                      {
+                        type: 'NumberLiteralTypeAnnotation',
+                        value: 1,
+                      },
+                    ],
                   },
                 },
                 {
@@ -2672,7 +2800,15 @@ const UNION_MODULE: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'NumberTypeAnnotation',
+                    types: [
+                      {
+                        type: 'NumberTypeAnnotation',
+                      },
+                      {
+                        type: 'NumberLiteralTypeAnnotation',
+                        value: 2.88,
+                      },
+                    ],
                   },
                 },
                 {
@@ -2680,7 +2816,20 @@ const UNION_MODULE: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'ObjectTypeAnnotation',
+                    types: [
+                      {
+                        type: 'ObjectTypeAnnotation',
+                        properties: [
+                          {
+                            name: 'low',
+                            optional: false,
+                            typeAnnotation: {
+                              type: 'StringTypeAnnotation',
+                            },
+                          },
+                        ],
+                      },
+                    ],
                   },
                 },
                 {
@@ -2688,14 +2837,22 @@ const UNION_MODULE: SchemaType = {
                   optional: false,
                   typeAnnotation: {
                     type: 'UnionTypeAnnotation',
-                    memberType: 'StringTypeAnnotation',
+                    types: [
+                      {
+                        type: 'StringLiteralTypeAnnotation',
+                        value: 'One',
+                      },
+                      {
+                        type: 'StringTypeAnnotation',
+                      },
+                    ],
                   },
                 },
                 {
                   name: 'chooseStringLiteral',
                   optional: false,
                   typeAnnotation: {
-                    type: 'StringLiteralUnionTypeAnnotation',
+                    type: 'UnionTypeAnnotation',
                     types: [
                       {
                         type: 'StringLiteralTypeAnnotation',
@@ -2768,6 +2925,8 @@ const STRING_LITERALS: SchemaType = {
 };
 
 module.exports = {
+  array_buffer_native_module: ARRAY_BUFFER_NATIVE_MODULE,
+  array_buffer_promise_native_module: ARRAY_BUFFER_PROMISE_NATIVE_MODULE,
   complex_objects: COMPLEX_OBJECTS,
   two_modules_different_files: TWO_MODULES_DIFFERENT_FILES,
   empty_native_modules: EMPTY_NATIVE_MODULES,

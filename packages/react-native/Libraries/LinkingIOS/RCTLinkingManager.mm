@@ -8,22 +8,14 @@
 #import <React/RCTLinkingManager.h>
 
 #import <FBReactNativeSpec/FBReactNativeSpec.h>
-#import <React/RCTBridge.h>
+#import <React/RCTConvert.h>
 #import <React/RCTLog.h>
 #import <React/RCTUtils.h>
 
 #import "RCTLinkingPlugins.h"
 
 #if !TARGET_OS_OSX // [macOS]
-
 static NSString *const kOpenURLNotification = @"RCTOpenURLNotification";
-
-static void postNotificationWithURL(NSURL *URL, id sender)
-{
-  NSDictionary<NSString *, id> *payload = @{@"url" : URL.absoluteString};
-  [[NSNotificationCenter defaultCenter] postNotificationName:kOpenURLNotification object:sender userInfo:payload];
-}
-
 #else // [macOS
 
 NSString *const RCTOpenURLNotification = @"RCTOpenURLNotification";
@@ -43,19 +35,44 @@ static void postNotificationWithURL(NSString *url, id sender)
 #endif // macOS]
 
 @interface RCTLinkingManager () <NativeLinkingManagerSpec>
+
+#if !TARGET_OS_OSX // [macOS]
+/// Common logic for handling user activities originating from both AppDelegate- and SceneDelegate- lifecycle methods
++ (void)handleUserActivity:(NSUserActivity *)userActivity window:(UIWindow *)window;
+
+/// Common logic for handling user activities from AppDelegate-lifecycle methods.
++ (BOOL)handleAppDelegateURL:(NSURL *)URL app:(UIApplication *)app;
+
+/// Posts a URL notification that will be handled by the emitter to JS; this method is used to invoke instance methods
+/// of RCTLinkingManager from class methods via NSNotificationCenter.
+/// @param URL The URL to be emitted.
++ (void)postNotificationWithURL:(NSURL *)URL;
+#endif // [macOS]
+
 @end
 
 @implementation RCTLinkingManager
 
 RCT_EXPORT_MODULE()
 
+@synthesize launchOptions = _launchOptions;
+
+#if !TARGET_OS_OSX // [macOS]
++ (void)postNotificationWithURL:(NSURL *)URL
+{
+  NSDictionary<NSString *, id> *payload = @{@"url" : URL.absoluteString};
+  [[NSNotificationCenter defaultCenter] postNotificationName:kOpenURLNotification object:nil userInfo:payload];
+}
+#endif // [macOS]
+
 - (dispatch_queue_t)methodQueue
 {
   return dispatch_get_main_queue();
 }
 
-#if !TARGET_OS_OSX // [macOS]
+#pragma mark - RCTEventEmitter methods
 
+#if !TARGET_OS_OSX // [macOS]
 - (void)startObserving
 {
   [[NSNotificationCenter defaultCenter] addObserver:self
@@ -94,41 +111,173 @@ RCT_EXPORT_MODULE()
   return @[ @"url" ];
 }
 
-#if !TARGET_OS_OSX // [macOS]
+#pragma mark - JS methods
 
+#if !TARGET_OS_OSX // [macOS]
 + (BOOL)application:(UIApplication *)app
             openURL:(NSURL *)URL
             options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options
 {
-  postNotificationWithURL(URL, self);
-  return YES;
+  return [self handleAppDelegateURL:URL app:app];
 }
 
-// Corresponding api deprecated in iOS 9
 + (BOOL)application:(UIApplication *)application
               openURL:(NSURL *)URL
     sourceApplication:(NSString *)sourceApplication
            annotation:(id)annotation
 {
-  postNotificationWithURL(URL, self);
-  return YES;
+  return [self handleAppDelegateURL:URL app:application];
 }
 
 + (BOOL)application:(UIApplication *)application
     continueUserActivity:(NSUserActivity *)userActivity
       restorationHandler:(nonnull void (^)(NSArray<id<UIUserActivityRestoring>> *_Nullable))restorationHandler
 {
+  if (RCTIsSceneDelegateApp()) {
+    return NO;
+  }
+
+  [RCTLinkingManager handleUserActivity:userActivity window:RCTKeyWindow()];
+  return YES;
+}
+
+#pragma mark - SceneDelegate methods
+
++ (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)userActivity
+{
+  [RCTLinkingManager handleUserActivity:userActivity window:RCTKeyWindow()];
+}
+
++ (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)URLContexts
+{
+  if (URLContexts.count == 0) {
+    return;
+  }
+
+  NSURL *URL = URLContexts.allObjects.firstObject.URL;
+  if (URL == nil) {
+    return;
+  }
+  [RCTLinkingManager postNotificationWithURL:URL];
+}
+
+#pragma mark - Common logic methods
+
++ (void)handleUserActivity:(NSUserActivity *)userActivity window:(UIWindow *)window
+{
   // This can be nullish when launching an App Clip.
   if ([userActivity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] && userActivity.webpageURL != nil) {
-    NSDictionary *payload = @{@"url" : userActivity.webpageURL.absoluteString};
-    [[NSNotificationCenter defaultCenter] postNotificationName:kOpenURLNotification object:self userInfo:payload];
+    [RCTLinkingManager postNotificationWithURL:userActivity.webpageURL];
   }
+}
+
++ (BOOL)handleAppDelegateURL:(NSURL *)URL app:(UIApplication *)app
+{
+  if (RCTIsSceneDelegateApp()) {
+    return NO;
+  }
+
+  [RCTLinkingManager postNotificationWithURL:URL];
   return YES;
 }
 
 - (void)handleOpenURLNotification:(NSNotification *)notification
 {
   [self sendEventWithName:@"url" body:notification.userInfo];
+}
+
+- (void)openURL:(NSString *)urlString resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  NSURL *URL = [RCTConvert NSURL:urlString];
+  [RCTSharedApplication() openURL:URL
+                          options:@{}
+                completionHandler:^(BOOL success) {
+                  if (success) {
+                    resolve(@YES);
+                  } else {
+#if TARGET_OS_SIMULATOR
+                    // Simulator-specific code
+                    if ([URL.absoluteString hasPrefix:@"tel:"]) {
+                      RCTLogWarn(@"Unable to open the Phone app in the simulator for telephone URLs. URL:  %@", URL);
+                      resolve(@NO);
+                    } else {
+                      reject(RCTErrorUnspecified, [NSString stringWithFormat:@"Unable to open URL: %@", URL], nil);
+                    }
+#else
+          // Device-specific code
+          reject(RCTErrorUnspecified, [NSString stringWithFormat:@"Unable to open URL: %@", URL], nil);
+#endif
+                  }
+                }];
+}
+
+- (void)canOpenURL:(NSString *)urlString
+           resolve:(RCTPromiseResolveBlock)resolve
+            reject:(__unused RCTPromiseRejectBlock)reject
+{
+  NSURL *URL = [RCTConvert NSURL:urlString];
+  if (RCTRunningInAppExtension()) {
+    // Technically Today widgets can open urls, but supporting that would require
+    // a reference to the NSExtensionContext
+    resolve(@NO);
+    return;
+  }
+
+  // This can be expensive, so we deliberately don't call on main thread
+  BOOL canOpen = [RCTSharedApplication() canOpenURL:URL];
+  NSString *scheme = [URL scheme];
+  if (canOpen) {
+    resolve(@YES);
+  } else if (![[scheme lowercaseString] hasPrefix:@"http"] && ![[scheme lowercaseString] hasPrefix:@"https"]) {
+    // On iOS 9 and above canOpenURL returns NO without a helpful error.
+    // Check if a custom scheme is being used, and if it exists in LSApplicationQueriesSchemes
+    NSArray *querySchemes = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"LSApplicationQueriesSchemes"];
+    if (querySchemes != nil &&
+        ([querySchemes containsObject:scheme] || [querySchemes containsObject:[scheme lowercaseString]])) {
+      resolve(@NO);
+    } else {
+      reject(
+          RCTErrorUnspecified,
+          [NSString
+              stringWithFormat:@"Unable to open URL: %@. Add %@ to LSApplicationQueriesSchemes in your Info.plist.",
+                               URL,
+                               scheme],
+          nil);
+    }
+  } else {
+    resolve(@NO);
+  }
+}
+
+- (void)getInitialURL:(RCTPromiseResolveBlock)resolve reject:(__unused RCTPromiseRejectBlock)reject
+{
+  NSURL *initialURL = nil;
+#pragma clang diagnostic push // [macOS]
+#pragma clang diagnostic ignored "-Wdeprecated-declarations" // [macOS]
+  if (self.launchOptions[UIApplicationLaunchOptionsURLKey] != nullptr) {
+    initialURL = self.launchOptions[UIApplicationLaunchOptionsURLKey];
+  } else {
+    NSDictionary *userActivityDictionary = self.launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
+    if ([userActivityDictionary[UIApplicationLaunchOptionsUserActivityTypeKey] isEqual:NSUserActivityTypeBrowsingWeb]) {
+      initialURL = ((NSUserActivity *)userActivityDictionary[@"UIApplicationLaunchOptionsUserActivityKey"]).webpageURL;
+    }
+  }
+#pragma clang diagnostic pop // [macOS]
+  resolve(RCTNullIfNil(initialURL.absoluteString));
+}
+
+- (void)openSettings:(RCTPromiseResolveBlock)resolve reject:(__unused RCTPromiseRejectBlock)reject
+{
+  NSURL *url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+  [RCTSharedApplication() openURL:url
+                          options:@{}
+                completionHandler:^(BOOL success) {
+                  if (success) {
+                    resolve(nil);
+                  } else {
+                    reject(RCTErrorUnspecified, @"Unable to open app settings", nil);
+                  }
+                }];
 }
 
 #else // [macOS
@@ -164,109 +313,9 @@ RCT_EXPORT_MODULE()
   [self sendEventWithName:@"url" body:notification.userInfo];
 }
 
-#endif // macOS]
-
-#if !TARGET_OS_OSX // [macOS]
-
-RCT_EXPORT_METHOD(
-    openURL : (NSURL *)URL resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+- (void)openURL:(NSString *)urlString resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
-  [RCTSharedApplication() openURL:URL
-      options:@{}
-      completionHandler:^(BOOL success) {
-        if (success) {
-          resolve(@YES);
-        } else {
-#if TARGET_OS_SIMULATOR
-          // Simulator-specific code
-          if ([URL.absoluteString hasPrefix:@"tel:"]) {
-            RCTLogWarn(@"Unable to open the Phone app in the simulator for telephone URLs. URL:  %@", URL);
-            resolve(@NO);
-          } else {
-            reject(RCTErrorUnspecified, [NSString stringWithFormat:@"Unable to open URL: %@", URL], nil);
-          }
-#else
-          // Device-specific code
-          reject(RCTErrorUnspecified, [NSString stringWithFormat:@"Unable to open URL: %@", URL], nil);
-#endif
-        }
-      }];
-}
-
-RCT_EXPORT_METHOD(
-    canOpenURL : (NSURL *)URL resolve : (RCTPromiseResolveBlock)resolve reject : (__unused RCTPromiseRejectBlock)reject)
-{
-  if (RCTRunningInAppExtension()) {
-    // Technically Today widgets can open urls, but supporting that would require
-    // a reference to the NSExtensionContext
-    resolve(@NO);
-    return;
-  }
-
-  // This can be expensive, so we deliberately don't call on main thread
-  BOOL canOpen = [RCTSharedApplication() canOpenURL:URL];
-  NSString *scheme = [URL scheme];
-  if (canOpen) {
-    resolve(@YES);
-  } else if (![[scheme lowercaseString] hasPrefix:@"http"] && ![[scheme lowercaseString] hasPrefix:@"https"]) {
-    // On iOS 9 and above canOpenURL returns NO without a helpful error.
-    // Check if a custom scheme is being used, and if it exists in LSApplicationQueriesSchemes
-    NSArray *querySchemes = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"LSApplicationQueriesSchemes"];
-    if (querySchemes != nil &&
-        ([querySchemes containsObject:scheme] || [querySchemes containsObject:[scheme lowercaseString]])) {
-      resolve(@NO);
-    } else {
-      reject(
-          RCTErrorUnspecified,
-          [NSString
-              stringWithFormat:@"Unable to open URL: %@. Add %@ to LSApplicationQueriesSchemes in your Info.plist.",
-                               URL,
-                               scheme],
-          nil);
-    }
-  } else {
-    resolve(@NO);
-  }
-}
-
-RCT_EXPORT_METHOD(getInitialURL : (RCTPromiseResolveBlock)resolve reject : (__unused RCTPromiseRejectBlock)reject)
-{
-  NSURL *initialURL = nil;
-#pragma clang diagnostic push // [macOS]
-#pragma clang diagnostic ignored "-Wdeprecated-declarations" // [macOS]
-  if (self.bridge.launchOptions[UIApplicationLaunchOptionsURLKey] != nullptr) {
-    initialURL = self.bridge.launchOptions[UIApplicationLaunchOptionsURLKey];
-  } else {
-    NSDictionary *userActivityDictionary =
-        self.bridge.launchOptions[UIApplicationLaunchOptionsUserActivityDictionaryKey];
-    if ([userActivityDictionary[UIApplicationLaunchOptionsUserActivityTypeKey] isEqual:NSUserActivityTypeBrowsingWeb]) {
-      initialURL = ((NSUserActivity *)userActivityDictionary[@"UIApplicationLaunchOptionsUserActivityKey"]).webpageURL;
-    }
-  }
-#pragma clang diagnostic pop // [macOS]
-  resolve(RCTNullIfNil(initialURL.absoluteString));
-}
-
-RCT_EXPORT_METHOD(openSettings : (RCTPromiseResolveBlock)resolve reject : (__unused RCTPromiseRejectBlock)reject)
-{
-  NSURL *url = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
-  [RCTSharedApplication() openURL:url
-      options:@{}
-      completionHandler:^(BOOL success) {
-        if (success) {
-          resolve(nil);
-        } else {
-          reject(RCTErrorUnspecified, @"Unable to open app settings", nil);
-        }
-      }];
-}
-
-#else // [macOS
-
-RCT_EXPORT_METHOD(openURL:(NSURL *)URL
-                  resolve:(RCTPromiseResolveBlock)resolve
-                  reject:(RCTPromiseRejectBlock)reject)
-{
+  NSURL *URL = [RCTConvert NSURL:urlString];
   BOOL result = [[NSWorkspace sharedWorkspace] openURL:URL];
   if (result) {
     resolve(@YES);
@@ -275,21 +324,19 @@ RCT_EXPORT_METHOD(openURL:(NSURL *)URL
   }
 }
 
-RCT_EXPORT_METHOD(canOpenURL:(NSURL *)URL
-                  resolve:(RCTPromiseResolveBlock)resolve
-                  reject:(__unused RCTPromiseRejectBlock)reject)
+- (void)canOpenURL:(NSString *)urlString
+           resolve:(RCTPromiseResolveBlock)resolve
+            reject:(__unused RCTPromiseRejectBlock)reject
 {
   resolve(@YES);
 }
 
-RCT_EXPORT_METHOD(getInitialURL:(RCTPromiseResolveBlock)resolve
-                  reject:(__unused RCTPromiseRejectBlock)reject)
+- (void)getInitialURL:(RCTPromiseResolveBlock)resolve reject:(__unused RCTPromiseRejectBlock)reject
 {
   resolve(RCTNullIfNil(initialURL));
 }
 
-RCT_EXPORT_METHOD(openSettings:(RCTPromiseResolveBlock)resolve
-                  reject:(__unused RCTPromiseRejectBlock)reject)
+- (void)openSettings:(RCTPromiseResolveBlock)resolve reject:(__unused RCTPromiseRejectBlock)reject
 {
   // macOS doesn't have a direct equivalent of UIApplicationOpenSettingsURLString
   // Open System Preferences instead
@@ -298,13 +345,6 @@ RCT_EXPORT_METHOD(openSettings:(RCTPromiseResolveBlock)resolve
 }
 
 #endif // macOS]
-
-RCT_EXPORT_METHOD(
-    sendIntent : (NSString *)action extras : (NSArray *_Nullable)extras resolve : (RCTPromiseResolveBlock)
-        resolve reject : (RCTPromiseRejectBlock)reject)
-{
-  RCTLogError(@"Not implemented: %@", NSStringFromSelector(_cmd));
-}
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
     (const facebook::react::ObjCTurboModule::InitParams &)params

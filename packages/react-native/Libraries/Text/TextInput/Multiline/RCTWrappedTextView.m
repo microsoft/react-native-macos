@@ -12,7 +12,6 @@
 #import <React/RCTWrappedTextView.h>
 
 #import <React/RCTUITextView.h>
-#import <React/RCTTextAttributes.h>
 
 // Forwards scrollWheel: to nextResponder when the text view cannot scroll in that direction.
 @interface RCTWrappedTextScrollView : RCTUIScrollView

@@ -8,7 +8,13 @@
  * @format
  */
 
-import type {HandledKeyEvent, KeyEvent} from '../../Types/CoreEventTypes'; // [macOS]
+import type {HostInstance} from '../../../src/private/types/HostInstance';
+import type {
+  HandledKeyEvent,
+  KeyDownEvent,
+  KeyUpEvent,
+  SafeAreaInsetsChangeEvent,
+} from '../../Types/CoreEventTypes'; // [macOS] key events
 import type {ViewProps} from './ViewPropTypes';
 
 import TextAncestorContext from '../../Text/TextAncestorContext';
@@ -16,56 +22,59 @@ import ViewNativeComponent from './ViewNativeComponent';
 import * as React from 'react';
 import {use} from 'react';
 
+const warnOnRepeatedSafeAreaInsetsChanges: (
+  onSafeAreaInsetsChange: (event: SafeAreaInsetsChangeEvent) => unknown,
+) => (event: SafeAreaInsetsChangeEvent) => unknown = __DEV__
+  ? require('../../../src/private/components/view/warnOnRepeatedSafeAreaInsetsChanges')
+      .default
+  : onSafeAreaInsetsChange => onSafeAreaInsetsChange;
+
+export type ViewInstance = HostInstance;
+
 /**
- * The most fundamental component for building a UI, View is a container that
+ * The most fundamental component for building a UI. `View` is a container that
  * supports layout with flexbox, style, some touch handling, and accessibility
- * controls.
+ * controls. `View` maps directly to the native view equivalent on whatever
+ * platform React Native is running on, whether that is a `UIView`, `<div>`,
+ * `android.view`, etc. `View` is designed to be nested inside other views and
+ * can have 0 to many children of any type.
  *
  * @see https://reactnative.dev/docs/view
  */
-component View(
-  ref?: React.RefSetter<React.ElementRef<typeof ViewNativeComponent>>,
-  ...props: ViewProps
-) {
+component View(ref?: React.RefSetter<ViewInstance>, ...props: ViewProps) {
   const hasTextAncestor = use(TextAncestorContext);
 
   // [macOS
-  const _onKeyDown = (event: KeyEvent) => {
+  const onKeyDown = (event: KeyDownEvent) => {
     const keyDownEvents = props.keyDownEvents;
     if (keyDownEvents != null && !event.isPropagationStopped()) {
       const isHandled = keyDownEvents.some(
-        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
-          return (
-            event.nativeEvent.key === key &&
-            Boolean(metaKey) === event.nativeEvent.metaKey &&
-            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
-            Boolean(altKey) === event.nativeEvent.altKey &&
-            Boolean(shiftKey) === event.nativeEvent.shiftKey
-          );
-        },
+        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) =>
+          event.nativeEvent.key === key &&
+          Boolean(metaKey) === event.nativeEvent.metaKey &&
+          Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
+          Boolean(altKey) === event.nativeEvent.altKey &&
+          Boolean(shiftKey) === event.nativeEvent.shiftKey,
       );
-      if (isHandled === true) {
+      if (isHandled) {
         event.stopPropagation();
       }
     }
     props.onKeyDown?.(event);
   };
 
-  const _onKeyUp = (event: KeyEvent) => {
+  const onKeyUp = (event: KeyUpEvent) => {
     const keyUpEvents = props.keyUpEvents;
     if (keyUpEvents != null && !event.isPropagationStopped()) {
       const isHandled = keyUpEvents.some(
-        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) => {
-          return (
-            event.nativeEvent.key === key &&
-            Boolean(metaKey) === event.nativeEvent.metaKey &&
-            Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
-            Boolean(altKey) === event.nativeEvent.altKey &&
-            Boolean(shiftKey) === event.nativeEvent.shiftKey
-          );
-        },
+        ({key, metaKey, ctrlKey, altKey, shiftKey}: HandledKeyEvent) =>
+          event.nativeEvent.key === key &&
+          Boolean(metaKey) === event.nativeEvent.metaKey &&
+          Boolean(ctrlKey) === event.nativeEvent.ctrlKey &&
+          Boolean(altKey) === event.nativeEvent.altKey &&
+          Boolean(shiftKey) === event.nativeEvent.shiftKey,
       );
-      if (isHandled === true) {
+      if (isHandled) {
         event.stopPropagation();
       }
     }
@@ -84,6 +93,7 @@ component View(
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy,
     'aria-live': ariaLive,
+    'aria-modal': ariaModal,
     'aria-selected': ariaSelected,
     'aria-valuemax': ariaValueMax,
     'aria-valuemin': ariaValueMin,
@@ -94,36 +104,39 @@ component View(
     ...otherProps
   } = props;
 
-  // Since we destructured props, we can now treat it as mutable
-  const processedProps = otherProps as {...ViewProps};
+  const resolvedProps = otherProps as {...ViewProps};
 
   const parsedAriaLabelledBy = ariaLabelledBy?.split(/\s*,\s*/g);
   if (parsedAriaLabelledBy !== undefined) {
-    processedProps.accessibilityLabelledBy = parsedAriaLabelledBy;
+    resolvedProps.accessibilityLabelledBy = parsedAriaLabelledBy;
   }
 
   if (ariaLabel !== undefined) {
-    processedProps.accessibilityLabel = ariaLabel;
+    resolvedProps.accessibilityLabel = ariaLabel;
   }
 
   if (ariaLive !== undefined) {
-    processedProps.accessibilityLiveRegion =
+    resolvedProps.accessibilityLiveRegion =
       ariaLive === 'off' ? 'none' : ariaLive;
   }
 
+  if (ariaModal !== undefined) {
+    resolvedProps.accessibilityViewIsModal = ariaModal;
+  }
+
   if (ariaHidden !== undefined) {
-    processedProps.accessibilityElementsHidden = ariaHidden;
+    resolvedProps.accessibilityElementsHidden = ariaHidden;
     if (ariaHidden === true) {
-      processedProps.importantForAccessibility = 'no-hide-descendants';
+      resolvedProps.importantForAccessibility = 'no-hide-descendants';
     }
   }
 
   if (id !== undefined) {
-    processedProps.nativeID = id;
+    resolvedProps.nativeID = id;
   }
 
   if (tabIndex !== undefined) {
-    processedProps.focusable = !tabIndex;
+    resolvedProps.focusable = !tabIndex;
   }
 
   if (
@@ -134,7 +147,7 @@ component View(
     ariaExpanded != null ||
     ariaSelected != null
   ) {
-    processedProps.accessibilityState = {
+    resolvedProps.accessibilityState = {
       busy: ariaBusy ?? accessibilityState?.busy,
       checked: ariaChecked ?? accessibilityState?.checked,
       disabled: ariaDisabled ?? accessibilityState?.disabled,
@@ -150,27 +163,36 @@ component View(
     ariaValueNow != null ||
     ariaValueText != null
   ) {
-    processedProps.accessibilityValue = {
+    resolvedProps.accessibilityValue = {
       max: ariaValueMax ?? accessibilityValue?.max,
       min: ariaValueMin ?? accessibilityValue?.min,
       now: ariaValueNow ?? accessibilityValue?.now,
       text: ariaValueText ?? accessibilityValue?.text,
     };
   }
+
   // [macOS
-  if (otherProps.onKeyDown) {
-    processedProps.onKeyDown = _onKeyDown;
-  }
-  if (otherProps.onKeyUp) {
-    processedProps.onKeyUp = _onKeyUp;
+  if (resolvedProps.onKeyDown != null || resolvedProps.onKeyUp != null) {
+    resolvedProps.onKeyDown =
+      resolvedProps.onKeyDown != null ? onKeyDown : undefined;
+    resolvedProps.onKeyUp = resolvedProps.onKeyUp != null ? onKeyUp : undefined;
   }
   // macOS]
 
+  if (__DEV__) {
+    const onSafeAreaInsetsChange =
+      resolvedProps.experimental_onSafeAreaInsetsChange;
+    if (onSafeAreaInsetsChange != null) {
+      resolvedProps.experimental_onSafeAreaInsetsChange =
+        warnOnRepeatedSafeAreaInsetsChanges(onSafeAreaInsetsChange);
+    }
+  }
+
   const actualView =
     ref == null ? (
-      <ViewNativeComponent {...processedProps} />
+      <ViewNativeComponent {...resolvedProps} />
     ) : (
-      <ViewNativeComponent {...processedProps} ref={ref} />
+      <ViewNativeComponent {...resolvedProps} ref={ref} />
     );
 
   if (hasTextAncestor) {

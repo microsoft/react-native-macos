@@ -10,8 +10,8 @@
 
 import type {RootTag} from 'react-native';
 
+import NativeFantom from '../../../packages/react-native/src/private/testing/fantom/specs/NativeFantom';
 import * as React from 'react';
-import NativeFantom from 'react-native/src/private/testing/fantom/specs/NativeFantom';
 
 export type RenderOutputConfig = {
   ...FantomRenderedOutputConfig,
@@ -22,14 +22,14 @@ export type RenderOutputConfig = {
 type FantomJsonObject = {
   type: string,
   props: {[key: string]: string},
-  children: $ReadOnlyArray<FantomJsonObject | string>,
+  children: ReadonlyArray<FantomJsonObject | string>,
 };
 
-type FantomJson = FantomJsonObject | $ReadOnlyArray<FantomJsonObject>;
+type FantomJson = FantomJsonObject | ReadonlyArray<FantomJsonObject>;
 
 type FantomRenderedOutputConfig = {
   // RegExp patterns to match prop names
-  props?: $ReadOnlyArray<string>,
+  props?: ReadonlyArray<string>,
 };
 
 class FantomRenderedOutput {
@@ -133,7 +133,7 @@ export default function getFantomRenderedOutput(
 }
 
 function convertRawJsonToJSX(
-  actualJSON: FantomJsonObject | $ReadOnlyArray<FantomJsonObject>,
+  actualJSON: FantomJsonObject | ReadonlyArray<FantomJsonObject>,
 ): React.Node {
   let actualJSX;
   /* $FlowFixMe[invalid-compare] Error discovered during Constant Condition
@@ -162,7 +162,7 @@ function convertRawJsonToJSX(
 
 function createJSXElementForTestComparison(
   type: string,
-  props: mixed,
+  props: unknown,
   key?: ?string,
 ): React.Node {
   const Tag = type;

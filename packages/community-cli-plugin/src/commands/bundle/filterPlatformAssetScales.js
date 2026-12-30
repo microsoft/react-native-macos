@@ -8,14 +8,14 @@
  * @format
  */
 
-const ALLOWED_SCALES: {[key: string]: number[]} = {
+export const ALLOWED_SCALES: {[key: string]: number[]} = {
   ios: [1, 2, 3],
 };
 
 function filterPlatformAssetScales(
   platform: string,
-  scales: $ReadOnlyArray<number>,
-): $ReadOnlyArray<number> {
+  scales: ReadonlyArray<number>,
+): ReadonlyArray<number> {
   const whitelist: number[] = ALLOWED_SCALES[platform];
   if (!whitelist) {
     return scales;

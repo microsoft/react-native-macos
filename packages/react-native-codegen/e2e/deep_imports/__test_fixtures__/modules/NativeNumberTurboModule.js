@@ -8,18 +8,18 @@
  * @format
  */
 
-import type {TurboModule} from 'react-native/Libraries/TurboModule/RCTExport';
+import type {TurboModule} from 'react-native';
 
-import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry';
+import {TurboModuleRegistry} from 'react-native';
 
 export type Number = number;
 type AnotherNumber = Number;
 
 export interface Spec extends TurboModule {
-  +getNumber: (arg: number) => number;
-  +getNumberWithAlias: (arg: Number) => AnotherNumber;
+  readonly getNumber: (arg: number) => number;
+  readonly getNumberWithAlias: (arg: Number) => AnotherNumber;
 }
 
-export default (TurboModuleRegistry.getEnforcing<Spec>(
+export default TurboModuleRegistry.getEnforcing<Spec>(
   'SampleTurboModule',
-): Spec);
+) as Spec;

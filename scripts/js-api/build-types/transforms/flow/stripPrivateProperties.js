@@ -8,11 +8,11 @@
  * @format
  */
 
-import type {TransformVisitor} from 'hermes-transform';
-import type {ParseResult} from 'hermes-transform/dist/transform/parse';
-import type {TransformASTResult} from 'hermes-transform/dist/transform/transformAST';
+import type {TransformVisitor} from 'flow-transform';
+import type {ParseResult} from 'flow-transform/dist/transform/parse';
+import type {TransformASTResult} from 'flow-transform/dist/transform/transformAST';
 
-const {transformAST} = require('hermes-transform/dist/transform/transformAST');
+const {transformAST} = require('flow-transform/dist/transform/transformAST');
 
 const visitors: TransformVisitor = context => ({
   ObjectTypeProperty(node): void {
@@ -26,12 +26,18 @@ const visitors: TransformVisitor = context => ({
     }
   },
   PropertyDefinition(node): void {
-    if (node.key.type === 'Identifier' && node.key.name.startsWith('_')) {
+    if (
+      node.computed === true ||
+      (node.key.type === 'Identifier' && node.key.name.startsWith('_'))
+    ) {
       context.removeNode(node);
     }
   },
   MethodDefinition(node): void {
-    if (node.key.type === 'Identifier' && node.key.name.startsWith('_')) {
+    if (
+      node.computed === true ||
+      (node.key.type === 'Identifier' && node.key.name.startsWith('_'))
+    ) {
       context.removeNode(node);
     }
   },

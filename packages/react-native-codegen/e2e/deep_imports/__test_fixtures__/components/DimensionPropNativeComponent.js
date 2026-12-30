@@ -8,19 +8,17 @@
  * @format
  */
 
-import type {HostComponent} from 'react-native';
-import type {ViewProps} from 'react-native/Libraries/Components/View/ViewPropTypes';
-import type {DimensionValue} from 'react-native/Libraries/StyleSheet/StyleSheetTypes';
+import type {DimensionValue, HostComponent, ViewProps} from 'react-native';
 
-import codegenNativeComponent from 'react-native/Libraries/Utilities/codegenNativeComponent';
+import {codegenNativeComponent} from 'react-native';
 
-type NativeProps = $ReadOnly<{
+type NativeProps = Readonly<{
   ...ViewProps,
 
   // Props
   marginBack?: DimensionValue,
 }>;
 
-export default (codegenNativeComponent<NativeProps>(
+export default codegenNativeComponent<NativeProps>(
   'DimensionPropNativeComponentView',
-): HostComponent<NativeProps>);
+) as HostComponent<NativeProps>;
