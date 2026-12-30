@@ -41,6 +41,13 @@ static BOOL RCTUIScrollViewCanScrollBy(NSScrollView *scrollView, NSPoint step)
   return self;
 }
 
+// Overriding scrollWheel: opts a scroll view out of responsive scrolling. The override only picks
+// which view handles the event, so it stays compatible.
++ (BOOL)isCompatibleWithResponsiveScrolling
+{
+  return YES;
+}
+
 // NSScrollView keeps every scroll it's sent, even along an axis it can't scroll, so a horizontal
 // ScrollView inside a vertical one stops the outer one scrolling while the pointer is over it.
 // Pass a scroll along an axis this view doesn't scroll on to the next responder. Decide once per
