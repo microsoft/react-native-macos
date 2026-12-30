@@ -130,6 +130,7 @@ class Alert {
         undefined,
         options?.modal,
         options?.critical,
+        options?.userInterfaceStyle,
       );
       // macOS]
     } else if (Platform.OS === 'android') {
@@ -257,7 +258,16 @@ class Alert {
       // [macOS
     } else if (Platform.OS === 'macos') {
       const defaultInputs: DefaultInputsArray = [{default: defaultValue}];
-      Alert.promptMacOS(title, message, callbackOrButtons, type, defaultInputs);
+      Alert.promptMacOS(
+        title,
+        message,
+        callbackOrButtons,
+        type,
+        defaultInputs,
+        undefined,
+        undefined,
+        options?.userInterfaceStyle,
+      );
     }
     // macOS]
   }
@@ -287,6 +297,8 @@ class Alert {
    * @param critical This optional argument should be used when it's needed to
    *    warn the user about severe consequences of an impending event
    *    (such as deleting a file).
+   * @param userInterfaceStyle Draws the alert in the light or dark appearance,
+   *    instead of the app's.
    *
    * @example <caption>Example with custom buttons</caption>
    *
@@ -318,6 +330,7 @@ class Alert {
     defaultInputs?: DefaultInputsArray,
     modal?: ?boolean,
     critical?: ?boolean,
+    userInterfaceStyle?: ?('unspecified' | 'light' | 'dark'),
   ): void {
     // $FlowFixMe[unclear-type]
     let callbacks: Array<?any> = [];
@@ -345,6 +358,7 @@ class Alert {
         defaultInputs,
         modal: modal === true ? true : undefined,
         critical: critical === true ? true : undefined,
+        userInterfaceStyle: userInterfaceStyle || undefined,
       },
       (id, value) => {
         const cb = callbacks[id];
