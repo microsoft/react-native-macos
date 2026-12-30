@@ -986,6 +986,8 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 
   const auto &props = static_cast<const ScrollViewProps &>(*_props);
   _scrollView.contentOffset = RCTCGPointFromPoint(props.contentOffset);
+  // Reset zoom scale to default
+  _scrollView.zoomScale = 1.0;
   // We set the default behavior to "never" so that iOS
   // doesn't do weird things to UIScrollView insets automatically
   // and keeps it as an opt-in behavior.
@@ -1005,6 +1007,12 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
 }
 
 #if TARGET_OS_OSX // [macOS
+// NSView's tag is read-only and always -1. Native animated events, which move sticky headers, need the React tag.
+- (NSInteger)tag
+{
+  return self.reactTag.integerValue;
+}
+
 #pragma mark - NSScrollView scroll notification
 
 - (void)scrollViewDocumentViewBoundsDidChange:(__unused NSNotification *)notification

@@ -36,6 +36,8 @@
 #endif
 
 #if TARGET_OS_OSX // [macOS
+#import "RCTViewAccessibilityElement.h"
+
 #import <React/RCTCursor.h>
 #import <React/RCTViewKeyboardEvent.h>
 #import <React/RCTUtils.h>
@@ -244,11 +246,12 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
   BOOL _hasClipViewBoundsObserver;
   NSTrackingArea *_trackingArea;
   BOOL _allowsVibrancy;
+  RCTViewAccessibilityElement *_axElementDescribingSelf;
   CATransform3D _requestedTransform3D;
 #endif // macOS]
   NSMutableArray<RCTUIView *> *_reactSubviews; // [macOS]
   NSSet<NSString *> *_Nullable _propKeysManagedByAnimated_DO_NOT_USE_THIS_IS_BROKEN;
-  RCTPlatformView *_containerView; // [macOS]
+  RCTUIView *_containerView; // [macOS]
   BOOL _useCustomContainerView;
   NSMutableSet<NSString *> *_accessibilityOrderNativeIDs;
   RCTSwiftUIContainerViewWrapper *_swiftUIWrapper;
@@ -715,6 +718,10 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
       self.accessibilityElement.accessibilityExpanded = accessibilityState.expanded.value_or(false);
     }
   }
+
+  if (_axElementDescribingSelf != nil) {
+    [self updateAXElementDescribingSelfFromProps:oldViewProps toProps:newViewProps];
+  }
 #endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS]
@@ -989,6 +996,26 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
   if ([_propKeysManagedByAnimated_DO_NOT_USE_THIS_IS_BROKEN containsObject:@"opacity"]) {
     self.layer.opacity = (float)props.opacity;
   }
+
+  // Clean up box shadow layers to prevent cross-component contamination
+  if (_boxShadowLayers != nullptr) {
+    for (CALayer *boxShadowLayer = nullptr in _boxShadowLayers) {
+      [boxShadowLayer removeFromSuperlayer];
+    }
+    [_boxShadowLayers removeAllObjects];
+    _boxShadowLayers = nil;
+  }
+
+  // Clean up other visual layers
+  [_backgroundColorLayer removeFromSuperlayer];
+  _backgroundColorLayer = nil;
+  [_borderLayer removeFromSuperlayer];
+  _borderLayer = nil;
+  [_outlineLayer removeFromSuperlayer];
+  _outlineLayer = nil;
+  [_filterLayer removeFromSuperlayer];
+  _filterLayer = nil;
+  [self clearExistingBackgroundImageLayers];
 
   _propKeysManagedByAnimated_DO_NOT_USE_THIS_IS_BROKEN = nil;
   _eventEmitter.reset();
@@ -1318,7 +1345,7 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
 
   if (_useCustomContainerView) {
     if (!_containerView) {
-      _containerView = [[RCTPlatformView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
+      _containerView = [[RCTUIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
       for (RCTPlatformView *subview = nullptr in effectiveContentView.subviews) { // [macOS]
         [_containerView addSubview:subview];
       }
@@ -1832,6 +1859,18 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
   for (const auto &childId : _props->accessibilityOrder) {
     NSString *nsStringChildId = RCTNSStringFromString(childId);
 
+#if TARGET_OS_OSX // [macOS
+    if ([nsStringChildId isEqualToString:self.nativeId]) {
+      if (_axElementDescribingSelf == nil) {
+        _axElementDescribingSelf = [[RCTViewAccessibilityElement alloc] initWithView:self];
+      }
+      _axElementDescribingSelf.isAccessibilityElement = [super isAccessibilityElement];
+      [self updateAXElementDescribingSelfFromProps:*_props toProps:*_props];
+      [accessibilityElements addObject:_axElementDescribingSelf];
+      continue;
+    }
+#endif // macOS]
+
     RCTPlatformView *viewWithMatchingNativeId = [nativeIdToView objectForKey:nsStringChildId]; // [macOS]
     if (viewWithMatchingNativeId != nil) {
       [accessibilityElements addObject:viewWithMatchingNativeId];
@@ -1840,6 +1879,24 @@ static RCTBorderStyle RCTBorderStyleFromOutlineStyle(OutlineStyle outlineStyle)
 
   self.accessibilityElements = accessibilityElements;
 }
+
+#if TARGET_OS_OSX // [macOS
+// Copies the role and the states that JS provides, or just stopped providing, from the view.
+- (void)updateAXElementDescribingSelfFromProps:(const ViewProps &)oldProps toProps:(const ViewProps &)newProps
+{
+  NSView *element = self.accessibilityElement;
+  _axElementDescribingSelf.accessibilityRole = element.accessibilityRole;
+  if (RCTViewPropsProvideAccessibilityEnabled(newProps) || RCTViewPropsProvideAccessibilityEnabled(oldProps)) {
+    _axElementDescribingSelf.accessibilityEnabled = element.isAccessibilityEnabled;
+  }
+  if (RCTViewPropsProvideAccessibilitySelected(newProps) || RCTViewPropsProvideAccessibilitySelected(oldProps)) {
+    _axElementDescribingSelf.accessibilitySelected = element.isAccessibilitySelected;
+  }
+  if (RCTViewPropsProvideAccessibilityExpanded(newProps) || RCTViewPropsProvideAccessibilityExpanded(oldProps)) {
+    _axElementDescribingSelf.accessibilityExpanded = element.isAccessibilityExpanded;
+  }
+}
+#endif // macOS]
 
 + (void)collectAccessibilityElements:(RCTPlatformView *)view // [macOS]
                       intoDictionary:(NSMutableDictionary<NSString *, RCTPlatformView *> *)dict // [macOS]
@@ -2015,8 +2072,15 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
 
   NSMutableArray<UIAccessibilityCustomAction *> *customActions = [NSMutableArray array];
   for (const auto &accessibilityAction : accessibilityActions) {
+    NSString *actionName = RCTNSStringFromString(accessibilityAction.name);
+    NSString *actionLabel = actionName;
+
+    if (accessibilityAction.label.has_value()) {
+      actionLabel = RCTNSStringFromString(accessibilityAction.label.value());
+    }
+
     [customActions
-        addObject:[[UIAccessibilityCustomAction alloc] initWithName:RCTNSStringFromString(accessibilityAction.name)
+        addObject:[[UIAccessibilityCustomAction alloc] initWithName:actionLabel
                                                              target:self
                                                            selector:@selector(didActivateAccessibilityCustomAction:)]];
   }
@@ -2071,7 +2135,17 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
 - (BOOL)didActivateAccessibilityCustomAction:(UIAccessibilityCustomAction *)action
 {
   if (_eventEmitter && _props->onAccessibilityAction) {
-    _eventEmitter->onAccessibilityAction(RCTStringFromNSString(action.name));
+    // iOS defines the name as the localized label, so iterate through accessibilityActions to find the matching
+    // non-localized action name when passing to JS. This allows for standard action names across platforms.
+    NSString *actionName = action.name;
+    for (const auto &accessibilityAction : _props->accessibilityActions) {
+      if (accessibilityAction.label.has_value() &&
+          [RCTNSStringFromString(accessibilityAction.label.value()) isEqualToString:action.name]) {
+        actionName = RCTNSStringFromString(accessibilityAction.name);
+        break;
+      }
+    }
+    _eventEmitter->onAccessibilityAction(RCTStringFromNSString(actionName));
     return YES;
   } else {
     return NO;
