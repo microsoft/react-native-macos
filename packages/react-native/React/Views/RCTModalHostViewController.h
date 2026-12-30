@@ -7,17 +7,4 @@
 
 #if !TARGET_OS_OSX // [macOS]
 #import <UIKit/UIKit.h>
-
-#ifndef RCT_REMOVE_LEGACY_ARCH
-
-__attribute__((deprecated("This API will be removed along with the legacy architecture.")))
-@interface RCTModalHostViewController : UIViewController
-
-@property (nonatomic, copy) void (^boundsDidChangeBlock)(CGRect newBounds);
-
-@property (nonatomic, assign) UIInterfaceOrientationMask supportedInterfaceOrientations;
-
-@end
-#endif // RCT_REMOVE_LEGACY_ARCH
-
 #endif // [macOS]

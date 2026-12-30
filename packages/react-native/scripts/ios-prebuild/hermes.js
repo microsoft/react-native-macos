@@ -10,27 +10,41 @@
 
 const {recomposeHermesXCFramework} = require('./hermes-framework'); // [macOS]
 const {readHermesMetadata} = require('./hermes-version'); // [macOS]
-const {computeNightlyTarballURL, createLogger} = require('./utils');
-const {execSync} = require('child_process');
-const fs = require('fs');
-const path = require('path');
-const stream = require('stream');
-const {promisify} = require('util');
+const {hermesCommitAtMergeBase} = require('./microsoft-hermes'); // [macOS]
+const {
+  computeNightlyTarballURL,
+  createLogger,
+  getMavenRepositoryUrls,
+} = require('./utils');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os'); // [macOS]
+const path = require('node:path');
+const stream = require('node:stream');
+const {promisify} = require('node:util');
 
 const pipeline = promisify(stream.pipeline);
 const hermesLog = createLogger('Hermes');
+const artifactExistenceCache /*: Map<string, boolean> */ = new Map();
 
 /*::
 import type {BuildFlavor, Destination, Platform} from './types';
+type HermesSourceRevision = {|commit: string, timestamp: string|}; // [macOS]
 */
 
 /**
- * Downloads hermes artifacts from the specified version and build type. If you want to specify a specific
- * version of hermes, use the HERMES_VERSION environment variable. The path to the artifacts will be inside
- * the .build/artifacts/hermes folder, but this can be overridden by setting the HERMES_ENGINE_TARBALL_PATH
- * environment variable. If this varuable is set, the script will use the local tarball instead of downloading it.
- * [macOS] Without an override, use the selected version.properties pin. Only an explicit
- * HERMES_VERSION=nightly resolves the npm nightly tag.
+ * Downloads hermes artifacts from the specified version and build type.
+ *
+ * Version resolution (in order):
+ * 1. `HERMES_ENGINE_TARBALL_PATH` env var → use that local file directly
+ * 2. `HERMES_VERSION` env var:
+ *    - `"nightly"` or `"latest-v1"` → resolve that npm dist-tag
+ *    - any semver string → use that exact version from Maven Central
+ * 3. [macOS] Use HERMES_VERSION_NAME from version.properties, regardless of the
+ *    RN package version or RCT_HERMES_V1_ENABLED. Only selected metadata 1000.0.0
+ *    retains the source build at the React Native merge-base timestamp.
+ * The resolved version is downloaded from Maven Central (stable) or from a
+ * Maven snapshot repo as fallback.
  */
 async function prepareHermesArtifactsAsync(
   reactNativeVersion /*:string*/,
@@ -57,14 +71,24 @@ async function prepareHermesArtifactsAsync(
 
   // Only check if the artifacts folder exists if we are not using a local tarball
   if (!localPath) {
-    // Resolve the version from the environment variable or use the default version
-    // [macOS] Hermes artifacts use the selected SDK pin, not the RN version.
+    // [macOS Hermes artifacts use the selected SDK pin, not the RN version.
+    const explicitVersion = process.env.HERMES_VERSION;
     let resolvedVersion =
-      process.env.HERMES_VERSION ?? readHermesMetadata().version;
+      explicitVersion ?? readHermesMetadata('single').version;
+    // This is the 0.84 fork's source sentinel, not a rule for every RN main
+    // package. Explicit versions (including 1000.0.0) remain artifact overrides.
+    const buildFromSource =
+      explicitVersion == null && resolvedVersion === '1000.0.0';
+    // Resolve before checking the cache so an upstream rebase invalidates it.
+    // Pass this same revision to the build rather than resolving it again.
+    const sourceRevision = buildFromSource ? hermesCommitAtMergeBase() : null;
+    // macOS]
 
-    if (resolvedVersion === 'nightly') {
-      hermesLog('Using latest nightly tarball');
-      const hermesVersion = await getNightlyVersionFromNPM();
+    if (resolvedVersion === 'nightly' || resolvedVersion === 'latest-v1') {
+      // TODO: rename 'latest-v1' to 'latest' once V1 is the only Hermes on npm
+      hermesLog(`Using ${resolvedVersion} tarball`);
+      const hermesVersion =
+        await getLatestHermesVersionFromNPM(resolvedVersion);
       resolvedVersion = hermesVersion;
     }
 
@@ -72,7 +96,7 @@ async function prepareHermesArtifactsAsync(
     if (
       checkExistingVersion(
         versionFilePath,
-        resolvedVersion,
+        sourceRevision ? `source-${sourceRevision.commit}` : resolvedVersion, // [macOS]
         buildType,
         artifactsPath,
       )
@@ -80,12 +104,16 @@ async function prepareHermesArtifactsAsync(
       return artifactsPath;
     }
 
-    const sourceType = await hermesSourceType(resolvedVersion, buildType);
+    // [macOS] Do not probe Maven or resolve a nightly for the source sentinel.
+    const sourceType = buildFromSource
+      ? HermesEngineSourceTypes.BUILD_FROM_HERMES_COMMIT
+      : await hermesSourceType(resolvedVersion, buildType);
     localPath = await resolveSourceFromSourceType(
       sourceType,
       resolvedVersion,
       buildType,
       artifactsPath,
+      sourceRevision, // [macOS]
     );
   } else {
     hermesLog('Using local tarball, skipping artifacts folder check');
@@ -96,7 +124,7 @@ async function prepareHermesArtifactsAsync(
   }
 
   // Extract the tar.gz
-  execSync(`tar -xzf "${localPath}" -C "${artifactsPath}"`, {
+  execFileSync('tar', ['-xzf', localPath, '-C', artifactsPath], {
     stdio: 'inherit',
   });
   // [macOS] All-Apple prebuilds require macOS; local overrides may omit it.
@@ -113,21 +141,24 @@ async function prepareHermesArtifactsAsync(
   return artifactsPath;
 }
 
-async function getNightlyVersionFromNPM() /*: Promise<string> */ {
+async function getLatestHermesVersionFromNPM(
+  tag /*: string */,
+) /*: Promise<string> */ {
+  // TODO: rename 'latest-v1' to 'latest' once V1 is the only Hermes on npm
   const npmResponse /*: Response */ = await fetch(
-    'https://registry.npmjs.org/hermes-compiler/nightly',
+    `https://registry.npmjs.org/hermes-compiler/${tag}`,
   );
 
   if (!npmResponse.ok) {
     throw new Error(
-      `Couldn't get an answer from NPM: ${npmResponse.status} ${npmResponse.statusText}`,
+      `Couldn't get a response from NPM: ${npmResponse.status} ${npmResponse.statusText}`,
     );
   }
 
   const json = await npmResponse.json();
-  const latestNightly = json.version;
-  hermesLog(`Using version ${latestNightly}`);
-  return latestNightly;
+  const latestVersion = json.version;
+  hermesLog(`Using version ${latestVersion}`);
+  return latestVersion;
 }
 
 /*::
@@ -135,16 +166,19 @@ type HermesEngineSourceType =
   | 'local_prebuilt_tarball'
   | 'download_prebuild_tarball'
   | 'download_prebuilt_nightly_tarball'
+  | 'build_from_hermes_commit' // [macOS]
 */
 
 const HermesEngineSourceTypes /*:{
-  +DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
-  +DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball",
-  +LOCAL_PREBUILT_TARBALL: "local_prebuilt_tarball"
+  readonly BUILD_FROM_HERMES_COMMIT: "build_from_hermes_commit",
+  readonly DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
+  readonly DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball",
+  readonly LOCAL_PREBUILT_TARBALL: "local_prebuilt_tarball",
 } */ = {
   LOCAL_PREBUILT_TARBALL: 'local_prebuilt_tarball',
   DOWNLOAD_PREBUILD_TARBALL: 'download_prebuild_tarball',
   DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: 'download_prebuilt_nightly_tarball',
+  BUILD_FROM_HERMES_COMMIT: 'build_from_hermes_commit', // [macOS]
 };
 
 /**
@@ -195,16 +229,40 @@ function hermesEngineTarballEnvvarDefined() /*: boolean */ {
   return !!process.env.HERMES_ENGINE_TARBALL_PATH;
 }
 
-function getTarballUrl(
+async function getTarballUrl(
   version /*: string */,
   buildType /*: BuildFlavor */,
-) /*: string */ {
-  // You can use the `ENTERPRISE_REPOSITORY` ariable to customise the base url from which artifacts will be downloaded.
-  // The mirror's structure must be the same of the Maven repo the react-native core team publishes on Maven Central.
-  const mavenRepoUrl =
-    process.env.ENTERPRISE_REPOSITORY ?? 'https://repo1.maven.org/maven2';
+) /*: Promise<string> */ {
+  const existingUrl = await findExistingTarballUrl(version, buildType);
+  if (existingUrl != null) {
+    return existingUrl;
+  }
+
+  return getTarballUrls(version, buildType)[0];
+}
+
+async function findExistingTarballUrl(
+  version /*: string */,
+  buildType /*: BuildFlavor */,
+) /*: Promise<?string> */ {
+  const candidates = getTarballUrls(version, buildType);
+  for (const url of candidates) {
+    if (await hermesArtifactExists(url)) {
+      return url;
+    }
+  }
+  return null;
+}
+
+function getTarballUrls(
+  version /*: string */,
+  buildType /*: BuildFlavor */,
+) /*: Array<string> */ {
   const namespace = 'com/facebook/hermes';
-  return `${mavenRepoUrl}/${namespace}/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-${buildType.toLowerCase()}.tar.gz`;
+  return getMavenRepositoryUrls().map(
+    mavenRepoUrl =>
+      `${mavenRepoUrl}/${namespace}/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-${buildType.toLowerCase()}.tar.gz`,
+  );
 }
 
 async function getNightlyTarballUrl(
@@ -216,6 +274,7 @@ async function getNightlyTarballUrl(
   return await computeNightlyTarballURL(
     version,
     buildType,
+    'hermes',
     artifactCoordinate,
     artifactName,
   );
@@ -227,13 +286,21 @@ async function getNightlyTarballUrl(
 async function hermesArtifactExists(
   tarballUrl /*: string */,
 ) /*: Promise<boolean> */ {
+  const cached = artifactExistenceCache.get(tarballUrl);
+  if (cached != null) {
+    return cached;
+  }
+
   try {
     const response /*: Response */ = await fetch(tarballUrl, {
       method: 'HEAD',
     });
 
-    return response.status === 200;
+    const exists = response.status === 200;
+    artifactExistenceCache.set(tarballUrl, exists);
+    return exists;
   } catch (e) {
+    artifactExistenceCache.set(tarballUrl, false);
     return false;
   }
 }
@@ -250,8 +317,7 @@ async function hermesSourceType(
     return HermesEngineSourceTypes.LOCAL_PREBUILT_TARBALL;
   }
 
-  const tarballUrl = getTarballUrl(version, buildType);
-  if (await hermesArtifactExists(tarballUrl)) {
+  if ((await findExistingTarballUrl(version, buildType)) != null) {
     hermesLog(`Using download prebuild ${buildType} tarball`);
     return HermesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL;
   }
@@ -264,9 +330,9 @@ async function hermesSourceType(
   }
 
   hermesLog(
-    'Using download prebuild nightly tarball - this is a fallback and might not work.',
+    `No prebuilt tarball found for version ${version}. Falling back to DOWNLOAD_PREBUILD_TARBALL, which may fail.`,
   );
-  return HermesEngineSourceTypes.DOWNLOAD_PREBUILT_NIGHTLY_TARBALL;
+  return HermesEngineSourceTypes.DOWNLOAD_PREBUILD_TARBALL;
 }
 
 async function resolveSourceFromSourceType(
@@ -274,6 +340,7 @@ async function resolveSourceFromSourceType(
   version /*: string */,
   buildType /*: BuildFlavor */,
   artifactsPath /*: string*/,
+  sourceRevision /*: ?HermesSourceRevision */ = null, // [macOS]
 ) /*: Promise<string> */ {
   switch (sourceType) {
     case HermesEngineSourceTypes.LOCAL_PREBUILT_TARBALL:
@@ -282,6 +349,17 @@ async function resolveSourceFromSourceType(
       return downloadPrebuildTarball(version, buildType, artifactsPath);
     case HermesEngineSourceTypes.DOWNLOAD_PREBUILT_NIGHTLY_TARBALL:
       return downloadPrebuiltNightlyTarball(version, buildType, artifactsPath);
+    case HermesEngineSourceTypes.BUILD_FROM_HERMES_COMMIT: // [macOS]
+      if (sourceRevision != null) {
+        return buildFromHermesCommit(
+          version,
+          buildType,
+          artifactsPath,
+          sourceRevision,
+        );
+      }
+      abort('[Hermes] Missing resolved source revision');
+      return '';
     default:
       abort(
         `[Hermes] Unsupported or invalid source type provided: ${sourceType}`,
@@ -309,7 +387,7 @@ async function downloadPrebuildTarball(
   buildType /*: BuildFlavor */,
   artifactsPath /*: string*/,
 ) /*: Promise<string> */ {
-  const url = getTarballUrl(version, buildType);
+  const url = await getTarballUrl(version, buildType);
   hermesLog(`Using release tarball from URL: ${url}`);
   return downloadStableHermes(version, buildType, artifactsPath);
 }
@@ -317,7 +395,7 @@ async function downloadPrebuildTarball(
 async function downloadPrebuiltNightlyTarball(
   version /*: string */,
   buildType /*: BuildFlavor */,
-  artifactsPath /*: string*/,
+  artifactsPath /*: string */,
 ) /*: Promise<string> */ {
   const url = await getNightlyTarballUrl(version, buildType);
   hermesLog(`Using nightly tarball from URL: ${url}`);
@@ -329,7 +407,7 @@ async function downloadStableHermes(
   buildType /*: BuildFlavor */,
   artifactsPath /*: string */,
 ) /*: Promise<string> */ {
-  const tarballUrl = getTarballUrl(version, buildType);
+  const tarballUrl = await getTarballUrl(version, buildType);
   return downloadHermesTarball(tarballUrl, version, buildType, artifactsPath);
 }
 
@@ -387,6 +465,135 @@ async function downloadHermesTarball(
   }
   return destPath;
 }
+
+// [macOS
+/**
+ * Builds the 0.84 fork's selected source-only Hermes metadata.
+ * Uses the Hermes revision resolved before the cache check and provides
+ * actionable guidance for building Hermes.
+ */
+async function buildFromHermesCommit(
+  version /*: string */,
+  buildType /*: BuildFlavor */,
+  artifactsPath /*: string */,
+  sourceRevision /*: HermesSourceRevision */,
+) /*: Promise<string> */ {
+  const {commit, timestamp} = sourceRevision;
+  hermesLog(
+    `Building Hermes from source at commit ${commit} (merge base timestamp: ${timestamp})`,
+  );
+
+  const HERMES_GITHUB_URL = 'https://github.com/facebook/hermes.git';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-build-'));
+  const hermesDir = path.join(tmpDir, 'hermes');
+  const inheritStdio /*: child_process$execFileSyncOpts */ = {
+    stdio: 'inherit',
+  };
+
+  try {
+    // Clone Hermes at the identified commit using the most efficient
+    // single-fetch pattern (see https://github.com/actions/checkout)
+    hermesLog(`Cloning Hermes at commit ${commit}...`);
+    execFileSync('git', ['init', hermesDir], inheritStdio);
+    execFileSync(
+      'git',
+      ['-C', hermesDir, 'remote', 'add', 'origin', HERMES_GITHUB_URL],
+      inheritStdio,
+    );
+    execFileSync(
+      'git',
+      [
+        '-C',
+        hermesDir,
+        'fetch',
+        '--no-tags',
+        '--depth',
+        '1',
+        'origin',
+        `+${commit}:refs/remotes/origin/main`,
+      ],
+      {...inheritStdio, timeout: 300000},
+    );
+    execFileSync('git', ['-C', hermesDir, 'checkout', 'main'], inheritStdio);
+
+    const reactNativeRoot = path.resolve(__dirname, '..', '..');
+    const buildScript = path.join(
+      reactNativeRoot,
+      'sdks',
+      'hermes-engine',
+      'utils',
+      'build-ios-framework.sh',
+    );
+
+    const buildEnv /*: {[string]: string | number | void} */ = {};
+    Object.keys(process.env).forEach(key => {
+      const value = process.env[key];
+      if (value != null) {
+        buildEnv[key] = String(value);
+      }
+    });
+    buildEnv.BUILD_TYPE = buildType;
+    buildEnv.HERMES_PATH = hermesDir;
+    buildEnv.JSI_PATH = path.join(hermesDir, 'API', 'jsi');
+    buildEnv.REACT_NATIVE_PATH = reactNativeRoot;
+    // Deployment targets matching react-native-macos minimums
+    buildEnv.IOS_DEPLOYMENT_TARGET = '15.1';
+    buildEnv.MAC_DEPLOYMENT_TARGET = '14.0';
+    buildEnv.XROS_DEPLOYMENT_TARGET = '1.0';
+    buildEnv.RELEASE_VERSION = version;
+
+    hermesLog(`Building Hermes frameworks (${buildType})...`);
+    execFileSync('bash', [buildScript], {
+      ...inheritStdio,
+      cwd: hermesDir,
+      timeout: 3600000, // 60 minutes
+      env: buildEnv,
+    });
+
+    // Create tarball from the destroot (same structure as Maven artifacts)
+    const tarballName = `hermes-ios-${buildType.toLowerCase()}.tar.gz`;
+    const tarballPath = path.join(artifactsPath, tarballName);
+    hermesLog('Creating Hermes tarball from build output...');
+    execFileSync(
+      'tar',
+      ['-czf', tarballPath, '-C', hermesDir, 'destroot'],
+      inheritStdio,
+    );
+
+    hermesLog(`Hermes built from source and packaged at ${tarballPath}`);
+    return tarballPath;
+  } catch (e) {
+    // Dump CMake error logs before cleanup for debugging
+    try {
+      const cmakeErrorLog = path.join(
+        hermesDir,
+        'build_host_hermesc',
+        'CMakeFiles',
+        'CMakeError.log',
+      );
+      if (fs.existsSync(cmakeErrorLog)) {
+        hermesLog('=== CMakeError.log ===');
+        hermesLog(fs.readFileSync(cmakeErrorLog, 'utf8'));
+      }
+    } catch (_) {
+      // ignore
+    }
+
+    abort(
+      `[Hermes] Failed to build Hermes from source at commit ${commit}.\n` +
+        `Error: ${e.message}\n` +
+        `To resolve, either:\n` +
+        `  1. Set HERMES_ENGINE_TARBALL_PATH to a local Hermes tarball path\n` +
+        `  2. Set HERMES_VERSION to a Hermes version with published artifacts\n` +
+        `  3. Build Hermes manually from commit ${commit} and provide the tarball path via HERMES_ENGINE_TARBALL_PATH`,
+    );
+    return ''; // unreachable
+  } finally {
+    // Clean up
+    fs.rmSync(tmpDir, {recursive: true, force: true});
+  }
+}
+// macOS]
 
 function abort(message /*: string */) {
   hermesLog(message, 'error');

@@ -7,6 +7,7 @@
 
 package com.facebook.react.runtime
 
+import android.annotation.SuppressLint
 import android.content.res.AssetManager
 import android.view.View
 import com.facebook.common.logging.FLog
@@ -104,6 +105,13 @@ internal class ReactInstance(
   val fabricUIManager: FabricUIManager
   val javaScriptContextHolder: JavaScriptContextHolder
 
+  val nativeModules: Collection<NativeModule>
+    get() = turboModuleManager.modules
+
+  val eventDispatcher: EventDispatcher
+    /** @return The [EventDispatcher] used by [FabricUIManager] to emit UI events to JS. */
+    get() = fabricUIManager.eventDispatcher
+
   init {
     Systrace.beginSection(Systrace.TRACE_TAG_REACT, "ReactInstance.initialize")
 
@@ -111,11 +119,10 @@ internal class ReactInstance(
      * Prepare the ReactInstance by installing JSI bindings, initializing Fabric + TurboModules, and
      * loading the JS bundle.
      */
-    val spec =
-        ReactQueueConfigurationSpec(
-            MessageQueueThreadSpec.newBackgroundThreadSpec("v_native"),
-            MessageQueueThreadSpec.newBackgroundThreadSpec("v_js"),
-        )
+    val spec = ReactQueueConfigurationSpec(
+        MessageQueueThreadSpec.newBackgroundThreadSpec("v_native"),
+        MessageQueueThreadSpec.newBackgroundThreadSpec("v_js"),
+    )
     reactQueueConfiguration = ReactQueueConfigurationImpl.create(spec, exceptionHandler)
     FLog.d(TAG, "Calling initializeMessageQueueThreads()")
     context.initializeMessageQueueThreads(reactQueueConfiguration)
@@ -160,7 +167,7 @@ internal class ReactInstance(
 
     val reactPackages: MutableList<ReactPackage> = ArrayList<ReactPackage>()
     reactPackages.add(
-        CoreReactPackage(context.devSupportManager, context.defaultHardwareBackBtnHandler)
+        CoreReactPackage(context.devSupportManager, context.defaultHardwareBackBtnHandler),
     )
     if (useDevSupport) {
       reactPackages.add(DebugCorePackage())
@@ -278,16 +285,15 @@ internal class ReactInstance(
   }
 
   private inner class ReactJsExceptionHandlerImpl(
-      private val queueThreadExceptionHandler: QueueThreadExceptionHandler
+      private val queueThreadExceptionHandler: QueueThreadExceptionHandler,
   ) : ReactJsExceptionHandler {
 
     override fun reportJsException(errorMap: ProcessedError) {
       val data = StackTraceHelper.convertProcessedError(errorMap)
       try {
-        val exceptionsManager =
-            checkNotNull(
-                getNativeModule<NativeExceptionsManagerSpec>(NativeExceptionsManagerSpec.NAME)
-            )
+        val exceptionsManager = checkNotNull(
+            getNativeModule<NativeExceptionsManagerSpec>(NativeExceptionsManagerSpec.NAME),
+        )
         exceptionsManager.reportException(data)
       } catch (e: Exception) {
         // Sometimes (e.g: always with the default exception manager) the native module exceptions
@@ -327,7 +333,7 @@ internal class ReactInstance(
           override fun setSourceURLs(deviceURL: String, remoteURL: String) {
             context.sourceURL = deviceURL
           }
-        }
+        },
     )
     Systrace.endSection(Systrace.TRACE_TAG_REACT)
   }
@@ -340,9 +346,6 @@ internal class ReactInstance(
     return false
   }
 
-  val nativeModules: Collection<NativeModule>
-    get() = turboModuleManager.modules
-
   fun <T : NativeModule> getNativeModule(nativeModuleInterface: Class<T>): T? {
     val annotation = nativeModuleInterface.getAnnotation(ReactModule::class.java)
     if (annotation != null) {
@@ -351,6 +354,7 @@ internal class ReactInstance(
     return null
   }
 
+  @SuppressLint("KotlinGenericsCast")
   fun <T : NativeModule> getNativeModule(nativeModuleName: String): T? {
     synchronized(turboModuleManager) {
       @Suppress("UNCHECKED_CAST")
@@ -390,7 +394,7 @@ internal class ReactInstance(
       ReactSoftExceptionLogger.logSoftException(
           TAG,
           IllegalViewOperationException(
-              "surfaceView's is NOT equal to View.NO_ID before calling startSurface."
+              "surfaceView's is NOT equal to View.NO_ID before calling startSurface.",
           ),
       )
       view.id = View.NO_ID
@@ -452,7 +456,7 @@ internal class ReactInstance(
 
   private external fun getJavaScriptContext(): Long
 
-  external fun callFunctionOnModule(moduleName: String, methodName: String, args: NativeArray)
+  external fun callFunctionOnModule(moduleName: String, methodName: String, args: NativeArray?)
 
   private external fun registerSegmentNative(segmentId: Int, segmentPath: String)
 
@@ -467,15 +471,11 @@ internal class ReactInstance(
       ReactSoftExceptionLogger.logSoftException(
           TAG,
           ReactNoCrashSoftException(
-              "Native method handleMemoryPressureJs is called earlier than librninstance.so got ready."
+              "Native method handleMemoryPressureJs is called earlier than librninstance.so got ready.",
           ),
       )
     }
   }
-
-  val eventDispatcher: EventDispatcher
-    /** @return The [EventDispatcher] used by [FabricUIManager] to emit UI events to JS. */
-    get() = fabricUIManager.eventDispatcher
 
   fun registerSegment(segmentId: Int, path: String) {
     registerSegmentNative(segmentId, path)

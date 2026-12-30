@@ -533,7 +533,7 @@ RCT_EXPORT_MODULE()
   return items;
 }
 
-RCT_EXPORT_METHOD(show)
+- (void)show
 {
 #if !TARGET_OS_OSX // [macOS]
   if ((_actionSheet != nullptr) || RCTRunningInAppExtension() || !_devMenuEnabled) {
@@ -544,6 +544,14 @@ RCT_EXPORT_METHOD(show)
     return;
   }
 #endif // [macOS]
+
+#if TARGET_OS_OSX // [macOS
+  NSString *bridgeDescription = _bridge.bridgeDescription;
+  NSString *description =
+      bridgeDescription.length > 0 ? [NSString stringWithFormat:@"Running %@", bridgeDescription] : nil;
+  NSString *devMenuType = [self.bridge isKindOfClass:RCTBridge.class] ? @"Bridge" : @"Bridgeless";
+  NSString *devMenuTitle = [NSString stringWithFormat:@"React Native Dev Menu (%@)", devMenuType];
+#endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS]
   // On larger devices we don't have an anchor point for the action sheet
@@ -581,7 +589,8 @@ RCT_EXPORT_METHOD(show)
   [RCTPresentedViewController() presentViewController:_actionSheet animated:YES completion:nil];
 #else // [macOS
   _alert = [NSAlert new];
-  [_alert setMessageText:@"React Native Dev Menu"];
+  [_alert setMessageText:devMenuTitle];
+  [_alert setInformativeText:description];
   [_alert setAlertStyle:NSAlertStyleInformational];
 
   NSArray<RCTDevMenuItem *> *items = [self _menuItemsToPresent];
@@ -699,13 +708,13 @@ RCT_EXPORT_METHOD(show)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isShakeToShowDevMenuEnabled;
 }
 
-RCT_EXPORT_METHOD(reload)
+- (void)reload
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   RCTTriggerReloadCommandListeners(@"Unknown from JS");
 }
 
-RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
+- (void)setProfilingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled = enabled;
@@ -716,7 +725,7 @@ RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled;
 }
 
-RCT_EXPORT_METHOD(setHotLoadingEnabled : (BOOL)enabled)
+- (void)setHotLoadingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isHotLoadingEnabled = enabled;

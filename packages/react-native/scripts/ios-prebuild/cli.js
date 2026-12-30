@@ -14,7 +14,7 @@ const yargs = require('yargs');
 import type {BuildFlavor, Destination, Platform} from './types';
 */
 
-const platforms /*: $ReadOnlyArray<Platform> */ = [
+const platforms /*: ReadonlyArray<Platform> */ = [
   'ios',
   'ios-simulator',
   'macos', // [macOS]
@@ -25,7 +25,7 @@ const platforms /*: $ReadOnlyArray<Platform> */ = [
 
 // CI can't use commas in cache keys, so 'macOS,variant=Mac Catalyst' was creating troubles
 // This map that converts from platforms to valid Xcodebuild destinations.
-const platformToDestination /*: $ReadOnly<{|[Platform]: Destination|}> */ = {
+const platformToDestination /*: Readonly<{|[Platform]: Destination|}> */ = {
   ios: 'iOS',
   'ios-simulator': 'iOS Simulator',
   macos: 'macOS', // [macOS]
@@ -72,6 +72,11 @@ const cli = yargs
     describe:
       'Specify the code signing identity to use for signing the frameworks.',
   })
+  .option('require-hermes', {
+    type: 'boolean',
+    describe:
+      'Require Hermes headers when composing the ReactNativeHeaders XCFramework.',
+  })
   .help();
 
 /**
@@ -84,8 +89,9 @@ async function getCLIConfiguration() /*: Promise<?{|
     compose: boolean,
   |},
   flavor: BuildFlavor,
-  destinations: $ReadOnlyArray<Destination>,
+  destinations: ReadonlyArray<Destination>,
   identity: ?string,
+  requireHermes: boolean,
 |}> */ {
   // Run input parsing
   const argv = await cli.argv;
@@ -131,6 +137,7 @@ async function getCLIConfiguration() /*: Promise<?{|
     flavor: flavor,
     destinations: resolvedPlatforms,
     identity: argv.identity,
+    requireHermes: argv.requireHermes ?? false,
   };
 }
 

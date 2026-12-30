@@ -43,29 +43,17 @@ class GeneratePackageListTaskTest {
   }
 
   @Test
-  fun composePackageImports_withNoPackages_returnsEmpty() {
+  fun extractFqcnFromImport_withValidImport_returnsClassName() {
     val task = createTestTask<GeneratePackageListTask>()
-    val packageName = "com.facebook.react"
-    val result = task.composePackageImports(packageName, emptyMap())
-    assertThat(result).isEqualTo("")
+    val result = task.extractFqcnFromImport("import com.facebook.react.APackage;")
+    assertThat(result).isEqualTo("com.facebook.react.APackage")
   }
 
   @Test
-  fun composePackageImports_withPackages_returnsImportCorrectly() {
+  fun extractFqcnFromImport_withInvalidImport_returnsNull() {
     val task = createTestTask<GeneratePackageListTask>()
-    val packageName = "com.facebook.react"
-
-    val result = task.composePackageImports(packageName, testDependencies)
-    assertThat(result)
-        .isEqualTo(
-            """
-            // @react-native/a-package
-            import com.facebook.react.aPackage;
-            // @react-native/another-package
-            import com.facebook.react.anotherPackage;
-            """
-                .trimIndent()
-        )
+    val result = task.extractFqcnFromImport("invalid import statement")
+    assertThat(result).isNull()
   }
 
   @Test
@@ -77,7 +65,7 @@ class GeneratePackageListTaskTest {
   }
 
   @Test
-  fun composePackageInstance_withPackages_returnsImportCorrectly() {
+  fun composePackageInstance_withPackages_returnsFqcnCorrectly() {
     val task = createTestTask<GeneratePackageListTask>()
     val packageName = "com.facebook.react"
 
@@ -86,10 +74,12 @@ class GeneratePackageListTaskTest {
         .isEqualTo(
             """
             ,
-                  new APackage(),
-                  new AnotherPackage()
+                  // @react-native/a-package
+                  new com.facebook.react.APackage(),
+                  // @react-native/another-package
+                  new com.facebook.react.AnotherPackage()
             """
-                .trimIndent()
+                .trimIndent(),
         )
   }
 
@@ -149,10 +139,10 @@ class GeneratePackageListTaskTest {
                                 name = "a-dependency",
                                 platforms =
                                     ModelAutolinkingDependenciesPlatformJson(android = null),
-                            )
+                            ),
                     ),
                 project = null,
-            )
+            ),
         )
     assertThat(result)
         .isEqualTo(emptyMap<String, ModelAutolinkingDependenciesPlatformAndroidJson>())
@@ -161,13 +151,12 @@ class GeneratePackageListTaskTest {
   @Test
   fun filterAndroidPackages_withValidAndroidObject_returnsIt() {
     val task = createTestTask<GeneratePackageListTask>()
-    val android =
-        ModelAutolinkingDependenciesPlatformAndroidJson(
-            sourceDir = "./a/directory/android",
-            packageImportPath = "import com.facebook.react.aPackage;",
-            packageInstance = "new APackage()",
-            buildTypes = emptyList(),
-        )
+    val android = ModelAutolinkingDependenciesPlatformAndroidJson(
+        sourceDir = "./a/directory/android",
+        packageImportPath = "import com.facebook.react.aPackage;",
+        packageInstance = "new APackage()",
+        buildTypes = emptyList(),
+    )
 
     val result =
         task.filterAndroidPackages(
@@ -181,10 +170,10 @@ class GeneratePackageListTaskTest {
                                 name = "a-dependency",
                                 platforms =
                                     ModelAutolinkingDependenciesPlatformJson(android = android),
-                            )
+                            ),
                     ),
                 project = null,
-            )
+            ),
         )
     assertThat(result.entries.size).isEqualTo(1)
     assertThat(result["a-dependency"]).isEqualTo(android)
@@ -193,14 +182,13 @@ class GeneratePackageListTaskTest {
   @Test
   fun filterAndroidPackages_withIsPureCxxDependencyObject_returnsIt() {
     val task = createTestTask<GeneratePackageListTask>()
-    val android =
-        ModelAutolinkingDependenciesPlatformAndroidJson(
-            sourceDir = "./a/directory/android",
-            packageImportPath = "import com.facebook.react.aPackage;",
-            packageInstance = "new APackage()",
-            buildTypes = emptyList(),
-            isPureCxxDependency = true,
-        )
+    val android = ModelAutolinkingDependenciesPlatformAndroidJson(
+        sourceDir = "./a/directory/android",
+        packageImportPath = "import com.facebook.react.aPackage;",
+        packageInstance = "new APackage()",
+        buildTypes = emptyList(),
+        isPureCxxDependency = true,
+    )
 
     val result =
         task.filterAndroidPackages(
@@ -214,10 +202,10 @@ class GeneratePackageListTaskTest {
                                 name = "a-pure-cxx-dependency",
                                 platforms =
                                     ModelAutolinkingDependenciesPlatformJson(android = android),
-                            )
+                            ),
                     ),
                 project = null,
-            )
+            ),
         )
     assertThat(result)
         .isEqualTo(emptyMap<String, ModelAutolinkingDependenciesPlatformAndroidJson>())
@@ -226,10 +214,8 @@ class GeneratePackageListTaskTest {
   @Test
   fun composeFileContent_withNoPackages_returnsValidFile() {
     val task = createTestTask<GeneratePackageListTask>()
-    val packageName = "com.facebook.react"
-    val imports = task.composePackageImports(packageName, emptyMap())
-    val instance = task.composePackageInstance(packageName, emptyMap())
-    val result = task.composeFileContent(imports, instance)
+    val instance = task.composePackageInstance("com.facebook.react", emptyMap())
+    val result = task.composeFileContent(instance)
     // language=java
     assertThat(result)
         .isEqualTo(
@@ -245,8 +231,6 @@ class GeneratePackageListTaskTest {
             import com.facebook.react.shell.MainReactPackage;
             import java.util.Arrays;
             import java.util.ArrayList;
-
-
 
             @SuppressWarnings("deprecation")
             public class PackageList {
@@ -297,7 +281,7 @@ class GeneratePackageListTaskTest {
               }
             }
             """
-                .trimIndent()
+                .trimIndent(),
         )
   }
 
@@ -305,9 +289,8 @@ class GeneratePackageListTaskTest {
   fun composeFileContent_withPackages_returnsValidFile() {
     val task = createTestTask<GeneratePackageListTask>()
     val packageName = "com.facebook.react"
-    val imports = task.composePackageImports(packageName, testDependencies)
     val instance = task.composePackageInstance(packageName, testDependencies)
-    val result = task.composeFileContent(imports, instance)
+    val result = task.composeFileContent(instance)
     // language=java
     assertThat(result)
         .isEqualTo(
@@ -323,11 +306,6 @@ class GeneratePackageListTaskTest {
             import com.facebook.react.shell.MainReactPackage;
             import java.util.Arrays;
             import java.util.ArrayList;
-
-            // @react-native/a-package
-            import com.facebook.react.aPackage;
-            // @react-native/another-package
-            import com.facebook.react.anotherPackage;
 
             @SuppressWarnings("deprecation")
             public class PackageList {
@@ -374,37 +352,38 @@ class GeneratePackageListTaskTest {
               public ArrayList<ReactPackage> getPackages() {
                 return new ArrayList<>(Arrays.<ReactPackage>asList(
                   new MainReactPackage(mConfig),
-                  new APackage(),
-                  new AnotherPackage()
+                  // @react-native/a-package
+                  new com.facebook.react.APackage(),
+                  // @react-native/another-package
+                  new com.facebook.react.AnotherPackage()
                 ));
               }
             }
             """
-                .trimIndent()
+                .trimIndent(),
         )
   }
 
-  private val testDependencies =
-      mapOf(
-          "@react-native/a-package" to
-              ModelAutolinkingDependenciesPlatformAndroidJson(
-                  sourceDir = "./a/directory",
-                  packageImportPath = "import com.facebook.react.aPackage;",
-                  packageInstance = "new APackage()",
-                  buildTypes = emptyList(),
-                  libraryName = "aPackage",
-                  componentDescriptors = emptyList(),
-                  cmakeListsPath = "./a/directory/CMakeLists.txt",
-              ),
-          "@react-native/another-package" to
-              ModelAutolinkingDependenciesPlatformAndroidJson(
-                  sourceDir = "./another/directory",
-                  packageImportPath = "import com.facebook.react.anotherPackage;",
-                  packageInstance = "new AnotherPackage()",
-                  buildTypes = emptyList(),
-                  libraryName = "anotherPackage",
-                  componentDescriptors = emptyList(),
-                  cmakeListsPath = "./another/directory/CMakeLists.txt",
-              ),
-      )
+  private val testDependencies = mapOf(
+      "@react-native/a-package" to
+          ModelAutolinkingDependenciesPlatformAndroidJson(
+              sourceDir = "./a/directory",
+              packageImportPath = "import com.facebook.react.APackage;",
+              packageInstance = "new APackage()",
+              buildTypes = emptyList(),
+              libraryName = "aPackage",
+              componentDescriptors = emptyList(),
+              cmakeListsPath = "./a/directory/CMakeLists.txt",
+          ),
+      "@react-native/another-package" to
+          ModelAutolinkingDependenciesPlatformAndroidJson(
+              sourceDir = "./another/directory",
+              packageImportPath = "import com.facebook.react.AnotherPackage;",
+              packageInstance = "new AnotherPackage()",
+              buildTypes = emptyList(),
+              libraryName = "anotherPackage",
+              componentDescriptors = emptyList(),
+              cmakeListsPath = "./another/directory/CMakeLists.txt",
+          ),
+  )
 }

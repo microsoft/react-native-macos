@@ -327,8 +327,14 @@ int32_t Color::getColor() const
 
 float Color::getChannel(int channelId) const
 {
-  CGFloat rgba[4];
+  CGFloat rgba[4] = {}; // [macOS]
   RCTPlatformColor *color = (__bridge RCTPlatformColor *)getUIColor().get(); // [macOS]
+#if TARGET_OS_OSX // [macOS
+  // AppKit throws when it reads RGB components from a color that is not in an RGB color space, such as a system color.
+  if (color.type != NSColorTypeComponentBased || color.colorSpace.colorSpaceModel != NSColorSpaceModelRGB) {
+    color = [color colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]];
+  }
+#endif // macOS]
   [color getRed:&rgba[0] green:&rgba[1] blue:&rgba[2] alpha:&rgba[3]];
   return static_cast<float>(rgba[channelId]);
 }
@@ -340,7 +346,12 @@ std::size_t Color::getUIColorHash() const
 
 Color Color::createSemanticColor(std::vector<std::string> &semanticItems)
 {
-  auto semanticColor = RCTPlatformColorFromSemanticItems(semanticItems);
+  RCTPlatformColor *semanticColor = RCTPlatformColorFromSemanticItemsOrNil(semanticItems); // [macOS]
+  if (semanticColor == nil) {
+    // Undefined-color sentinel on a miss, distinct from a name that resolves to
+    // transparent (getColor() is still 0, preserving the old render).
+    return HostPlatformColor::UndefinedColor;
+  }
   return Color(wrapManagedObject(semanticColor));
 }
 

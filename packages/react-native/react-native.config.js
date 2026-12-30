@@ -14,14 +14,16 @@
 import type {Command} from '@react-native-community/cli-types';
  */
 
-// React Native shouldn't be exporting itself like this, the Community Template should be be directly
-// depending on and injecting:
+// IMPORTANT: This is a routing file only. Do NOT add new command
+// definitions or implementations here.
+//
+// New CLI commands belong in @react-native/community-cli-plugin, and
+// may (temporarily) be imported and registered here.
+//
+// Future state: The Community Template should directly depend on and inject:
 // - @react-native-community/cli-platform-android
 // - @react-native-community/cli-platform-ios
-// - @react-native/community-cli-plugin (via the @react-native/core-cli-utils package)
-// - codegen command should be inhoused into @react-native-community/cli
-//
-// This is a temporary workaround.
+// - @react-native/community-cli-plugin
 
 const verbose = Boolean(process.env.DEBUG?.includes('react-native'));
 
@@ -102,39 +104,16 @@ try {
 }
 const {
   bundleCommand,
+  codegenCommand,
+  spmCommand,
   startCommand,
 } = require('@react-native/community-cli-plugin');
 
-// macOS]
-const commands /*: Array<Command> */ = [];
-
-commands.push(bundleCommand, startCommand);
-
-const codegenCommand /*: Command */ = {
-  name: 'codegen',
-  options: [
-    {
-      name: '--path <path>',
-      description: 'Path to the React Native project root.',
-      default: process.cwd(),
-    },
-    {
-      name: '--platform <string>',
-      description:
-        'Target platform. Supported values: "android", "ios", "all".',
-      default: 'all',
-    },
-    {
-      name: '--outputPath <path>',
-      description: 'Path where generated artifacts will be output to.',
-    },
-    {
-      name: '--source <string>',
-      description: 'Whether the script is invoked from an `app` or a `library`',
-      default: 'app',
-    },
-  ],
-  func: (argv, config, args) =>
+// The upstream commands resolve their scripts from `react-native`. Run the
+// copies in this package, which support macOS.
+const macosCodegenCommand /*: Command */ = {
+  ...codegenCommand,
+  func: (_argv, _config, args) =>
     require('./scripts/codegen/generate-artifacts-executor').execute(
       args.path,
       args.platform,
@@ -143,15 +122,65 @@ const codegenCommand /*: Command */ = {
     ),
 };
 
-commands.push(codegenCommand);
+const macosSpmCommand /*: Command */ = {
+  ...spmCommand,
+  options: [
+    ...(spmCommand.options ?? []),
+    {
+      name: '--configCommand <json>',
+      description:
+        '[advanced] JSON argv array for the autolinking config command; persisted for later syncs.',
+    },
+  ],
+  func: async (argv, _config, args) => {
+    const passthrough /*: Array<string> */ = [];
+    if (argv[0] != null) {
+      passthrough.push(argv[0]);
+    }
+    const stringOpts /*: Array<[string, string]> */ = [
+      ['version', '--version'],
+      ['productName', '--product-name'],
+      ['xcodeproj', '--xcodeproj'],
+      ['artifacts', '--artifacts'],
+      ['download', '--download'],
+      ['configCommand', '--config-command'],
+    ];
+    for (const [key, flag] of stringOpts) {
+      if (args[key] != null) {
+        passthrough.push(flag, String(args[key]));
+      }
+    }
+    const boolOpts /*: Array<[string, string]> */ = [
+      ['skipCodegen', '--skip-codegen'],
+      ['deintegrate', '--deintegrate'],
+      ['yes', '--yes'],
+    ];
+    for (const [key, flag] of boolOpts) {
+      if (args[key]) {
+        passthrough.push(flag);
+      }
+    }
+    await require('./scripts/setup-apple-spm').main(passthrough);
+  },
+};
+// macOS]
+
+const commands /*: Array<Command> */ = [];
+
+commands.push(
+  bundleCommand,
+  startCommand,
+  macosSpmCommand, // [macOS]
+  macosCodegenCommand, // [macOS]
+);
 
 const config = {
   commands,
-  platforms: {} /*:: as {[string]: $ReadOnly<{
-      projectConfig: mixed,
-      dependencyConfig: mixed,
-      linkConfig?: mixed,
-      npmPackageName?: mixed,
+  platforms: {} /*:: as {[string]: Readonly<{
+      projectConfig: unknown,
+      dependencyConfig: unknown,
+      linkConfig?: unknown, // [macOS]
+      npmPackageName?: unknown, // [macOS]
     }>} */,
 };
 
@@ -186,24 +215,30 @@ if (apple) {
     linkConfig: () => {
       return {
         isInstalled: (
-          _projectConfig /*: mixed */,
-          _package /*: mixed */,
-          _dependencyConfig /*: mixed */,
+          _projectConfig /*: unknown */,
+          _package /*: unknown */,
+          _dependencyConfig /*: unknown */,
         ) => false,
         register: (
-          _package /*: mixed */,
-          _dependencyConfig /*: mixed */,
-          _obj /*: mixed */,
-          _projectConfig /*: mixed */,
+          _package /*: unknown */,
+          _dependencyConfig /*: unknown */,
+          _obj /*: unknown */,
+          _projectConfig /*: unknown */,
         ) => {},
         unregister: (
-          _package /*: mixed */,
-          _dependencyConfig /*: mixed */,
-          _projectConfig /*: mixed */,
-          _dependencyConfigs /*: mixed */,
+          _package /*: unknown */,
+          _dependencyConfig /*: unknown */,
+          _projectConfig /*: unknown */,
+          _dependencyConfigs /*: unknown */,
         ) => {},
-        copyAssets: (_assets /*: mixed */, _projectConfig /*: mixed */) => {},
-        unlinkAssets: (_assets /*: mixed */, _projectConfig /*: mixed */) => {},
+        copyAssets: (
+          _assets /*: unknown */,
+          _projectConfig /*: unknown */,
+        ) => {},
+        unlinkAssets: (
+          _assets /*: unknown */,
+          _projectConfig /*: unknown */,
+        ) => {},
       };
     },
     projectConfig: apple.getProjectConfig(macos),

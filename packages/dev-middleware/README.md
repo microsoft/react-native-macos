@@ -1,6 +1,9 @@
 # @react-native/dev-middleware
 
-![npm package](https://img.shields.io/npm/v/@react-native/dev-middleware?color=brightgreen&label=npm%20package)
+[![npm]](https://www.npmjs.com/package/@react-native/dev-middleware) [![npm downloads]](https://www.npmjs.com/package/@react-native/dev-middleware)
+
+[npm]: https://img.shields.io/npm/v/@react-native/dev-middleware.svg?color=blue
+[npm downloads]: https://img.shields.io/npm/dm/@react-native/dev-middleware.svg
 
 Dev server middleware supporting core React Native development features. This package is preconfigured in all React Native projects.
 
@@ -16,7 +19,7 @@ function myDevServerImpl(args) {
 
   const {middleware, websocketEndpoints} = createDevMiddleware({
     projectRoot: metroConfig.projectRoot,
-    serverBaseUrl: `http://${args.host}:${args.port}`,
+    serverBaseUrl: new URL(`http://${args.host}:${args.port}`),
     logger,
   });
 
@@ -94,7 +97,7 @@ React Native frameworks may pass an `unstable_experiments` option to `createDevM
 
 ### `unstable_experiments.enableStandaloneFuseboxShell`
 
-When `true`, the debugger frontend will launch in a standalone app shell (provided by the `@react-native/debugger-shell` package) rather than in a browser window. The standalone shell provides an improved experience and will become the default in a future version of React Native.
+Enables launching the debugger frontend in a standalone app shell (provided by the `@react-native/debugger-shell` package) rather than in a browser window. Since React Native 0.83 this defaults to `true`, and may be disabled by explicitly passing `false`.
 
 The shell is powered by a separate binary that is downloaded and cached in the background (immediately after the call to `createDevMiddleware`). If there is a problem downloading or invoking this binary for the first time, the debugger frontend will revert to launching in a browser window until the next time `createDevMiddleware` is called (typically, on the next dev server start).
 

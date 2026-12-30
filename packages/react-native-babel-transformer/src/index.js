@@ -16,6 +16,7 @@
 
 /*::
 import type {BabelCoreOptions, Plugins, TransformResult} from '@babel/core';
+import type {File as BabelNodeFile} from '@babel/types';
 import type {
   BabelTransformer,
   MetroBabelFileMetadata,
@@ -25,10 +26,10 @@ import type {
 const {parseSync, transformFromAstSync} = require('@babel/core');
 const {getCacheKey: getPresetCacheKey} = require('@react-native/babel-preset');
 const makeHMRConfig = require('@react-native/babel-preset/src/configs/hmr');
-const crypto = require('crypto');
-const fs = require('fs');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const nullthrows = require('nullthrows');
-const path = require('path');
 
 const cacheKeyParts = [getPresetCacheKey(), fs.readFileSync(__filename)];
 
@@ -141,6 +142,9 @@ function buildBabelConfig(
         : true,
     code: false,
     cwd: options.projectRoot,
+    envName: options.dev
+      ? 'development'
+      : process.env.BABEL_ENV || 'production',
     filename,
     highlightCode: true,
   };
@@ -183,53 +187,51 @@ const transform /*: BabelTransformer['transform'] */ = ({
   src,
   plugins,
 }) => {
-  const OLD_BABEL_ENV = process.env.BABEL_ENV;
-  process.env.BABEL_ENV = options.dev
-    ? 'development'
-    : process.env.BABEL_ENV || 'production';
+  const babelConfig /*: BabelCoreOptions */ = {
+    // ES modules require sourceType='module' but OSS may not always want that
+    sourceType: 'unambiguous',
+    ...buildBabelConfig(filename, options, plugins),
+    caller: {
+      // Varies Babel's config cache - presets will be re-initialized
+      // if they use caller information.
+      name: 'metro',
+      bundler: 'metro',
+      platform: options.platform,
+      // $FlowFixMe[prop-missing] Remove suppression after next Metro release
+      inlinePlatform: options.inlinePlatform,
+      unstable_transformProfile: options.unstable_transformProfile,
+    },
+    ast: true,
 
-  try {
-    const babelConfig /*: BabelCoreOptions */ = {
-      // ES modules require sourceType='module' but OSS may not always want that
-      sourceType: 'unambiguous',
-      ...buildBabelConfig(filename, options, plugins),
-      caller: {name: 'metro', bundler: 'metro', platform: options.platform},
-      ast: true,
+    // NOTE(EvanBacon): We split the parse/transform steps up to accommodate
+    // Hermes parsing, but this defaults to cloning the AST which increases
+    // the transformation time by a fair amount.
+    // You get this behavior by default when using Babel's `transform` method directly.
+    cloneInputAst: false,
+  };
+  const sourceAst /*: BabelNodeFile */ =
+    isTypeScriptSource(filename) ||
+    isTSXSource(filename) ||
+    !options.hermesParser
+      ? parseSync(src, babelConfig)
+      : // $FlowFixMe[incompatible-exact]
+        require('flow-parser').parse(src, {
+          babel: true,
+          reactRuntimeTarget: '19',
+          sourceType: babelConfig.sourceType,
+        });
 
-      // NOTE(EvanBacon): We split the parse/transform steps up to accommodate
-      // Hermes parsing, but this defaults to cloning the AST which increases
-      // the transformation time by a fair amount.
-      // You get this behavior by default when using Babel's `transform` method directly.
-      cloneInputAst: false,
-    };
-    const sourceAst /*: BabelNodeFile */ =
-      isTypeScriptSource(filename) ||
-      isTSXSource(filename) ||
-      !options.hermesParser
-        ? parseSync(src, babelConfig)
-        : // $FlowFixMe[incompatible-exact]
-          require('hermes-parser').parse(src, {
-            babel: true,
-            reactRuntimeTarget: '19',
-            sourceType: babelConfig.sourceType,
-          });
+  const result /*: TransformResult<MetroBabelFileMetadata> */ =
+    transformFromAstSync(sourceAst, src, babelConfig);
 
-    const result /*: TransformResult<MetroBabelFileMetadata> */ =
-      transformFromAstSync(sourceAst, src, babelConfig);
-
-    // The result from `transformFromAstSync` can be null (if the file is ignored)
-    if (!result) {
-      /* $FlowFixMe[incompatible-type] BabelTransformer specifies that the `ast` can never be null but
-       * the function returns here. Discovered when typing `BabelNode`. */
-      return {ast: null};
-    }
-
-    return {ast: nullthrows(result.ast), metadata: result.metadata};
-  } finally {
-    if (OLD_BABEL_ENV) {
-      process.env.BABEL_ENV = OLD_BABEL_ENV;
-    }
+  // The result from `transformFromAstSync` can be null (if the file is ignored)
+  if (!result) {
+    /* $FlowFixMe[incompatible-type] BabelTransformer specifies that the `ast` can never be null but
+     * the function returns here. Discovered when typing `BabelNode`. */
+    return {ast: null};
   }
+
+  return {ast: nullthrows(result.ast), metadata: result.metadata};
 };
 
 function getCacheKey() {

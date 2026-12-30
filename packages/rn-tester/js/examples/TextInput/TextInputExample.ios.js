@@ -20,7 +20,7 @@ import type {SettingChangeEvent} from 'react-native/Libraries/Components/TextInp
 import RNTesterText from '../../components/RNTesterText';
 import ExampleTextInput from './ExampleTextInput';
 import TextInputSharedExamples from './TextInputSharedExamples';
-import React from 'react';
+import * as React from 'react';
 import {useRef} from 'react';
 import {
   Alert,
@@ -126,12 +126,12 @@ class TextInputAccessoryViewChangeKeyboardExample extends React.Component<
 }
 
 class TextInputAccessoryViewDefaultDoneButtonExample extends React.Component<
-  $ReadOnly<{
+  Readonly<{
     keyboardType: KeyboardTypeOptions,
   }>,
   {text: string},
 > {
-  constructor(props: void | $ReadOnly<{keyboardType: KeyboardTypeOptions}>) {
+  constructor(props: void | Readonly<{keyboardType: KeyboardTypeOptions}>) {
     // $FlowFixMe[incompatible-type]
     super(props);
     this.state = {text: ''};
@@ -579,7 +579,7 @@ const textInputExamples: Array<RNTesterModuleExample> = [
     title: 'Colored highlight/cursor for text input',
     // [macOS
     description:
-      ('Note: On macOS, the selectionColor prop does not change the cursor color.': string),
+      'Note: On macOS, the selectionColor prop does not change the cursor color.' as string,
     // macOS]
     render: function (): React.Node {
       return (
@@ -1251,7 +1251,7 @@ if (Platform.OS === 'macos') {
       title: 'Tab stops',
       name: 'macos-tab-stops',
       description:
-        ('Each TextInput is a single Tab stop: three presses of Tab or Shift+Tab move across the row.': string),
+        'Each TextInput is a single Tab stop: three presses of Tab or Shift+Tab move across the row.' as string,
       render: function (): React.Node {
         return (
           <View style={{flexDirection: 'row', columnGap: 8}}>
@@ -1266,11 +1266,11 @@ if (Platform.OS === 'macos') {
 }
 // macOS]
 
-module.exports = ({
-  displayName: (undefined: ?string),
+module.exports = {
+  displayName: undefined as ?string,
   title: 'TextInput',
   documentationURL: 'https://reactnative.dev/docs/TextInput',
   category: 'Basic',
   description: 'Single and multi-line text inputs.',
   examples: textInputExamples,
-}: RNTesterModule);
+} as RNTesterModule;

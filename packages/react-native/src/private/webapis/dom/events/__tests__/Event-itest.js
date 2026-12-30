@@ -11,7 +11,10 @@
 import '@react-native/fantom/src/setUpDefaultReactNativeEnvironment';
 
 import Event from 'react-native/src/private/webapis/dom/events/Event';
-import {setInPassiveListenerFlag} from 'react-native/src/private/webapis/dom/events/internals/EventInternals';
+import {
+  setEventInitTimeStamp,
+  setInPassiveListenerFlag,
+} from 'react-native/src/private/webapis/dom/events/internals/EventInternals';
 
 describe('Event', () => {
   it('provides read-only constants for event phases', () => {
@@ -233,6 +236,23 @@ describe('Event', () => {
     expect(event.timeStamp).toBeLessThanOrEqual(upperBoundTimestamp);
   });
 
+  it('should use a custom timestamp when set via setEventInitTimeStamp', () => {
+    const customTimestamp = 12345.678;
+    const options = {};
+    setEventInitTimeStamp(options, customTimestamp);
+    const event = new Event('custom', options);
+
+    expect(event.timeStamp).toBe(customTimestamp);
+  });
+
+  it('should accept zero as a valid custom timestamp', () => {
+    const options = {};
+    setEventInitTimeStamp(options, 0);
+    const event = new Event('custom', options);
+
+    expect(event.timeStamp).toBe(0);
+  });
+
   describe('preventDefault', () => {
     let originalConsoleError;
     let consoleErrorMock;
@@ -292,6 +312,50 @@ describe('Event', () => {
       expect(reportedError.message).toBe(
         'Unable to preventDefault inside passive event listener invocation.',
       );
+    });
+  });
+
+  describe('cancelBubble', () => {
+    it('defaults to false', () => {
+      const event = new Event('custom');
+
+      expect(event.cancelBubble).toBe(false);
+    });
+
+    it('stops propagation when set to true', () => {
+      const event = new Event('custom');
+
+      event.cancelBubble = true;
+
+      expect(event.cancelBubble).toBe(true);
+    });
+
+    it('is a no-op when set to false', () => {
+      const event = new Event('custom');
+
+      event.cancelBubble = false;
+      expect(event.cancelBubble).toBe(false);
+
+      // Setting it back to false does not reset a previously set flag.
+      event.cancelBubble = true;
+      event.cancelBubble = false;
+      expect(event.cancelBubble).toBe(true);
+    });
+
+    it('reflects stopPropagation()', () => {
+      const event = new Event('custom');
+
+      event.stopPropagation();
+
+      expect(event.cancelBubble).toBe(true);
+    });
+
+    it('reflects stopImmediatePropagation()', () => {
+      const event = new Event('custom');
+
+      event.stopImmediatePropagation();
+
+      expect(event.cancelBubble).toBe(true);
     });
   });
 });

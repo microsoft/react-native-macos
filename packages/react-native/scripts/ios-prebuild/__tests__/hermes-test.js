@@ -12,18 +12,20 @@
 
 'use strict';
 
-jest.mock('child_process', () => ({
-  execSync: jest.fn(),
-  execFileSync: jest.fn(),
+const mockExecFileSync = jest.fn();
+const mockHermesCommitAtMergeBase = jest.fn();
+jest.mock('node:child_process', () => ({execFileSync: mockExecFileSync}));
+jest.mock('../microsoft-hermes', () => ({
+  hermesCommitAtMergeBase: mockHermesCommitAtMergeBase,
 }));
 
-const {prepareHermesArtifactsAsync} = require('../hermes');
-const {execFileSync, execSync} = require('child_process');
-const fs = require('fs');
+const {hermesCommitAtMergeBase} = require('../microsoft-hermes');
 const ini = require('ini');
-const os = require('os');
-const path = require('path');
-const {Readable} = require('stream');
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {Readable} = require('node:stream');
 
 const propertiesPath = path.resolve(
   __dirname,
@@ -38,6 +40,7 @@ const envKeys = [
   'HERMES_ENGINE_TARBALL_PATH',
   'HERMES_VERSION',
   'ENTERPRISE_REPOSITORY',
+  'RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED',
 ];
 let tmp;
 let artifacts;
@@ -49,11 +52,18 @@ let libraries;
 let standaloneMacOS;
 let includeInfo;
 
+let prepareHermesArtifactsAsync;
+
 beforeEach(() => {
+  // Each test needs an empty artifact existence cache.
+  jest.isolateModules(() => {
+    ({prepareHermesArtifactsAsync} = require('../hermes'));
+  });
   jest.useRealTimers();
   jest.clearAllMocks();
   savedEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
   envKeys.forEach(key => delete process.env[key]);
+  process.env.RCT_REACT_NATIVE_MAVEN_MIRROR_ENABLED = 'false';
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-test-'));
   artifacts = path.join(tmp, '.build/artifacts/hermes');
   versionFile = path.join(artifacts, 'version.txt');
@@ -66,6 +76,7 @@ beforeEach(() => {
   standaloneMacOS = false;
   includeInfo = true;
   jest.spyOn(process, 'cwd').mockReturnValue(tmp);
+  jest.spyOn(os, 'tmpdir').mockReturnValue(tmp);
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
     if (file === propertiesPath) {
@@ -82,24 +93,17 @@ beforeEach(() => {
     }
     return {ok: true, body: Readable.from(['mock Hermes archive'])};
   });
-  execSync.mockImplementation(() => {
-    fs.mkdirSync(framework, {recursive: true});
-    if (includeInfo) {
-      fs.writeFileSync(
-        path.join(framework, 'Info.plist'),
-        JSON.stringify({AvailableLibraries: libraries}),
-      );
-    }
-    if (standaloneMacOS) {
-      const macOSFramework = path.resolve(
-        framework,
-        '../../macosx/hermesvm.framework',
-      );
-      fs.mkdirSync(macOSFramework, {recursive: true});
-      fs.writeFileSync(path.join(macOSFramework, 'hermesvm'), 'macOS binary');
-    }
+  hermesCommitAtMergeBase.mockReturnValue({
+    commit: '0123456789abcdef0123456789abcdef01234567',
+    timestamp: '2026-01-05',
   });
   execFileSync.mockImplementation((command, args) => {
+    if (command === 'tar' && args[0] === '-czf') {
+      fs.writeFileSync(args[1], 'mock source archive');
+    }
+    if (command === 'tar' && args[0] === '-xzf') {
+      populateExtractedFramework();
+    }
     if (command === 'plutil') {
       return readFileSync(args[4], 'utf8');
     }
@@ -133,16 +137,36 @@ function releaseUrl(version, flavor = 'debug') {
   return `https://repo1.maven.org/maven2/com/facebook/hermes/hermes-ios/${version}/hermes-ios-${version}-hermes-ios-${flavor}.tar.gz`;
 }
 
+function populateExtractedFramework() {
+  fs.mkdirSync(framework, {recursive: true});
+  if (includeInfo) {
+    fs.writeFileSync(
+      path.join(framework, 'Info.plist'),
+      JSON.stringify({AvailableLibraries: libraries}),
+    );
+  }
+  if (standaloneMacOS) {
+    const macOSFramework = path.resolve(
+      framework,
+      '../../macosx/hermesvm.framework',
+    );
+    fs.mkdirSync(macOSFramework, {recursive: true});
+    fs.writeFileSync(path.join(macOSFramework, 'hermesvm'), 'macOS binary');
+  }
+}
+
 test.each(['Debug', 'Release'])(
   'uses checked-in metadata with the 1000.0.0 RN package for %s',
   async flavor => {
     properties = checkedInProperties;
     const version = metadata.HERMES_VERSION_NAME;
+    expect(version).not.toBe('1000.0.0');
     expect(await prepareHermesArtifactsAsync('1000.0.0', flavor)).toBe(
       artifacts,
     );
     const url = releaseUrl(version, flavor.toLowerCase());
     expect(global.fetch.mock.calls).toEqual([[url, {method: 'HEAD'}], [url]]);
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
     expect(readFileSync(versionFile, 'utf8')).toBe(`${version}-${flavor}`);
     expect(fs.existsSync(path.join(artifacts, 'hermes-ios.download'))).toBe(
       false,
@@ -155,18 +179,38 @@ test.each(['Debug', 'Release'])(
   },
 );
 
-test('selects V1 metadata only with flag 1', async () => {
-  properties = checkedInProperties;
-  process.env.RCT_HERMES_V1_ENABLED = '1';
-  await prepareHermesArtifactsAsync('0.83.1', 'Debug');
-  expect(global.fetch).toHaveBeenCalledWith(
-    releaseUrl(metadata.HERMES_V1_VERSION_NAME),
-  );
+test.each([undefined, '0', '1', '', 'true'])(
+  '0.87 selects the single artifact key with flag %s despite the obsolete V1 sentinel',
+  async flag => {
+    properties =
+      'HERMES_VERSION_NAME=234.5.67\nHERMES_V1_VERSION_NAME=1000.0.0';
+    if (flag != null) {
+      process.env.RCT_HERMES_V1_ENABLED = flag;
+    }
+    await prepareHermesArtifactsAsync('0.87.0', 'Debug');
+    expect(global.fetch.mock.calls).toEqual([
+      [releaseUrl('234.5.67'), {method: 'HEAD'}],
+      [releaseUrl('234.5.67')],
+    ]);
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
+  },
+);
+
+test('flag 0 uses the single key without a second metadata key', async () => {
+  process.env.RCT_HERMES_V1_ENABLED = '0';
+  properties = 'HERMES_VERSION_NAME=123.4.56';
+  await prepareHermesArtifactsAsync('0.87.0', 'Debug');
+  expect(global.fetch.mock.calls).toEqual([
+    [releaseUrl('123.4.56'), {method: 'HEAD'}],
+    [releaseUrl('123.4.56')],
+  ]);
+  expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
 });
 
 test.each([
   '',
-  'HERMES_VERSION_NAME=^1.2.3',
+  'HERMES_VERSION_NAME=^1.2.3\nHERMES_V1_VERSION_NAME=123.4.56',
+  'HERMES_V1_VERSION_NAME=123.4.56',
   Object.assign(new Error('missing version.properties'), {code: 'ENOENT'}),
 ])(
   'fails invalid or missing metadata before network or extraction: %s',
@@ -176,28 +220,34 @@ test.each([
       prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
     ).rejects.toThrow();
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(execSync).not.toHaveBeenCalled();
+    expect(execFileSync).not.toHaveBeenCalled();
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
   },
 );
 
-test('local tarball overrides invalid metadata and explicit nightly', async () => {
-  const tarball = path.join(tmp, 'local hermes.tar.gz');
-  fs.writeFileSync(tarball, 'local archive');
-  fs.mkdirSync(artifacts, {recursive: true});
-  fs.writeFileSync(versionFile, 'old-version');
-  process.env.HERMES_ENGINE_TARBALL_PATH = tarball;
-  process.env.HERMES_VERSION = 'nightly';
-  properties = '';
-  await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(execSync).toHaveBeenCalledWith(
-    `tar -xzf "${tarball}" -C "${artifacts}"`,
-    {stdio: 'inherit'},
-  );
-  expect(fs.existsSync(tarball)).toBe(true);
-  expect(fs.existsSync(versionFile)).toBe(false);
-  expect(fs.readFileSync).not.toHaveBeenCalledWith(propertiesPath, 'utf8');
-  expect(global.fetch).not.toHaveBeenCalled();
-});
+test.each(['nightly', 'latest-v1'])(
+  'local tarball overrides invalid metadata and explicit %s',
+  async tag => {
+    const tarball = path.join(tmp, 'local hermes.tar.gz');
+    fs.writeFileSync(tarball, 'local archive');
+    fs.mkdirSync(artifacts, {recursive: true});
+    fs.writeFileSync(versionFile, 'old-version');
+    process.env.HERMES_ENGINE_TARBALL_PATH = tarball;
+    process.env.HERMES_VERSION = tag;
+    properties = '';
+    await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
+    expect(execFileSync).toHaveBeenCalledWith(
+      'tar',
+      ['-xzf', tarball, '-C', artifacts],
+      {stdio: 'inherit'},
+    );
+    expect(fs.existsSync(tarball)).toBe(true);
+    expect(fs.existsSync(versionFile)).toBe(false);
+    expect(fs.readFileSync).not.toHaveBeenCalledWith(propertiesPath, 'utf8');
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
+  },
+);
 
 test.each(['123.4.56', '1000.0.0'])(
   'explicit version %s bypasses metadata',
@@ -210,53 +260,76 @@ test.each(['123.4.56', '1000.0.0'])(
       [releaseUrl(version)],
     ]);
     expect(fs.readFileSync).not.toHaveBeenCalledWith(propertiesPath, 'utf8');
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
   },
 );
 
-test('only explicit nightly resolves the npm tag', async () => {
-  process.env.HERMES_VERSION = 'nightly';
-  properties = '';
-  global.fetch.mockResolvedValueOnce({
-    ok: true,
-    json: async () => ({version: '123.4.57'}),
-  });
-  await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
-    ['https://registry.npmjs.org/hermes-compiler/nightly'],
-    [releaseUrl('123.4.57'), {method: 'HEAD'}],
-    [releaseUrl('123.4.57')],
-  ]);
-});
+test.each(['nightly', 'latest-v1'])(
+  'explicit %s resolves the npm tag',
+  async tag => {
+    process.env.HERMES_VERSION = tag;
+    properties = '';
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({version: '123.4.57'}),
+    });
+    await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
+    expect(global.fetch.mock.calls).toEqual([
+      [`https://registry.npmjs.org/hermes-compiler/${tag}`],
+      [releaseUrl('123.4.57'), {method: 'HEAD'}],
+      [releaseUrl('123.4.57')],
+    ]);
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
+  },
+);
 
-test('an explicit nightly lookup failure does not use the default pin', async () => {
-  process.env.HERMES_VERSION = 'nightly';
-  global.fetch.mockResolvedValue({
-    ok: false,
-    status: 503,
-    statusText: 'Unavailable',
-  });
-  await expect(
-    prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
-  ).rejects.toThrow("Couldn't get an answer from NPM: 503 Unavailable");
-  expect(global.fetch.mock.calls).toEqual([
-    ['https://registry.npmjs.org/hermes-compiler/nightly'],
-  ]);
-  expect(execSync).not.toHaveBeenCalled();
-});
+test.each(['nightly', 'latest-v1'])(
+  'an explicit %s lookup failure does not use the default pin',
+  async tag => {
+    process.env.HERMES_VERSION = tag;
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 503,
+      statusText: 'Unavailable',
+    });
+    await expect(
+      prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
+    ).rejects.toThrow("Couldn't get a response from NPM: 503 Unavailable");
+    expect(global.fetch.mock.calls).toEqual([
+      [`https://registry.npmjs.org/hermes-compiler/${tag}`],
+    ]);
+    expect(execFileSync).not.toHaveBeenCalled();
+    expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
+  },
+);
 
-test('main does not infer a source exception from selected metadata 1000.0.0', async () => {
+test('only selected metadata 1000.0.0 enables the retained source exception', async () => {
   properties = 'HERMES_VERSION_NAME=1000.0.0';
-  await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-  expect(global.fetch.mock.calls).toEqual([
-    [releaseUrl('1000.0.0'), {method: 'HEAD'}],
-    [releaseUrl('1000.0.0')],
-  ]);
+  expect(await prepareHermesArtifactsAsync('0.87.0', 'Debug')).toBe(artifacts);
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(hermesCommitAtMergeBase).toHaveBeenCalledTimes(1);
+  expect(hermesCommitAtMergeBase).toHaveBeenCalledWith();
+  expect(execFileSync).toHaveBeenCalledWith(
+    'bash',
+    [expect.stringContaining('build-ios-framework.sh')],
+    expect.objectContaining({
+      env: expect.objectContaining({
+        BUILD_TYPE: 'Debug',
+        RELEASE_VERSION: '1000.0.0',
+      }),
+    }),
+  );
+  expect(readFileSync(versionFile, 'utf8')).toBe(
+    'source-0123456789abcdef0123456789abcdef01234567-Debug',
+  );
+  expect(fs.existsSync(framework)).toBe(true);
 });
 
 test('uses the selected pin for snapshot metadata and download', async () => {
+  properties = 'HERMES_VERSION_NAME=234.5.67';
   const base =
-    'https://central.sonatype.com/repository/maven-snapshots/com/facebook/hermes/hermes-ios/123.4.56-SNAPSHOT';
-  const url = `${base}/hermes-ios-123.4.56-20260101.010203-4-hermes-ios-debug.tar.gz`;
+    'https://central.sonatype.com/repository/maven-snapshots/com/facebook/hermes/hermes-ios/234.5.67-SNAPSHOT';
+  const url = `${base}/hermes-ios-234.5.67-20260101.010203-4-hermes-ios-debug.tar.gz`;
   global.fetch.mockImplementation(async (target, options) => {
     if (target.endsWith('/maven-metadata.xml')) {
       return {
@@ -272,7 +345,7 @@ test('uses the selected pin for snapshot metadata and download', async () => {
   });
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
   expect(global.fetch.mock.calls).toEqual([
-    [releaseUrl('123.4.56'), {method: 'HEAD'}],
+    [releaseUrl('234.5.67'), {method: 'HEAD'}],
     [`${base}/maven-metadata.xml`],
     [url, {method: 'HEAD'}],
     [`${base}/maven-metadata.xml`],
@@ -291,21 +364,28 @@ test('preserves the enterprise repository override', async () => {
   );
 });
 
-test('reuses only the matching Hermes version, flag and flavor cache', async () => {
+test('the cache respects the single pin and flavor but ignores the obsolete flag', async () => {
   await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
   global.fetch.mockClear();
-  execSync.mockClear();
+  execFileSync.mockClear();
   await prepareHermesArtifactsAsync('0.83.1', 'Debug');
   expect(global.fetch).not.toHaveBeenCalled();
-  expect(execSync).not.toHaveBeenCalled();
-  properties = 'HERMES_VERSION_NAME=123.4.58\nHERMES_V1_VERSION_NAME=234.5.67';
+  expect(execFileSync.mock.calls.map(([command]) => command)).toEqual([
+    'plutil',
+  ]);
+  properties = 'HERMES_VERSION_NAME=234.5.68\nHERMES_V1_VERSION_NAME=123.4.56';
   await prepareHermesArtifactsAsync('0.83.1', 'Debug');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('123.4.58'));
+  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('234.5.68'));
   await prepareHermesArtifactsAsync('0.83.1', 'Release');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('123.4.58', 'release'));
-  process.env.RCT_HERMES_V1_ENABLED = '1';
+  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('234.5.68', 'release'));
+  global.fetch.mockClear();
+  execFileSync.mockClear();
+  process.env.RCT_HERMES_V1_ENABLED = '0';
   await prepareHermesArtifactsAsync('0.83.1', 'Release');
-  expect(global.fetch).toHaveBeenCalledWith(releaseUrl('234.5.67', 'release'));
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(execFileSync.mock.calls.map(([command]) => command)).toEqual([
+    'plutil',
+  ]);
 });
 
 test('unavailable artifacts fail without an npm or source fallback', async () => {
@@ -317,7 +397,8 @@ test('unavailable artifacts fail without an npm or source fallback', async () =>
   await expect(
     prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
   ).rejects.toThrow('Failed to download: 404 Not Found');
-  expect(execSync).not.toHaveBeenCalled();
+  expect(execFileSync).not.toHaveBeenCalled();
+  expect(hermesCommitAtMergeBase).not.toHaveBeenCalled();
   expect(global.fetch.mock.calls.some(([url]) => url.includes('npmjs'))).toBe(
     false,
   );
@@ -342,9 +423,8 @@ describe('macOS slice capabilities', () => {
         process.env.HERMES_ENGINE_TARBALL_PATH = path.join(tmp, 'local.tar.gz');
       }
       if (source === 'cache') {
-        execSync(); // Populate the old extracted layout without recomposition.
+        populateExtractedFramework();
         fs.writeFileSync(versionFile, '123.4.56-Debug');
-        execSync.mockClear();
       }
       await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
       expect(execFileSync).toHaveBeenCalledWith(
@@ -360,7 +440,9 @@ describe('macOS slice capabilities', () => {
         expect(global.fetch).not.toHaveBeenCalled();
       }
       if (source === 'cache') {
-        expect(execSync).not.toHaveBeenCalled();
+        expect(
+          execFileSync.mock.calls.some(([command]) => command === 'tar'),
+        ).toBe(false);
       }
     },
   );
@@ -369,8 +451,8 @@ describe('macOS slice capabilities', () => {
     libraries.push({SupportedPlatform: 'macos'});
     await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
     await prepareHermesArtifactsAsync('1000.0.0', 'Debug');
-    expect(execSync).toHaveBeenCalledTimes(1);
     expect(execFileSync.mock.calls.map(([command]) => command)).toEqual([
+      'tar',
       'plutil',
       'plutil',
     ]);
@@ -384,12 +466,14 @@ describe('macOS slice capabilities', () => {
         prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
       ).rejects.toThrow('Cannot prepare required macOS slice: missing');
       global.fetch.mockClear();
-      execSync.mockClear();
+      execFileSync.mockClear();
       await expect(
         prepareHermesArtifactsAsync('1000.0.0', 'Debug'),
       ).rejects.toThrow('Cannot prepare required macOS slice: missing');
       expect(global.fetch).not.toHaveBeenCalled();
-      expect(execSync).not.toHaveBeenCalled();
+      expect(
+        execFileSync.mock.calls.some(([command]) => command === 'tar'),
+      ).toBe(false);
     },
   );
 

@@ -21,7 +21,6 @@
 #import "RCTI18nUtil.h"
 #import "RCTLocalizedString.h"
 #import "RCTLog.h"
-#import "RCTRootContentView.h" // [macOS]
 #import "RCTViewUtils.h"
 #import "UIView+React.h"
 #import "RCTViewKeyboardEvent.h"
@@ -106,17 +105,25 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   NSMutableString *str = nil;
   for (RCTUIView *subview in view.subviews) { // [macOS]
 #if !TARGET_OS_OSX // [macOS]
+    // Skip subviews that have accessibilityElementsHidden set to YES
+    if (subview.accessibilityElementsHidden) {
+      continue;
+    }
     NSString *label = subview.accessibilityLabel;
 #else // [macOS
     NSString *label;
+#ifndef RCT_REMOVE_LEGACY_ARCH
     // React-RCTText depends on React-Core, so resolve its optional class without a link dependency.
     if ([subview isKindOfClass:NSClassFromString(@"RCTTextView")]) {
       // on macOS VoiceOver a text element will always have its accessibilityValue read, but will only read it's accessibilityLabel if it's value is set.
       // the macOS RCTTextView accessibilityValue will return its accessibilityLabel if set otherwise return its text.
       label = subview.accessibilityValue;
     } else {
+#endif // RCT_REMOVE_LEGACY_ARCH
       label = subview.accessibilityLabel;
+#ifndef RCT_REMOVE_LEGACY_ARCH
     }
+#endif // RCT_REMOVE_LEGACY_ARCH
 #endif // macOS]
     if (!label) {
       label = RCTRecursiveAccessibilityLabel(subview);
@@ -997,6 +1004,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
 
   return YES;
 }
+// macOS]
 
 #if !TARGET_OS_OSX // [macOS]
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection
@@ -1334,8 +1342,8 @@ static void RCTUpdateShadowPathForView(RCTView *view)
 
 static void RCTUpdateHoverStyleForView(RCTView *view)
 {
-#if !TARGET_OS_OSX // [macOS]
-#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 170000 /* __IPHONE_17_0 */
+#if !TARGET_OS_TV && defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && \
+    __IPHONE_OS_VERSION_MAX_ALLOWED >= 170000 /* __IPHONE_17_0 */
   if (@available(iOS 17.0, *)) {
     UIHoverStyle *hoverStyle = nil;
     if ([view cursor] == RCTCursorPointer) {
@@ -1358,7 +1366,6 @@ static void RCTUpdateHoverStyleForView(RCTView *view)
     [view setHoverStyle:hoverStyle];
   }
 #endif
-#endif // [macOS]
 }
 
 - (void)updateClippingForLayer:(CALayer *)layer

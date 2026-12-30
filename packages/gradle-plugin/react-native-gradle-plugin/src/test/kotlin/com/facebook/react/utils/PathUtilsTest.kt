@@ -14,6 +14,7 @@ import com.facebook.react.tests.OsRule
 import com.facebook.react.tests.WithOs
 import java.io.File
 import org.assertj.core.api.Assertions.assertThat
+import org.gradle.process.ProcessExecutionException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -99,7 +100,7 @@ class PathUtilsTest {
     assertThat(actual.readText()).isEqualTo("<!-- nothing to see here -->")
   }
 
-  @Test(expected = IllegalStateException::class)
+  @Test(expected = ProcessExecutionException::class)
   fun detectedCliPath_failsIfNotFound() {
     val project = ProjectBuilder.builder().build()
     val extension = TestReactExtension(project)
@@ -147,7 +148,7 @@ class PathUtilsTest {
     tempFolder.newFolder("node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/")
     val expected =
         tempFolder.newFile(
-            "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc"
+            "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc",
         )
 
     assertThat(detectOSAwareHermesCommand(tempFolder.root, "")).isEqualTo(expected.toString())
@@ -190,7 +191,7 @@ class PathUtilsTest {
     tempFolder.newFolder("node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/")
     val expected =
         tempFolder.newFile(
-            "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc"
+            "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc",
         )
     tempFolder.newFolder("node_modules/react-native/sdks/hermesc/osx-bin/")
     tempFolder.newFile("node_modules/react-native/sdks/hermesc/osx-bin/hermesc")
@@ -205,7 +206,7 @@ class PathUtilsTest {
             File(
                 tempFolder.root,
                 "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc",
-            )
+            ),
         )
   }
 
@@ -217,7 +218,7 @@ class PathUtilsTest {
             File(
                 tempFolder.root,
                 "node_modules/react-native/ReactAndroid/hermes-engine/build/hermes/bin/hermesc.exe",
-            )
+            ),
         )
   }
 
@@ -315,7 +316,7 @@ class PathUtilsTest {
             "codegenConfig": {}
           }
           """
-              .trimIndent()
+              .trimIndent(),
       )
     }
     val project = ProjectBuilder.builder().withProjectDir(moduleFolder).build()

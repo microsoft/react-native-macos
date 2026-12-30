@@ -7,7 +7,9 @@
 
 #import <React/RCTUIKit.h> // [macOS]
 
+#if !TARGET_OS_OSX // [macOS] Main.storyboard creates the macOS app delegate
 #import "AppDelegate.h"
+#endif // [macOS]
 
 #if !TARGET_OS_OSX // [macOS]
 int main(int argc, char *argv[])

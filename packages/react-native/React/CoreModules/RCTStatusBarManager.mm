@@ -98,7 +98,7 @@ RCT_EXPORT_MODULE()
 
 - (void)startObserving
 {
-#if TARGET_OS_IOS // [visionOS]
+#if TARGET_OS_IOS // [macOS] [visionOS]
   NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -110,8 +110,8 @@ RCT_EXPORT_MODULE()
          selector:@selector(applicationWillChangeStatusBarFrame:)
              name:UIApplicationWillChangeStatusBarFrameNotification
            object:nil];
-#endif // [visionOS]
 #pragma clang diagnostic pop
+#endif // [macOS] [visionOS]
 }
 
 - (void)stopObserving
@@ -121,7 +121,7 @@ RCT_EXPORT_MODULE()
 
 - (void)emitEvent:(NSString *)eventName forNotification:(NSNotification *)notification
 {
-#if TARGET_OS_IOS // [visionOS]
+#if TARGET_OS_IOS // [macOS] [visionOS]
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
   CGRect frame = [notification.userInfo[UIApplicationStatusBarFrameUserInfoKey] CGRectValue];
@@ -135,7 +135,7 @@ RCT_EXPORT_MODULE()
     },
   };
   [self sendEventWithName:eventName body:event];
-#endif // [visionOS]
+#endif // [macOS] [visionOS]
 }
 
 - (void)applicationDidChangeStatusBarFrame:(NSNotification *)notification
@@ -148,7 +148,7 @@ RCT_EXPORT_MODULE()
   [self emitEvent:kStatusBarFrameWillChange forNotification:notification];
 }
 
-RCT_EXPORT_METHOD(getHeight : (RCTResponseSenderBlock)callback)
+- (void)getHeight:(RCTResponseSenderBlock)callback
 {
 #if !TARGET_OS_OSX // [macOS]
 #if !TARGET_OS_VISION // [visionOS]
@@ -167,14 +167,14 @@ RCT_EXPORT_METHOD(getHeight : (RCTResponseSenderBlock)callback)
 #endif // macOS]
 }
 
-RCT_EXPORT_METHOD(setStyle : (NSString *)style animated : (BOOL)animated)
+- (void)setStyle:(NSString *)style animated:(BOOL)animated
 {
 #if TARGET_OS_IOS // [macOS] [visionOS]
   dispatch_async(dispatch_get_main_queue(), ^{
     UIStatusBarStyle statusBarStyle = [RCTConvert UIStatusBarStyle:style];
     if (RCTViewControllerBasedStatusBarAppearance()) {
-      RCTLogError(@"RCTStatusBarManager module requires that the \
-                UIViewControllerBasedStatusBarAppearance key in the Info.plist is set to NO");
+      RCTLogWarn(@"RCTStatusBarManager is a no-op when \
+                UIViewControllerBasedStatusBarAppearance is YES; set the status bar from your view controller instead");
     } else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -185,14 +185,14 @@ RCT_EXPORT_METHOD(setStyle : (NSString *)style animated : (BOOL)animated)
 #endif // [macOS] [visionOS]
 }
 
-RCT_EXPORT_METHOD(setHidden : (BOOL)hidden withAnimation : (NSString *)withAnimation)
+- (void)setHidden:(BOOL)hidden withAnimation:(NSString *)withAnimation
 {
 #if TARGET_OS_IOS // [macOS] [visionOS]
   dispatch_async(dispatch_get_main_queue(), ^{
     UIStatusBarAnimation animation = [RCTConvert UIStatusBarAnimation:withAnimation];
     if (RCTViewControllerBasedStatusBarAppearance()) {
-      RCTLogError(@"RCTStatusBarManager module requires that the \
-                UIViewControllerBasedStatusBarAppearance key in the Info.plist is set to NO");
+      RCTLogWarn(@"RCTStatusBarManager is a no-op when \
+                UIViewControllerBasedStatusBarAppearance is YES; set the status bar from your view controller instead");
     } else {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -203,19 +203,6 @@ RCT_EXPORT_METHOD(setHidden : (BOOL)hidden withAnimation : (NSString *)withAnima
 #endif // [macOS] [visionOS]
 }
 
-RCT_EXPORT_METHOD(setNetworkActivityIndicatorVisible : (BOOL)visible)
-{
-#if TARGET_OS_IOS // [visionOS]
-  dispatch_async(dispatch_get_main_queue(), ^{
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    // This is no longer supported in iOS 13 and later. We will remove this method in a future release.
-    RCTSharedApplication().networkActivityIndicatorVisible = visible;
-#pragma clang diagnostic pop
-  });
-#endif // [visionOS]
-}
-
 - (facebook::react::ModuleConstants<JS::NativeStatusBarManagerIOS::Constants>)getConstants
 {
   return _constants;
@@ -223,7 +210,7 @@ RCT_EXPORT_METHOD(setNetworkActivityIndicatorVisible : (BOOL)visible)
 
 - (facebook::react::ModuleConstants<JS::NativeStatusBarManagerIOS::Constants>)constantsToExport
 {
-  return (facebook::react::ModuleConstants<JS::NativeStatusBarManagerIOS::Constants>)[self getConstants];
+  return [self getConstants];
 }
 
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:

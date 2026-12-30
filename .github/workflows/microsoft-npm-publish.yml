@@ -3,7 +3,7 @@ name: Changesets
 on:
   push:
     branches:
-      - "*-stable"
+      - '*-stable'
   workflow_dispatch:
 
 # recommended: reset permissions and explicitly specify for each job
@@ -58,7 +58,7 @@ jobs:
 
       - name: Install dependencies
         run: yarn install --immutable
-  
+
       - name: Verify release config
         id: configure-publish
         run: node .ado/scripts/configure-publish.mts --verbose
@@ -102,10 +102,13 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      - name: Build generated types
+        run: yarn build-types --skip-snapshot
+
       - name: Verify release config
         id: configure-publish
         run: node .ado/scripts/configure-publish.mts --verbose
-  
+
       - name: Generate token for release
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         id: app-token

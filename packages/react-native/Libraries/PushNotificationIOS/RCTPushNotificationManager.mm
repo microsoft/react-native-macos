@@ -34,19 +34,21 @@ static UNNotification *kInitialNotification = nil;
 + (UNNotificationContent *)UNNotificationContent:(id)json
 {
   NSDictionary<NSString *, id> *details = [self NSDictionary:json];
-  BOOL isSilent = [RCTConvert BOOL:details[@"isSilent"]];
   UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+#if !TARGET_OS_TV
+  BOOL isSilent = [RCTConvert BOOL:details[@"isSilent"]];
   content.title = [RCTConvert NSString:details[@"alertTitle"]];
   content.body = [RCTConvert NSString:details[@"alertBody"]];
   content.userInfo = [RCTConvert NSDictionary:details[@"userInfo"]];
   content.categoryIdentifier = [RCTConvert NSString:details[@"category"]];
-  if (details[@"applicationIconBadgeNumber"]) {
-    content.badge = [RCTConvert NSNumber:details[@"applicationIconBadgeNumber"]];
-  }
   if (!isSilent) {
     NSString *soundName = [RCTConvert NSString:details[@"soundName"]];
     content.sound =
         soundName ? [UNNotificationSound soundNamed:details[@"soundName"]] : [UNNotificationSound defaultSound];
+  }
+#endif
+  if (details[@"applicationIconBadgeNumber"]) {
+    content.badge = [RCTConvert NSNumber:details[@"applicationIconBadgeNumber"]];
   }
 
   return content;
@@ -135,10 +137,12 @@ static NSDictionary<NSString *, id> *RCTFormatUNNotificationContent(UNNotificati
   // Note: soundName is not set because this can't be read from UNNotificationSound.
   // Note: alertAction is no longer relevant with UNNotification
   NSMutableDictionary *formattedLocalNotification = [NSMutableDictionary dictionary];
+#if !TARGET_OS_TV
   formattedLocalNotification[@"alertTitle"] = RCTNullIfNil(content.title);
   formattedLocalNotification[@"alertBody"] = RCTNullIfNil(content.body);
   formattedLocalNotification[@"userInfo"] = RCTNullIfNil(RCTJSONClean(content.userInfo));
   formattedLocalNotification[@"category"] = content.categoryIdentifier;
+#endif
   formattedLocalNotification[@"applicationIconBadgeNumber"] = content.badge;
   formattedLocalNotification[@"remote"] = @NO;
   return formattedLocalNotification;
@@ -222,10 +226,12 @@ RCT_EXPORT_MODULE()
 {
   BOOL const isRemoteNotification = IsNotificationRemote(notification);
   if (isRemoteNotification) {
+#if !TARGET_OS_TV
     NSDictionary *userInfo = @{@"notification" : notification.request.content.userInfo};
     [[NSNotificationCenter defaultCenter] postNotificationName:RCTRemoteNotificationReceived
                                                         object:self
                                                       userInfo:userInfo];
+#endif
   } else {
     [[NSNotificationCenter defaultCenter] postNotificationName:kLocalNotificationReceived
                                                         object:self
@@ -306,7 +312,7 @@ RCT_EXPORT_MODULE()
   [self sendEventWithName:@"remoteNotificationRegistrationError" body:errorDetails];
 }
 
-RCT_EXPORT_METHOD(onFinishRemoteNotification : (NSString *)notificationId fetchResult : (NSString *)fetchResult)
+- (void)onFinishRemoteNotification:(NSString *)notificationId fetchResult:(NSString *)fetchResult
 {
 #if !TARGET_OS_OSX // [macOS]
   UIBackgroundFetchResult result = [RCTConvert UIBackgroundFetchResult:fetchResult];
@@ -323,10 +329,21 @@ RCT_EXPORT_METHOD(onFinishRemoteNotification : (NSString *)notificationId fetchR
 /**
  * Update the application icon badge number on the home screen
  */
-RCT_EXPORT_METHOD(setApplicationIconBadgeNumber : (double)number)
+- (void)setApplicationIconBadgeNumber:(double)number
 {
 #if !TARGET_OS_OSX // [macOS]
-  RCTSharedApplication().applicationIconBadgeNumber = number;
+  NSInteger badgeCount = (NSInteger)lround(number);
+  if (@available(iOS 16.0, *)) {
+    [UNUserNotificationCenter.currentNotificationCenter
+                setBadgeCount:badgeCount
+        withCompletionHandler:^(NSError *_Nullable error) {
+          if (error != nil) {
+            RCTLogWarn(@"Failed to set application icon badge number: %@", error);
+          }
+        }];
+  } else {
+    RCTSharedApplication().applicationIconBadgeNumber = badgeCount;
+  }
 #else // [macOS
   NSDockTile *tile = [NSApp dockTile];
   tile.showsApplicationBadge = number > 0;
@@ -337,7 +354,7 @@ RCT_EXPORT_METHOD(setApplicationIconBadgeNumber : (double)number)
 /**
  * Get the current application icon badge number on the home screen
  */
-RCT_EXPORT_METHOD(getApplicationIconBadgeNumber : (RCTResponseSenderBlock)callback)
+- (void)getApplicationIconBadgeNumber:(RCTResponseSenderBlock)callback
 {
 #if !TARGET_OS_OSX // [macOS]
   callback(@[ @(RCTSharedApplication().applicationIconBadgeNumber) ]);
@@ -346,9 +363,9 @@ RCT_EXPORT_METHOD(getApplicationIconBadgeNumber : (RCTResponseSenderBlock)callba
 #endif // macOS]
 }
 
-RCT_EXPORT_METHOD(
-    requestPermissions : (JS::NativePushNotificationManagerIOS::SpecRequestPermissionsPermission &)
-        permissions resolve : (RCTPromiseResolveBlock)resolve reject : (RCTPromiseRejectBlock)reject)
+- (void)requestPermissions:(JS::NativePushNotificationManagerIOS::SpecRequestPermissionsPermission &)permissions
+                   resolve:(RCTPromiseResolveBlock)resolve
+                    reject:(RCTPromiseRejectBlock)reject
 {
 #if !TARGET_OS_OSX // [macOS]
   if (RCTRunningInAppExtension()) {
@@ -392,12 +409,12 @@ RCT_EXPORT_METHOD(
                     }];
 }
 
-RCT_EXPORT_METHOD(abandonPermissions)
+- (void)abandonPermissions
 {
   [RCTSharedApplication() unregisterForRemoteNotifications];
 }
 
-RCT_EXPORT_METHOD(checkPermissions : (RCTResponseSenderBlock)callback)
+- (void)checkPermissions:(RCTResponseSenderBlock)callback
 {
 #if !TARGET_OS_OSX // [macOS]
   if (RCTRunningInAppExtension()) {
@@ -414,6 +431,10 @@ RCT_EXPORT_METHOD(checkPermissions : (RCTResponseSenderBlock)callback)
 
 static inline NSDictionary *RCTPromiseResolveValueForUNNotificationSettings(UNNotificationSettings *_Nonnull settings)
 {
+#if TARGET_OS_TV
+  return RCTSettingsDictForUNNotificationSettings(
+      NO, settings.badgeSetting == UNNotificationSettingEnabled, NO, NO, NO, NO, settings.authorizationStatus);
+#else
   return RCTSettingsDictForUNNotificationSettings(
       settings.alertSetting == UNNotificationSettingEnabled,
       settings.badgeSetting == UNNotificationSettingEnabled,
@@ -422,6 +443,7 @@ static inline NSDictionary *RCTPromiseResolveValueForUNNotificationSettings(UNNo
       settings.lockScreenSetting == UNNotificationSettingEnabled,
       settings.notificationCenterSetting == UNNotificationSettingEnabled,
       settings.authorizationStatus);
+#endif
 }
 
 static inline NSDictionary *RCTSettingsDictForUNNotificationSettings(
@@ -444,7 +466,7 @@ static inline NSDictionary *RCTSettingsDictForUNNotificationSettings(
   };
 }
 
-RCT_EXPORT_METHOD(presentLocalNotification : (JS::NativePushNotificationManagerIOS::Notification &)notification)
+- (void)presentLocalNotification:(JS::NativePushNotificationManagerIOS::Notification &)notification
 {
   NSDictionary<NSString *, id> *notificationDict = [RCTConvert NSDictionaryForNotification:notification];
   UNNotificationContent *content = [RCTConvert UNNotificationContent:notificationDict];
@@ -458,7 +480,7 @@ RCT_EXPORT_METHOD(presentLocalNotification : (JS::NativePushNotificationManagerI
   [center addNotificationRequest:request withCompletionHandler:nil];
 }
 
-RCT_EXPORT_METHOD(scheduleLocalNotification : (JS::NativePushNotificationManagerIOS::Notification &)notification)
+- (void)scheduleLocalNotification:(JS::NativePushNotificationManagerIOS::Notification &)notification
 {
   NSDictionary<NSString *, id> *notificationDict = [RCTConvert NSDictionaryForNotification:notification];
   UNNotificationContent *content = [RCTConvert UNNotificationContent:notificationDict];
@@ -486,7 +508,7 @@ RCT_EXPORT_METHOD(scheduleLocalNotification : (JS::NativePushNotificationManager
   [center addNotificationRequest:request withCompletionHandler:nil];
 }
 
-RCT_EXPORT_METHOD(cancelAllLocalNotifications)
+- (void)cancelAllLocalNotifications
 {
   [[UNUserNotificationCenter currentNotificationCenter]
       getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *requests) {
@@ -499,8 +521,10 @@ RCT_EXPORT_METHOD(cancelAllLocalNotifications)
       }];
 }
 
-RCT_EXPORT_METHOD(cancelLocalNotifications : (NSDictionary<NSString *, id> *)userInfo)
+- (void)cancelLocalNotifications:(NSDictionary *)userInfoRaw
 {
+#if !TARGET_OS_TV
+  NSDictionary<NSString *, id> *userInfo = [RCTConvert NSDictionary:userInfoRaw];
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *_Nonnull requests) {
     NSMutableArray<NSString *> *notificationIdentifiersToCancel = [NSMutableArray new];
@@ -525,10 +549,10 @@ RCT_EXPORT_METHOD(cancelLocalNotifications : (NSDictionary<NSString *, id> *)use
 
     [center removePendingNotificationRequestsWithIdentifiers:notificationIdentifiersToCancel];
   }];
+#endif
 }
 
-RCT_EXPORT_METHOD(
-    getInitialNotification : (RCTPromiseResolveBlock)resolve reject : (__unused RCTPromiseRejectBlock)reject)
+- (void)getInitialNotification:(RCTPromiseResolveBlock)resolve reject:(__unused RCTPromiseRejectBlock)reject
 {
   // The user actioned a local or remote notification to launch the app. Notification is represented by UNNotification.
   // Set this property in the implementation of
@@ -551,7 +575,7 @@ RCT_EXPORT_METHOD(
   resolve((id)kCFNull);
 }
 
-RCT_EXPORT_METHOD(getScheduledLocalNotifications : (RCTResponseSenderBlock)callback)
+- (void)getScheduledLocalNotifications:(RCTResponseSenderBlock)callback
 {
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *_Nonnull requests) {
@@ -563,20 +587,26 @@ RCT_EXPORT_METHOD(getScheduledLocalNotifications : (RCTResponseSenderBlock)callb
   }];
 }
 
-RCT_EXPORT_METHOD(removeAllDeliveredNotifications)
+- (void)removeAllDeliveredNotifications
 {
+#if !TARGET_OS_TV
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center removeAllDeliveredNotifications];
+#endif
 }
 
-RCT_EXPORT_METHOD(removeDeliveredNotifications : (NSArray<NSString *> *)identifiers)
+- (void)removeDeliveredNotifications:(NSArray *)identifiersRaw
 {
+#if !TARGET_OS_TV
+  NSArray<NSString *> *identifiers = [RCTConvert NSStringArray:identifiersRaw];
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center removeDeliveredNotificationsWithIdentifiers:identifiers];
+#endif
 }
 
-RCT_EXPORT_METHOD(getDeliveredNotifications : (RCTResponseSenderBlock)callback)
+- (void)getDeliveredNotifications:(RCTResponseSenderBlock)callback
 {
+#if !TARGET_OS_TV
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *_Nonnull notifications) {
     NSMutableArray<NSDictionary *> *formattedNotifications = [NSMutableArray new];
@@ -586,9 +616,12 @@ RCT_EXPORT_METHOD(getDeliveredNotifications : (RCTResponseSenderBlock)callback)
     }
     callback(@[ formattedNotifications ]);
   }];
+#else
+  callback(@[ @[] ]);
+#endif
 }
 
-RCT_EXPORT_METHOD(getAuthorizationStatus : (RCTResponseSenderBlock)callback)
+- (void)getAuthorizationStatus:(RCTResponseSenderBlock)callback
 {
   UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
   [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *_Nonnull settings) {

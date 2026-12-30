@@ -14,13 +14,13 @@ import type {HostInstance} from 'react-native';
 
 import ensureInstance from '../../../__tests__/utilities/ensureInstance';
 import * as Fantom from '@react-native/fantom';
+import nullthrows from 'nullthrows';
 import * as React from 'react';
 import {createRef} from 'react';
 import {View} from 'react-native';
 import setUpIntersectionObserver from 'react-native/src/private/setup/setUpIntersectionObserver';
 import setUpMutationObserver from 'react-native/src/private/setup/setUpMutationObserver';
 import EventTarget from 'react-native/src/private/webapis/dom/events/EventTarget';
-import ReactNativeElement from 'react-native/src/private/webapis/dom/nodes/ReactNativeElement';
 import DOMException from 'react-native/src/private/webapis/errors/DOMException';
 import IntersectionObserver from 'react-native/src/private/webapis/intersectionobserver/IntersectionObserver';
 import IntersectionObserverEntry from 'react-native/src/private/webapis/intersectionobserver/IntersectionObserverEntry';
@@ -30,7 +30,7 @@ import structuredClone from 'react-native/src/private/webapis/structuredClone/st
 setUpIntersectionObserver();
 setUpMutationObserver();
 
-function expectDataCloneError(fn: () => mixed) {
+function expectDataCloneError(fn: () => unknown) {
   try {
     fn();
   } catch (error) {
@@ -284,7 +284,7 @@ describe('structuredClone', () => {
   });
 
   it('handles circular references', () => {
-    const obj: {arr: Array<mixed>} = {arr: []};
+    const obj: {arr: Array<unknown>} = {arr: []};
     obj.arr.push(obj);
     const map = new Map<string, interface {}>();
     map.set('key', map);
@@ -389,14 +389,14 @@ describe('structuredClone', () => {
         });
         expect(ref.current).not.toBe(null);
 
-        const entries: Array<mixed> = [];
+        const entries: Array<unknown> = [];
         Fantom.runTask(() => {
           const observer = new IntersectionObserver((e, self) => {
             entries.push(...e);
             self.disconnect();
           });
 
-          observer.observe(ensureInstance(ref.current, ReactNativeElement));
+          observer.observe(nullthrows(ref.current));
         });
 
         const entry = ensureInstance(entries[0], IntersectionObserverEntry);
@@ -418,13 +418,13 @@ describe('structuredClone', () => {
         });
         expect(ref.current).not.toBe(null);
 
-        const records: Array<mixed> = [];
+        const records: Array<unknown> = [];
         Fantom.runTask(() => {
           const observer = new MutationObserver(e => {
             records.push(...e);
           });
 
-          observer.observe(ensureInstance(ref.current, ReactNativeElement), {
+          observer.observe(nullthrows(ref.current), {
             childList: true,
           });
         });

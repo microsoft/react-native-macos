@@ -21,7 +21,7 @@ import {useSyncExternalStore} from 'react';
  * only the exact modifiers listed, so Option+ArrowUp and Option+ArrowDown are
  * listed as well.
  */
-export const SELECTION_KEY_DOWN_EVENTS: $ReadOnlyArray<HandledKeyEvent> = [
+export const SELECTION_KEY_DOWN_EVENTS: ReadonlyArray<HandledKeyEvent> = [
   {key: 'ArrowUp'},
   {key: 'ArrowUp', altKey: true},
   {key: 'ArrowDown'},
@@ -31,7 +31,7 @@ export const SELECTION_KEY_DOWN_EVENTS: $ReadOnlyArray<HandledKeyEvent> = [
   {key: 'Enter'},
 ];
 
-export type SelectionKey = $ReadOnly<{
+export type SelectionKey = Readonly<{
   key: string,
   altKey: boolean,
   ctrlKey: boolean,
@@ -125,8 +125,8 @@ export function getSelectionKeyAction(
  * is already in view. A row taller than the viewport is aligned to its start.
  */
 export function getOffsetToShowRow(
-  row: $ReadOnly<{offset: number, length: number, ...}>,
-  viewport: $ReadOnly<{offset: number, visibleLength: number}>,
+  row: Readonly<{offset: number, length: number, ...}>,
+  viewport: Readonly<{offset: number, visibleLength: number}>,
   contentLength: number,
 ): ?number {
   const rowEnd = row.offset + row.length;
@@ -185,7 +185,7 @@ export function ListSelectionRow({
   store,
   index,
   render,
-}: $ReadOnly<{
+}: Readonly<{
   store: ListSelectionStore,
   index: number,
   render: (isSelected: boolean) => React.Node,

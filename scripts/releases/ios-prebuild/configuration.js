@@ -12,7 +12,7 @@
 import type { Dependency, Platform } from './types';
 */
 
-const platforms /*: $ReadOnlyArray<Platform> */ = [
+const platforms /*: ReadonlyArray<Platform> */ = [
   'ios',
   'ios-simulator',
   'macos',
@@ -25,7 +25,7 @@ const platforms /*: $ReadOnlyArray<Platform> */ = [
 
 const CPP_STANDARD = 'c++20';
 
-const dependencies /*: $ReadOnlyArray<Dependency> */ = [
+const dependencies /*: ReadonlyArray<Dependency> */ = [
   {
     name: 'glog',
     version: '0.3.5',
@@ -80,9 +80,9 @@ const dependencies /*: $ReadOnlyArray<Dependency> */ = [
   },
   {
     name: 'fmt',
-    version: '12.1.0', // [macOS]
+    version: '12.1.0',
     url: new URL(
-      'https://github.com/fmtlib/fmt/archive/refs/tags/12.1.0.tar.gz', // [macOS]
+      'https://github.com/fmtlib/fmt/archive/refs/tags/12.1.0.tar.gz',
     ),
     files: {
       sources: ['src/format.cc', 'include/fmt/*.h'],
@@ -136,17 +136,27 @@ const dependencies /*: $ReadOnlyArray<Dependency> */ = [
     },
   },
   {
-    name: 'socket-rocket',
+    name: 'SocketRocket',
     version: '0.7.1',
+    // Xcode 26's SwiftPM rejects a public-headers dir where the umbrella
+    // header (SocketRocket.h) has sibling directories (SocketRocket/Internal):
+    // "target 'SocketRocket' has invalid header layout". Stage the flat public
+    // headers into include/ and point publicHeaderFiles there. The artifact's
+    // Headers/SocketRocket namespace (files.headers) is unaffected, and
+    // Xcode 16 accepts both layouts.
+    prepareScript: 'mkdir -p include && cp SocketRocket/*.h include/',
     url: new URL(
       'https://github.com/facebookincubator/SocketRocket/archive/refs/tags/0.7.1.tar.gz',
     ),
     files: {
-      sources: ['SocketRocket/**/*.{h,m}'],
+      sources: ['SocketRocket/**/*.{h,m}', 'include/*.h'],
       headers: ['SocketRocket/*.h'],
+      resources: [
+        '../../../scripts/releases/ios-prebuild/resources/SocketRocket/PrivacyInfo.xcprivacy',
+      ],
     },
     settings: {
-      publicHeaderFiles: './SocketRocket',
+      publicHeaderFiles: './include',
       headerSearchPaths: [
         './',
         'SocketRocket',
@@ -254,7 +264,7 @@ const dependencies /*: $ReadOnlyArray<Dependency> */ = [
       'fmt',
       'boost',
       'fast_float',
-      'socket-rocket',
+      'SocketRocket',
     ],
     settings: {
       publicHeaderFiles: './',
