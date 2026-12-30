@@ -17296,13 +17296,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-forge@npm:^1":
-  version: 1.4.5
-  resolution: "node-forge@npm:1.4.5"
-  checksum: 10c0/aaa5fd994f1f576b300a51cae025a05a2e6af0ba7d9222c2e81e9ca17fb51cd055dde5f9cdd06275512f737370cf41efcac3d4848aafca491793aa7f80ac66f3
-  languageName: node
-  linkType: hard
-
 "node-gyp@npm:latest":
   version: 13.0.1
   resolution: "node-gyp@npm:13.0.1"
