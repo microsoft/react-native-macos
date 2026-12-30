@@ -999,7 +999,16 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
       ? _backedTextInputView.responder
       : (NSResponder *)_backedTextInputView;
-  [window makeFirstResponder:responder];
+  // A single-line field being edited is not itself first responder: its field editor is. Making the
+  // field first responder again ends that editing and starts it over, so a focus() on a focused
+  // field (TextInput calls one on every press) sent onBlur and onFocus.
+  NSResponder *firstResponder = window.firstResponder;
+  BOOL isFocused = firstResponder == responder ||
+      ([firstResponder isKindOfClass:[NSTextView class]] && [(NSTextView *)firstResponder isFieldEditor] &&
+       [(NSTextView *)firstResponder delegate] == (id)responder);
+  if (!isFocused) {
+    [window makeFirstResponder:responder];
+  }
 #endif // macOS]
 
   const auto &props = static_cast<const TextInputProps &>(*_props);
