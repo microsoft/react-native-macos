@@ -11,80 +11,21 @@
 'use strict';
 
 import Text from '../../../Text/Text';
-import View from '../../View/View';
 import TouchableHighlight from '../TouchableHighlight';
 import * as React from 'react';
 
 const render = require('@react-native/jest-preset/jest/renderer');
 
+// [macOS] Upstream moved its tests for this component to Fantom.
 describe('TouchableHighlight', () => {
-  it('renders correctly', async () => {
+  it('passes onAuxClick to its view', async () => {
+    const onAuxClick = jest.fn();
     const instance = await render.create(
-      <TouchableHighlight style={{}}>
+      <TouchableHighlight onAuxClick={onAuxClick}>
         <Text>Touchable</Text>
       </TouchableHighlight>,
     );
 
-    expect(instance.toJSON()).toMatchSnapshot();
-  });
-
-  it('has displayName', () => {
-    expect(TouchableHighlight.displayName).toEqual('TouchableHighlight');
-  });
-});
-
-describe('TouchableHighlight with disabled state', () => {
-  it('should be disabled when disabled is true', async () => {
-    expect(
-      await render.create(
-        <TouchableHighlight disabled={true}>
-          <View />
-        </TouchableHighlight>,
-      ),
-    ).toMatchSnapshot();
-  });
-
-  it('should be disabled when disabled is true and accessibilityState is empty', async () => {
-    expect(
-      await render.create(
-        <TouchableHighlight disabled={true} accessibilityState={{}}>
-          <View />
-        </TouchableHighlight>,
-      ),
-    ).toMatchSnapshot();
-  });
-
-  it('should keep accessibilityState when disabled is true', async () => {
-    expect(
-      await render.create(
-        <TouchableHighlight
-          disabled={true}
-          accessibilityState={{checked: true}}>
-          <View />
-        </TouchableHighlight>,
-      ),
-    ).toMatchSnapshot();
-  });
-
-  it('should overwrite accessibilityState with value of disabled prop', async () => {
-    expect(
-      await render.create(
-        <TouchableHighlight
-          disabled={true}
-          accessibilityState={{disabled: false}}>
-          <View />
-        </TouchableHighlight>,
-      ),
-    ).toMatchSnapshot();
-  });
-
-  it('should disable button when accessibilityState is disabled', async () => {
-    expect(
-      await render.create(
-        <TouchableHighlight accessibilityState={{disabled: true}}>
-          <View />
-        </TouchableHighlight>,
-      ),
-    ).toMatchSnapshot();
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
   });
 });

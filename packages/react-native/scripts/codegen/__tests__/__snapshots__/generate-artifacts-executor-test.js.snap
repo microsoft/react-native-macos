@@ -328,10 +328,24 @@ exports[`execute test-app "ReactCodegen/RCTThirdPartyComponentsProvider.mm" shou
   static dispatch_once_t nativeComponentsToken;
 
   dispatch_once(&nativeComponentsToken, ^{
-    thirdPartyComponents = @{
-		@\\"TestAppComponent\\": NSClassFromString(@\\"RCTTestAppComponent\\"), // test-app
-		@\\"TestLibraryComponent\\": NSClassFromString(@\\"RCTTestLibraryComponent\\"), // test-library
+    NSDictionary<NSString *, NSString *> * componentMapping = @{
+		@\\"TestAppComponent\\": @\\"RCTTestAppComponent\\", // test-app
+		@\\"TestLibraryComponent\\": @\\"RCTTestLibraryComponent\\", // test-library
     };
+
+    NSMutableDictionary *dict = [[NSMutableDictionary alloc] initWithCapacity:componentMapping.count];
+
+    for (NSString *key in componentMapping) {
+      // Nil for a library this target does not link (an app extension, macOS).
+      Class klass = NSClassFromString(componentMapping[key]);
+      if (!klass) {
+        continue;
+      }
+
+      [dict setObject:klass forKey:key];
+    }
+
+    thirdPartyComponents = dict;
   });
 
   return thirdPartyComponents;
@@ -488,9 +502,13 @@ Pod::Spec.new do |s|
     'show_env_vars_in_log' => true,
     'output_files' => [\\"\${DERIVED_FILE_DIR}/react-codegen.log\\"],
     'script': <<-SCRIPT
-pushd \\"$PODS_ROOT/../\\" > /dev/null
-RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
-popd >/dev/null
+if [ -n \\"$PODFILE_DIR\\" ]; then
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=\\"$PODFILE_DIR\\"
+else
+  pushd \\"$PODS_ROOT/../\\" > /dev/null
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
+  popd >/dev/null
+fi
 
 export RCT_SCRIPT_RN_DIR=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/../../../../..\\"
 export RCT_SCRIPT_APP_PATH=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/..\\"
@@ -817,9 +835,23 @@ exports[`execute test-app-legacy "ReactCodegen/RCTThirdPartyComponentsProvider.m
   static dispatch_once_t nativeComponentsToken;
 
   dispatch_once(&nativeComponentsToken, ^{
-    thirdPartyComponents = @{
-		@\\"TestAppDeprecatedComponent\\": NSClassFromString(@\\"RCTTestAppDeprecatedComponentClass\\"), // test-app-legacy
+    NSDictionary<NSString *, NSString *> * componentMapping = @{
+		@\\"TestAppDeprecatedComponent\\": @\\"RCTTestAppDeprecatedComponentClass\\", // test-app-legacy
     };
+
+    NSMutableDictionary *dict = [[NSMutableDictionary alloc] initWithCapacity:componentMapping.count];
+
+    for (NSString *key in componentMapping) {
+      // Nil for a library this target does not link (an app extension, macOS).
+      Class klass = NSClassFromString(componentMapping[key]);
+      if (!klass) {
+        continue;
+      }
+
+      [dict setObject:klass forKey:key];
+    }
+
+    thirdPartyComponents = dict;
   });
 
   return thirdPartyComponents;
@@ -967,9 +999,13 @@ Pod::Spec.new do |s|
     'show_env_vars_in_log' => true,
     'output_files' => [\\"\${DERIVED_FILE_DIR}/react-codegen.log\\"],
     'script': <<-SCRIPT
-pushd \\"$PODS_ROOT/../\\" > /dev/null
-RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
-popd >/dev/null
+if [ -n \\"$PODFILE_DIR\\" ]; then
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=\\"$PODFILE_DIR\\"
+else
+  pushd \\"$PODS_ROOT/../\\" > /dev/null
+  RCT_SCRIPT_POD_INSTALLATION_ROOT=$(pwd)
+  popd >/dev/null
+fi
 
 export RCT_SCRIPT_RN_DIR=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/../../../../..\\"
 export RCT_SCRIPT_APP_PATH=\\"$RCT_SCRIPT_POD_INSTALLATION_ROOT/..\\"
