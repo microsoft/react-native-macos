@@ -23,7 +23,7 @@ using namespace facebook::react;
 #if !TARGET_OS_OSX
 @interface RCTActionSheetManager () <NativeActionSheetManagerSpec>
 #else // [macOS
-@interface RCTActionSheetManager () <NativeActionSheetManagerSpec, NSSharingServicePickerDelegate>
+@interface RCTActionSheetManager () <NativeActionSheetManagerSpec, NSSharingServicePickerDelegate, NSSharingServiceDelegate>
 #endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS] Unlike iOS, we will only ever have one NSMenu present at a time
@@ -45,6 +45,7 @@ using namespace facebook::react;
   RCTResponseSenderBlock _successCallback;
   NSArray<NSSharingService*> *_excludedActivities;
   NSString *_sharingSubject;
+  __weak NSSharingServicePicker *_sharingPicker;
 
 }
 #endif // macOS]
@@ -377,6 +378,9 @@ RCT_EXPORT_METHOD(
     }
     if (items.count == 0) {
       RCTLogError(@"No `url` or `message` to share");
+#if TARGET_OS_OSX // [macOS
+      failureCallback(@[ RCTJSErrorFromNSError(RCTErrorWithMessage(@"Nothing to share")) ]);
+#endif // macOS]
       return;
     }
 
@@ -386,6 +390,9 @@ RCT_EXPORT_METHOD(
 #else // [macOS
     NSSharingServicePicker *picker = [[NSSharingServicePicker alloc] initWithItems:items];
     picker.delegate = self;
+    self->_sharingPicker = picker;
+    self->_sharingSubject = nil;
+    self->_excludedActivities = nil;
 #endif // macOS]
 
     if (subject != nullptr) {
@@ -462,29 +469,47 @@ RCT_EXPORT_METHOD(
   }
 }
 
+// Clears both callbacks first, because a share can report only once.
+- (void)finishShareWithResult:(NSArray *)result error:(NSError *)error
+{
+  RCTResponseSenderBlock callback = error ? _failureCallback : _successCallback;
+  _failureCallback = nil;
+  _successCallback = nil;
+  if (callback) {
+    callback(error ? @[RCTJSErrorFromNSError(error)] : result);
+  }
+}
+
 - (void)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker didChooseSharingService:(NSSharingService *)service
 {
   if (service){
     service.subject = _sharingSubject;
+  } else if (sharingServicePicker == _sharingPicker) { // A previous picker can report its dismissal late
+    [self finishShareWithResult:@[@NO, (id)kCFNull] error:nil];
   }
+}
+
+- (id<NSSharingServiceDelegate>)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker delegateForSharingService:(NSSharingService *)sharingService
+{
+  return self;
 }
 
 - (void)sharingService:(NSSharingService *)sharingService didFailToShareItems:(NSArray *)items error:(NSError *)error
 {
-  _failureCallback(@[RCTJSErrorFromNSError(error)]);
+  [self finishShareWithResult:nil error:error];
 }
 
 - (void)sharingService:(NSSharingService *)sharingService didShareItems:(NSArray *)items
 {
-  NSRange range = [sharingService.description rangeOfString:@"\\[com.apple.share.*\\]" options:NSRegularExpressionSearch];
+  NSRange range = [sharingService.description rangeOfString:@"\\[[\\w.-]+\\]" options:NSRegularExpressionSearch];
   if (range.location == NSNotFound) {
-    _successCallback(@[@NO, (id)kCFNull]);
+    [self finishShareWithResult:@[@YES, (id)kCFNull] error:nil];
     return;
   }
   range.location++; // Start after [
   range.length -= 2; // Remove both [ and ]
   NSString *activityType = [sharingService.description substringWithRange:range];
-  _successCallback(@[@YES, RCTNullIfNil(activityType)]);
+  [self finishShareWithResult:@[@YES, RCTNullIfNil(activityType)] error:nil];
 }
 
 - (NSArray<NSSharingService *> *)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker sharingServicesForItems:(__unused NSArray *)items proposedSharingServices:(NSArray<NSSharingService *> *)proposedServices
