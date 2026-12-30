@@ -14,11 +14,9 @@
 
 @protocol RCTRedBoxControllerActionDelegate <NSObject>
 
-// [macOS
-- (void)redBoxController:(RCTPlatformViewController *)redBoxController
+- (void)redBoxController:(RCTPlatformViewController *)redBoxController // [macOS]
     openStackFrameInEditor:(RCTJSStackFrame *)stackFrame;
-- (void)reloadFromRedBoxController:(RCTPlatformViewController *)redBoxController;
-// macOS]
+- (void)reloadFromRedBoxController:(RCTPlatformViewController *)redBoxController; // [macOS]
 - (void)loadExtraDataViewController;
 
 @end

@@ -37,11 +37,13 @@ const inputFilesPostTransforms: ReadonlyArray<PluginObj<unknown>> = [
 
 const postTransforms = (
   options: BuildApiSnapshotOptions,
-  packages: ReadonlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>, // [macOS]
 ): ReadonlyArray<PluginObj<unknown>> => [
+  // [macOS
   require('./transforms/typescript/canonicalizeLocalPackageImports')(
     packages.map(pkg => pkg.name),
   ),
+  // macOS]
   require('./transforms/typescript/simplifyTypes'),
   require('./transforms/typescript/sortProperties'),
   require('./transforms/typescript/sortUnions'),
@@ -89,7 +91,7 @@ async function buildAPISnapshot(options: BuildApiSnapshotOptions) {
 
   console.log(styleText('yellow', '  >') + ' Applying additional transforms');
   const apiSnapshot = apiSnapshotTemplate(
-    await getProcessedSnapshotResult(tempDirectory, options, packages),
+    await getProcessedSnapshotResult(tempDirectory, options, packages), // [macOS]
   ) as string;
 
   console.log(styleText('yellow', '  >') + ' Removing temp dir');
@@ -206,6 +208,15 @@ async function preparePackagesInTempDir(
     }),
   );
 
+  // [macOS] The public compatibility shim lives outside types_generated.
+  // Resolve it from the source tree when API Extractor runs in its temp tree.
+  await fs.writeFile(
+    path.join(tempDirectory, 'react-native/src/types/macos.d.ts'),
+    `export type * from ${JSON.stringify(
+      path.join(REACT_NATIVE_PACKAGE_DIR, 'src/types/macos'),
+    )};\n`,
+  );
+
   const typeDefs = globSync('**/*.d.ts', {
     cwd: tempDirectory,
     onlyFiles: true,
@@ -272,7 +283,7 @@ async function getProcessedSnapshotResult(
 
   const transformedRollup = await applyBabelTransformsSeq(
     cleanedRollup,
-    postTransforms(options, packages),
+    postTransforms(options, packages), // [macOS]
   );
 
   return (

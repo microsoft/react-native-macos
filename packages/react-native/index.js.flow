@@ -38,7 +38,12 @@ export type {
 } from './Libraries/Components/DrawerAndroid/DrawerLayoutAndroidTypes';
 export {default as DrawerLayoutAndroid} from './Libraries/Components/DrawerAndroid/DrawerLayoutAndroid';
 
-export type {FlatListInstance, FlatListProps} from './Libraries/Lists/FlatList';
+export type {
+  FlatListInstance,
+  FlatListProps,
+  FlatListRenderItem, // [macOS]
+  FlatListRenderItemInfo, // [macOS]
+} from './Libraries/Lists/FlatList';
 export {default as FlatList} from './Libraries/Lists/FlatList';
 
 export type {ImageInstance} from './Libraries/Image/ImageTypes.flow';
@@ -174,8 +179,6 @@ export type {
   SubmitBehavior,
 } from './Libraries/Components/TextInput/TextInput';
 export {default as TextInput} from './Libraries/Components/TextInput/TextInput';
-
-export {default as Touchable} from './Libraries/Components/Touchable/Touchable';
 
 export type {
   TouchableHighlightInstance,
@@ -317,7 +320,6 @@ export {DynamicColorIOS} from './Libraries/StyleSheet/PlatformColorValueTypesIOS
 export type {DynamicColorMacOSTuple} from './Libraries/StyleSheet/PlatformColorValueTypesMacOS';
 export {DynamicColorMacOS} from './Libraries/StyleSheet/PlatformColorValueTypesMacOS';
 // macOS]
-
 
 export type {EasingFunction} from './Libraries/Animated/Easing';
 export {default as Easing} from './Libraries/Animated/Easing';
@@ -467,6 +469,16 @@ export {default as Vibration} from './Libraries/Vibration/Vibration';
 
 // #endregion
 // #region APIs (types only)
+
+// [macOS] Preserve the public manual type signatures in the generated API.
+export type {
+  SystemEffectMacOS,
+  TextInputMacOSProps,
+  ViewPropsMacOS,
+  NativeKeyEvent,
+  DragEvent,
+  PasteEvent,
+} from './src/types/macos';
 
 export type {
   BlurEvent,

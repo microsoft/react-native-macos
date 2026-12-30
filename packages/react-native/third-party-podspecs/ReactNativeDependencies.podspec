@@ -13,8 +13,10 @@ begin
     )', __dir__]).strip
   )
 rescue => e
+  # [macOS
   # Fallback to the package directory if the above command fails (e.g when building locally in OOT Platform)
   react_native_path = File.join(__dir__, "..")
+  # macOS]
 end
 
 # package.json
@@ -53,13 +55,13 @@ Pod::Spec.new do |spec|
     # Check if XCFRAMEWORK_PATH is empty
     if [ -z "$XCFRAMEWORK_PATH" ]; then
       echo "ERROR: XCFRAMEWORK_PATH is empty."
-      exit 0
+      exit 1
     fi
 
     # Check if HEADERS_PATH is empty
     if [ -z "$HEADERS_PATH" ]; then
       echo "ERROR: HEADERS_PATH is empty."
-      exit 0
+      exit 1
     fi
 
     cp -R "$HEADERS_PATH/." Headers

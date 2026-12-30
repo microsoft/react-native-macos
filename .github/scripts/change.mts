@@ -1,20 +1,17 @@
 #!/usr/bin/env node
 // @ts-ignore
 import { parseArgs, styleText } from 'node:util';
-import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
 
 import { $, echo, fs } from 'zx';
-import { validatePreparedVersionPR } from './publishing-contract.mjs';
 
 /**
  * Wrapper around `changeset add` (default) and `changeset status` validation (--check).
  *
  * Without --check: runs `changeset add` interactively with the correct upstream remote
- * auto-detected from repository metadata and the base branch from Changesets config.
+ * auto-detected from package.json's repository URL, temporarily patched into config.json.
  *
  * With --check (CI mode): validates that all changed public packages have changesets and that
- * no major version bumps are introduced, or validates a fully prepared version PR.
+ * no major version bumps are introduced.
  */
 
 interface ChangesetStatusOutput {
@@ -36,32 +33,30 @@ const log = {
 };
 
 /** Find the remote that matches the repo's own URL (works for forks and CI alike). */
-export async function getBaseBranch(root = process.cwd()): Promise<string> {
-  const pkg = fs.readJsonSync(join(root, 'package.json'));
-  let repoUrl: string = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url ?? '';
-  const coreManifest = join(root, 'packages/react-native/package.json');
-  if (!repoUrl && fs.existsSync(coreManifest)) {
-    const core = fs.readJsonSync(coreManifest);
-    repoUrl = typeof core.repository === 'string' ? core.repository : core.repository?.url ?? '';
-  }
+async function getBaseBranch(): Promise<string> {
+  const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf-8'));
+  const repoUrl: string = pkg.repository?.url ?? '';
   // Extract "org/repo" from https://github.com/org/repo.git or git@github.com:org/repo.git
-  const repoPath = (url: string) => url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/i)?.[1]?.toLowerCase();
-  const repository = repoPath(repoUrl);
+  const repoPath = repoUrl.match(/github\.com[:/](.+?)(?:\.git)?$/)?.[1] ?? '';
 
-  const remotes = (await $({ cwd: root })`git remote -v`.quiet()).stdout;
-  const remote = (repository && remotes.trim().split('\n')
-    .map(line => line.split(/\s+/))
-    .find(([, url, kind]) => kind === '(fetch)' && repoPath(url) === repository)?.[0]) || 'origin';
+  const remotes = (await $`git remote -v`.quiet()).stdout;
+  const remote = (repoPath && remotes.match(new RegExp(`^(\\S+)\\s+.*${repoPath}`, 'm'))?.[1]) ?? 'origin';
 
   // In CI, use the PR target branch (e.g., origin/0.81-stable)
   if (process.env['GITHUB_BASE_REF']) {
     return `${remote}/${process.env['GITHUB_BASE_REF']}`;
   }
 
-  const config = fs.readJsonSync(join(root, '.changeset/config.json'));
-  const baseBranch: string = config.baseBranch ?? 'origin/main';
-  // origin is the shared config's checkout remote; preserve explicit local overrides.
-  return baseBranch.startsWith('origin/') ? `${remote}/${baseBranch.slice('origin/'.length)}` : baseBranch;
+  // Locally, read baseBranch from .changeset/config.json and map its remote
+  if (fs.existsSync('.changeset/config.json')) {
+    const config = fs.readJsonSync('.changeset/config.json');
+    if (typeof config.baseBranch === 'string' && config.baseBranch.length > 0) {
+      const branch = config.baseBranch.replace(/^[^/]+\//, '');
+      return `${remote}/${branch}`;
+    }
+  }
+
+  return `${remote}/main`;
 }
 
 /** Run `changeset status` and return the output and exit code. */
@@ -76,35 +71,38 @@ async function getChangesetStatus(baseBranch: string): Promise<{ data: Changeset
   return { data, exitCode: result.exitCode ?? 1 };
 }
 
-function checkMajorBumps(releases: ChangesetStatusOutput['releases']): void {
-  const majorBumps = releases.filter((r) => r.type === 'major');
-  if (majorBumps.length === 0) return;
+function checkDisallowedBumps(
+  releases: ChangesetStatusOutput['releases'],
+  baseBranch: string,
+): void {
+  const isStable = baseBranch.endsWith('-stable');
+  const disallowed = releases.filter(
+    (r) => r.type === 'major' || (isStable && r.type === 'minor'),
+  );
+  if (disallowed.length === 0) return;
 
-  log.error('Major version bumps detected!\n');
-  for (const release of majorBumps) {
-    log.error(`  ${release.name}: major`);
+  const label = isStable ? 'Major or minor' : 'Major';
+  log.error(`${label} version bumps detected!\n`);
+  for (const release of disallowed) {
+    log.error(`  ${release.name}: ${release.type}`);
     if (release.changesets.length > 0) {
       log.error(`    (from changesets: ${release.changesets.join(', ')})`);
     }
   }
-  log.error('\nMajor version bumps are not allowed.');
-  log.warn('If you need to make a breaking change, please discuss with the team first.\n');
+  log.error(
+    isStable
+      ? '\nMajor and minor version bumps are not allowed on stable branches.'
+      : '\nMajor version bumps are not allowed.',
+  );
+  log.warn('If you need to make a breaking or minor version change, please discuss with the team first.\n');
   process.exit(1);
 }
 
-/** Validate that all changed public packages have changesets and no major bumps are introduced. */
-export async function runCheck(baseBranch: string, {
-  validatePrepared = validatePreparedVersionPR,
-  getStatus = getChangesetStatus,
-} = {}): Promise<void> {
+/** Validate that all changed public packages have changesets and no disallowed bumps are introduced. */
+async function runCheck(baseBranch: string): Promise<void> {
   log.info(`Validating changesets against ${baseBranch}...\n`);
 
-  if (await validatePrepared({baseBranch})) {
-    log.success('All validations passed (prepared version PR)');
-    return;
-  }
-
-  const { data, exitCode } = await getStatus(baseBranch);
+  const { data, exitCode } = await getChangesetStatus(baseBranch);
 
   if (exitCode !== 0) {
     log.error('Some packages have been changed but no changesets were found.');
@@ -112,7 +110,7 @@ export async function runCheck(baseBranch: string, {
     process.exit(1);
   }
 
-  checkMajorBumps(data.releases);
+  checkDisallowedBumps(data.releases, baseBranch);
 
   const packages = data.releases.map((r) => r.name).join(', ');
   log.success(packages ? `All validations passed (${packages})` : 'All validations passed');
@@ -123,14 +121,12 @@ async function runAdd(baseBranch: string): Promise<void> {
   await $({ stdio: 'inherit' })`yarn changeset --since ${baseBranch}`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values: args } = parseArgs({ options: { check: { type: 'boolean', default: false } } });
+const { values: args } = parseArgs({ options: { check: { type: 'boolean', default: false } } });
 
-  const baseBranch = await getBaseBranch();
+const baseBranch = await getBaseBranch();
 
-  if (args.check) {
-    await runCheck(baseBranch);
-  } else {
-    await runAdd(baseBranch);
-  }
+if (args.check) {
+  await runCheck(baseBranch);
+} else {
+  await runAdd(baseBranch);
 }

@@ -122,7 +122,7 @@ const Components: Array<RNTesterModuleInfo> = [
   },
   {
     key: 'TextInputExample',
-    module: require('../examples/TextInput/TextInputExample'),
+    module: require('../examples/TextInput/TextInputExample.ios'),
     category: 'Basic',
   },
   {
@@ -333,6 +333,10 @@ const APIs: Array<RNTesterModuleInfo> = (
     {
       key: 'SnapshotExample',
       module: require('../examples/Snapshot/SnapshotExample'),
+    },
+    {
+      key: 'TestLibraryExample',
+      module: require('../examples/TestLibrary/TestLibraryExample.ios'), // [macOS]
     },
     {
       key: 'TimerExample',
