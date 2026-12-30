@@ -1,11 +1,11 @@
 {
   "name": "@react-native/codegen-typescript-test",
-  "version": "0.0.0",
+  "version": "0.84.1",
   "private": true,
   "description": "TypeScript related unit test for @react-native/codegen",
   "license": "MIT",
   "engines": {
-    "node": ">= 22.11.0"
+    "node": ">= 20.19.4"
   },
   "scripts": {
     "build": "yarn clean && node scripts/build.js --verbose && tsc",

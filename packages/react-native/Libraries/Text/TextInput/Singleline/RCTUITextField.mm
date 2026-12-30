@@ -29,18 +29,36 @@
 
 @end
 
+// NSTextFieldCell pads its text horizontally, both when drawing and in the field editor. Text layout
+// measures a single-line input without that padding, so the title rects reach into it. AppKit doesn't
+// expose the value, but an empty borderless cell is exactly as wide as the padding on both sides.
+CGFloat RCTTextFieldCellHorizontalPadding(void)
+{
+  static CGFloat padding;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    NSTextFieldCell *cell = [[NSTextFieldCell alloc] initTextCell:@""];
+    cell.bordered = NO;
+    cell.bezeled = NO;
+    padding = cell.cellSize.width / 2;
+  });
+  return padding;
+}
+
 @implementation RCTUITextFieldCell
 
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
   NSRect titleRect = UIEdgeInsetsInsetRect([super titleRectForBounds:rect], self.textContainerInset);
-  // Center the intrinsic text height within the padded control bounds.
+  // Center the intrinsic text height within the padded control bounds. Padding that leaves less
+  // than a line would clip it, so the line then moves only as far as it must to stay in the field.
   CGFloat contentHeight = self.cellSize.height;
-  if (contentHeight < titleRect.size.height) {
-    titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
+  if (contentHeight <= rect.size.height) {
+    CGFloat centeredY = NSMinY(titleRect) + (NSHeight(titleRect) - contentHeight) / 2;
+    titleRect.origin.y = MIN(MAX(centeredY, NSMinY(rect)), NSMaxY(rect) - contentHeight);
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -RCTTextFieldCellHorizontalPadding(), 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
@@ -201,7 +219,13 @@
   [self setNeedsLayout];
 #else // [macOS
   ((RCTUITextFieldCell*)self.cell).textContainerInset = _textContainerInset;
+  [self _relocateFieldEditor];
+#endif // macOS]
+}
 
+#if TARGET_OS_OSX // [macOS
+- (void)_relocateFieldEditor
+{
   if (self.currentEditor) {
     NSRange selectedRange = self.currentEditor.selectedRange;
 
@@ -213,8 +237,17 @@
                          start:selectedRange.location
                         length:selectedRange.length];
   }
-#endif // macOS]
 }
+
+- (void)setFrameSize:(NSSize)newSize
+{
+  BOOL sizeChanged = !NSEqualSizes(newSize, self.frame.size);
+  [super setFrameSize:newSize];
+  if (sizeChanged) {
+    [self _relocateFieldEditor];
+  }
+}
+#endif // macOS]
 
 #if TARGET_OS_OSX // [macOS
 
@@ -374,6 +407,13 @@
                                                           attributes:[self defaultTextAttributes]]];
 
   self.font = [[self defaultTextAttributes] objectForKey:NSFontAttributeName];
+
+  // Plain text set later (`text`) and a secure field's bullets are drawn in textColor, not in the
+  // attributed text's color, so it has to follow the style too.
+  NSColor *textColor = [[self defaultTextAttributes] objectForKey:NSForegroundColorAttributeName];
+  if (textColor != nil) {
+    self.textColor = textColor;
+  }
 #endif // macOS]
 }
 
@@ -398,17 +438,41 @@
 
 - (BOOL)isEditable
 {
+#if !TARGET_OS_OSX // [macOS]
   return self.isEnabled;
+#else // [macOS
+  return [super isEditable];
+#endif // macOS]
 }
 
 - (void)setEditable:(BOOL)editable
 {
-#if TARGET_OS_OSX // [macOS
-  // on macos the super must be called otherwise its NSTextFieldCell editable property doesn't get set.
-  [super setEditable:editable];
-#endif // macOS]
+#if !TARGET_OS_OSX // [macOS]
   self.enabled = editable;
+#else // [macOS
+  // On macOS read-only text remains selectable and focusable, matching desktop behavior rather than iOS's disabled
+  // field. `accessibilityState.disabled` disables it; the super call sets NSTextFieldCell's editable state.
+  [super setEditable:editable];
+  self.selectable = YES;
+#endif // macOS]
 }
+
+#if TARGET_OS_OSX // [macOS
+- (BOOL)acceptsFirstResponder
+{
+  // NSTextField refuses first responder when it is not editable, which would make read-only fields unreachable with
+  // Tab. Accept it while the field is enabled and selectable; disabled fields are skipped.
+  return self.isEnabled && self.isSelectable;
+}
+
+- (void)setAccessibilityState:(NSDictionary<NSString *, id> *)accessibilityState
+{
+  // Paper routes `accessibilityState` to the backed text field through -[RCTBaseTextInputView reactAccessibilityElement].
+  [super setAccessibilityState:accessibilityState];
+  id disabled = accessibilityState[@"disabled"];
+  self.enabled = !([disabled isKindOfClass:[NSNumber class]] && [disabled boolValue]);
+}
+#endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS]
 - (void)setSecureTextEntry:(BOOL)secureTextEntry

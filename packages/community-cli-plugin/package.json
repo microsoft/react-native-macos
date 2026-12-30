@@ -1,6 +1,6 @@
 {
   "name": "@react-native/community-cli-plugin",
-  "version": "0.84.0-main",
+  "version": "0.84.1",
   "private": true,
   "description": "Core CLI commands for React Native",
   "keywords": [
@@ -48,7 +48,7 @@
     }
   },
   "engines": {
-    "node": ">= 22.11.0"
+    "node": ">= 20.19.4"
   },
   "publishConfig": {
     "exports": {

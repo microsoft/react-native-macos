@@ -1,6 +1,6 @@
 {
   "name": "@react-native/eslint-config",
-  "version": "0.84.0-main",
+  "version": "0.84.1",
   "private": true,
   "description": "ESLint config for React Native",
   "license": "MIT",
@@ -17,7 +17,7 @@
   ],
   "bugs": "https://github.com/facebook/react-native/issues",
   "engines": {
-    "node": ">= 22.11.0"
+    "node": ">= 20.19.4"
   },
   "main": "index.js",
   "dependencies": {
