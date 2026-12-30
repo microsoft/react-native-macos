@@ -23,7 +23,7 @@ using namespace facebook::react;
 #if !TARGET_OS_OSX
 @interface RCTActionSheetManager () <NativeActionSheetManagerSpec>
 #else // [macOS
-@interface RCTActionSheetManager () <NativeActionSheetManagerSpec>
+@interface RCTActionSheetManager () <NativeActionSheetManagerSpec, NSSharingServicePickerDelegate, NSSharingServiceDelegate>
 #endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS] Unlike iOS, we will only ever have one NSMenu present at a time
@@ -31,109 +31,6 @@ using namespace facebook::react;
 #endif // [macOS]
 
 @end
-
-#if TARGET_OS_OSX // [macOS
-// One share: the picker's delegate and its chosen service's, so each share's outcome settles its own
-// callbacks even when shares overlap (one still open in Mail while another starts).
-@interface RCTSharingSession : NSObject <NSSharingServicePickerDelegate, NSSharingServiceDelegate>
-- (instancetype)initWithSubject:(NSString *)subject
-             excludedActivities:(NSArray<NSSharingService *> *)excludedActivities
-                successCallback:(RCTResponseSenderBlock)successCallback
-                failureCallback:(RCTResponseSenderBlock)failureCallback
-                       onFinish:(void (^)(RCTSharingSession *session))onFinish;
-- (void)finishWithSuccess:(NSArray *)successArguments failure:(NSArray *)failureArguments;
-@end
-
-@implementation RCTSharingSession {
-  NSString *_subject;
-  NSArray<NSSharingService *> *_excludedActivities;
-  RCTResponseSenderBlock _successCallback;
-  RCTResponseSenderBlock _failureCallback;
-  void (^_onFinish)(RCTSharingSession *session);
-}
-
-- (instancetype)initWithSubject:(NSString *)subject
-             excludedActivities:(NSArray<NSSharingService *> *)excludedActivities
-                successCallback:(RCTResponseSenderBlock)successCallback
-                failureCallback:(RCTResponseSenderBlock)failureCallback
-                       onFinish:(void (^)(RCTSharingSession *session))onFinish
-{
-  if (self = [super init]) {
-    _subject = [subject copy];
-    _excludedActivities = [excludedActivities copy];
-    _successCallback = successCallback;
-    _failureCallback = failureCallback;
-    _onFinish = onFinish;
-  }
-  return self;
-}
-
-// A callback may be called once: the first outcome settles the share, and any later one is dropped.
-- (void)finishWithSuccess:(NSArray *)successArguments failure:(NSArray *)failureArguments
-{
-  RCTResponseSenderBlock success = _successCallback;
-  RCTResponseSenderBlock failure = _failureCallback;
-  void (^onFinish)(RCTSharingSession *) = _onFinish;
-  _successCallback = nil;
-  _failureCallback = nil;
-  _onFinish = nil;
-  if (failureArguments != nil && failure != nil) {
-    failure(failureArguments);
-  } else if (successArguments != nil && success != nil) {
-    success(successArguments);
-  }
-  if (onFinish != nil) {
-    onFinish(self);
-  }
-}
-
-- (void)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker didChooseSharingService:(NSSharingService *)service
-{
-  if (service) {
-    service.subject = _subject;
-  } else {
-    // The menu was dismissed without a choice: nothing was shared, as iOS reports a cancel.
-    [self finishWithSuccess:@[@NO, (id)kCFNull] failure:nil];
-  }
-}
-
-// The chosen service reports to its own delegate, not the picker's: without this, neither of the
-// two methods below is ever called and the share never settles.
-- (id<NSSharingServiceDelegate>)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker
-                           delegateForSharingService:(__unused NSSharingService *)sharingService
-{
-  return self;
-}
-
-- (NSArray<NSSharingService *> *)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker
-                              sharingServicesForItems:(__unused NSArray *)items
-                              proposedSharingServices:(NSArray<NSSharingService *> *)proposedServices
-{
-  NSArray<NSSharingService *> *excluded = _excludedActivities;
-  return [proposedServices filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSSharingService *service, __unused NSDictionary<NSString *,id> * _Nullable bindings) {
-    return ![excluded containsObject:service];
-  }]];
-}
-
-- (void)sharingService:(NSSharingService *)sharingService didFailToShareItems:(NSArray *)items error:(NSError *)error
-{
-  [self finishWithSuccess:nil failure:@[RCTJSErrorFromNSError(error)]];
-}
-
-- (void)sharingService:(NSSharingService *)sharingService didShareItems:(NSArray *)items
-{
-  NSRange range = [sharingService.description rangeOfString:@"\\[com.apple.share.*\\]" options:NSRegularExpressionSearch];
-  if (range.location == NSNotFound) {
-    [self finishWithSuccess:@[@NO, (id)kCFNull] failure:nil];
-    return;
-  }
-  range.location++; // Start after [
-  range.length -= 2; // Remove both [ and ]
-  NSString *activityType = [sharingService.description substringWithRange:range];
-  [self finishWithSuccess:@[@YES, RCTNullIfNil(activityType)] failure:nil];
-}
-@end
-#endif // macOS]
 
 @implementation RCTActionSheetManager
 #if TARGET_OS_OSX // [macOS
@@ -144,8 +41,11 @@ using namespace facebook::react;
    * `failureCallback` and `successCallback`.
    */
   NSMapTable *_callbacks;
-  // The pickers hold their delegates weakly: each share is kept here until it settles.
-  NSMutableSet<RCTSharingSession *> *_sharingSessions;
+  RCTResponseSenderBlock _failureCallback;
+  RCTResponseSenderBlock _successCallback;
+  NSArray<NSSharingService*> *_excludedActivities;
+  NSString *_sharingSubject;
+  __weak NSSharingServicePicker *_sharingPicker;
 
 }
 #endif // macOS]
@@ -158,7 +58,6 @@ using namespace facebook::react;
     _alertControllers = [NSMutableArray new];
 #else // [macOS
     _callbacks = [NSMapTable new];
-    _sharingSessions = [NSMutableSet new];
 #endif // macOS]
 
   }
@@ -223,56 +122,16 @@ RCT_EXPORT_MODULE()
     }
     [menu popUpMenuPositioningItem:menu.itemArray.firstObject atLocation:location inView:sourceView];
 }
-
-// The window to show a share menu in: the key one, else the main one, else the app's frontmost
-// ordinary window. With focus elsewhere (another app, a system dialog) no window is key, and a
-// picker shown from no view never appears and never reports back.
-static NSWindow *RCTSharingWindow(void)
-{
-  NSWindow *keyWindow = NSApp.keyWindow;
-  if (keyWindow.isVisible && ![keyWindow isKindOfClass:NSPanel.class]) {
-    return keyWindow;
-  }
-  if (NSApp.mainWindow.isVisible) {
-    return NSApp.mainWindow;
-  }
-  for (NSWindow *candidate in NSApp.orderedWindows) {
-    if (candidate.isVisible && candidate.level == NSNormalWindowLevel &&
-        ![candidate isKindOfClass:NSPanel.class] && candidate.sheetParent == nil) {
-      return candidate;
-    }
-  }
-  return nil;
-}
-
 - (void)presentSharingServicePicker:(NSSharingServicePicker *)picker
                       anchorViewTag:(NSNumber *)anchorViewTag
-                            session:(RCTSharingSession *)session
 {
     NSView *sourceView = nil;
     if (anchorViewTag) {
       sourceView = [self.viewRegistry_DEPRECATED viewForReactTag:anchorViewTag];
     }
-    if (sourceView != nil) {
-      [picker showRelativeToRect:sourceView.bounds ofView:sourceView preferredEdge:NSRectEdgeMinY];
-      return;
-    }
+    NSView *contentView = sourceView ?: NSApp.keyWindow.contentView;
 
-    NSWindow *window = RCTSharingWindow();
-    NSView *contentView = window.contentView;
-    if (contentView == nil) {
-      NSError *error = [NSError errorWithDomain:@"RCTActionSheetManager"
-                                           code:0
-                                       userInfo:@{NSLocalizedDescriptionKey : @"No window to show the share menu in"}];
-      [session finishWithSuccess:nil failure:@[RCTJSErrorFromNSError(error)]];
-      return;
-    }
-    // At the pointer, as presentMenu does with no anchor: whatever asked for the menu was just
-    // clicked. The whole content view's edge can be off screen in a wide window.
-    NSPoint pointer = [contentView convertPoint:[window convertPointFromScreen:NSEvent.mouseLocation] fromView:nil];
-    NSRect rect = NSPointInRect(pointer, contentView.bounds) ? NSMakeRect(pointer.x, pointer.y, 1, 1)
-                                                             : contentView.bounds;
-    [picker showRelativeToRect:rect ofView:contentView preferredEdge:NSRectEdgeMinY];
+  [picker showRelativeToRect:contentView.bounds ofView:contentView preferredEdge:NSRectEdgeMinX];
 }
 #endif // [macOS]
 
@@ -520,10 +379,7 @@ RCT_EXPORT_METHOD(
     if (items.count == 0) {
       RCTLogError(@"No `url` or `message` to share");
 #if TARGET_OS_OSX // [macOS
-      // The JS side waits on one callback or the other.
-      failureCallback(@[ RCTJSErrorFromNSError([NSError errorWithDomain:@"RCTActionSheetManager"
-                                                                   code:0
-                                                               userInfo:@{NSLocalizedDescriptionKey : @"Nothing to share"}]) ]);
+      failureCallback(@[ RCTJSErrorFromNSError(RCTErrorWithMessage(@"Nothing to share")) ]);
 #endif // macOS]
       return;
     }
@@ -533,13 +389,18 @@ RCT_EXPORT_METHOD(
                                                                                   applicationActivities:nil];
 #else // [macOS
     NSSharingServicePicker *picker = [[NSSharingServicePicker alloc] initWithItems:items];
-    NSArray<NSSharingService *> *excludedActivities = nil;
+    picker.delegate = self;
+    self->_sharingPicker = picker;
+    self->_sharingSubject = nil;
+    self->_excludedActivities = nil;
 #endif // macOS]
 
     if (subject != nullptr) {
 #if !TARGET_OS_OSX // [macOS]
       [shareController setValue:subject forKey:@"subject"];
-#endif // [macOS]
+#else // [macOS
+      self->_sharingSubject = subject;
+#endif // macOS]
     }
     if (excludedActivityTypes != nullptr) {
 #if !TARGET_OS_OSX // [macOS]
@@ -552,7 +413,7 @@ RCT_EXPORT_METHOD(
           [excludedTypes addObject:sharingService];
         }
       }
-      excludedActivities = excludedTypes.copy;
+      self->_excludedActivities = excludedTypes.copy;
 #endif // macOS]
     }
 
@@ -567,19 +428,8 @@ RCT_EXPORT_METHOD(
           }
         };
 #else // [macOS
-    __weak __typeof(self) weakSelf = self;
-    RCTSharingSession *session = [[RCTSharingSession alloc] initWithSubject:subject
-                                                         excludedActivities:excludedActivities
-                                                            successCallback:successCallback
-                                                            failureCallback:failureCallback
-                                                                   onFinish:^(RCTSharingSession *finished) {
-                                                                     __typeof(self) strongSelf = weakSelf;
-                                                                     if (strongSelf != nil) {
-                                                                       [strongSelf->_sharingSessions removeObject:finished];
-                                                                     }
-                                                                   }];
-    [self->_sharingSessions addObject:session];
-    picker.delegate = session;
+    self->_failureCallback = failureCallback;
+    self->_successCallback = successCallback;
 #endif // macOS]
 
 #if !TARGET_OS_OSX // [macOS]
@@ -597,14 +447,14 @@ RCT_EXPORT_METHOD(
 #if !TARGET_OS_OSX // [macOS]
     [self presentViewController:shareController onParentViewController:controller anchorViewTag:anchorViewTag];
 #else // [macOS
-    [self presentSharingServicePicker:picker anchorViewTag:anchorViewTag session:session];
+    [self presentSharingServicePicker:picker anchorViewTag:anchorViewTag];
 #endif // macOS]
   });
 }
 
 #if TARGET_OS_OSX // [macOS
 
-#pragma mark - NSMenu actions
+#pragma mark - NSSharingServicePickerDelegate methods
 
 - (void)menuItemDidTap:(NSMenuItem*)menuItem
 {
@@ -617,6 +467,56 @@ RCT_EXPORT_METHOD(
   } else {
     RCTLogWarn(@"No callback registered for menu: %@", menu.title);
   }
+}
+
+// Clears both callbacks first, because a share can report only once.
+- (void)finishShareWithResult:(NSArray *)result error:(NSError *)error
+{
+  RCTResponseSenderBlock callback = error ? _failureCallback : _successCallback;
+  _failureCallback = nil;
+  _successCallback = nil;
+  if (callback) {
+    callback(error ? @[RCTJSErrorFromNSError(error)] : result);
+  }
+}
+
+- (void)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker didChooseSharingService:(NSSharingService *)service
+{
+  if (service){
+    service.subject = _sharingSubject;
+  } else if (sharingServicePicker == _sharingPicker) { // A previous picker can report its dismissal late
+    [self finishShareWithResult:@[@NO, (id)kCFNull] error:nil];
+  }
+}
+
+- (id<NSSharingServiceDelegate>)sharingServicePicker:(NSSharingServicePicker *)sharingServicePicker delegateForSharingService:(NSSharingService *)sharingService
+{
+  return self;
+}
+
+- (void)sharingService:(NSSharingService *)sharingService didFailToShareItems:(NSArray *)items error:(NSError *)error
+{
+  [self finishShareWithResult:nil error:error];
+}
+
+- (void)sharingService:(NSSharingService *)sharingService didShareItems:(NSArray *)items
+{
+  NSRange range = [sharingService.description rangeOfString:@"\\[[\\w.-]+\\]" options:NSRegularExpressionSearch];
+  if (range.location == NSNotFound) {
+    [self finishShareWithResult:@[@YES, (id)kCFNull] error:nil];
+    return;
+  }
+  range.location++; // Start after [
+  range.length -= 2; // Remove both [ and ]
+  NSString *activityType = [sharingService.description substringWithRange:range];
+  [self finishShareWithResult:@[@YES, RCTNullIfNil(activityType)] error:nil];
+}
+
+- (NSArray<NSSharingService *> *)sharingServicePicker:(__unused NSSharingServicePicker *)sharingServicePicker sharingServicesForItems:(__unused NSArray *)items proposedSharingServices:(NSArray<NSSharingService *> *)proposedServices
+{
+  return [proposedServices filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSSharingService *service, __unused NSDictionary<NSString *,id> * _Nullable bindings) {
+    return ![self->_excludedActivities containsObject:service];
+  }]];
 }
 #endif // macOS]
 
