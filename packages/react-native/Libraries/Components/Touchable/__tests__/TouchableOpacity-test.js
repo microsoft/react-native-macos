@@ -49,4 +49,17 @@ describe('TouchableOpacity', () => {
   it('has displayName', () => {
     expect(TouchableOpacity.displayName).toEqual('TouchableOpacity');
   });
+
+  // [macOS
+  it('passes onAuxClick to its view', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await create(
+      <TouchableOpacity onAuxClick={onAuxClick}>
+        <Text>Touchable</Text>
+      </TouchableOpacity>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });

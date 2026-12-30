@@ -15,19 +15,21 @@ jobs:
       build-path: ./build
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
+          cache: yarn
       - name: Install dependencies
-        run: yarn
-        working-directory: ./docsite
+        run: yarn install --immutable
       - name: Build website
         run: yarn build
         working-directory: ./docsite
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: website-build
           path: ./docsite/build
