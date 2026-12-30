@@ -17,7 +17,11 @@ import type {
   LayoutChangeEvent,
 } from '../../Types/CoreEventTypes';
 // [macOS
-import type {DragEvent, MouseEvent} from '../../Types/CoreEventTypes';
+import type {
+  DragEvent,
+  MouseEvent,
+  PointerEvent,
+} from '../../Types/CoreEventTypes';
 // macOS]
 import type {DraggedTypesType} from '../View/DraggedType'; // [macOS]
 
@@ -36,6 +40,7 @@ export type TouchableWithoutFeedbackPropsIOS = {
   tooltip?: ?string,
   onMouseEnter?: (event: MouseEvent) => void,
   onMouseLeave?: (event: MouseEvent) => void,
+  onAuxClick?: ?(event: PointerEvent) => void,
   onDragEnter?: (event: DragEvent) => void,
   onDragLeave?: (event: DragEvent) => void,
   onDrop?: (event: DragEvent) => void,
@@ -169,6 +174,7 @@ const PASSTHROUGH_PROPS = [
   // [macOS
   'onMouseEnter',
   'onMouseLeave',
+  'onAuxClick',
   'onDragEnter',
   'onDragLeave',
   'onDrop',

@@ -34,6 +34,7 @@
 #import "RCTTextInputNativeCommands.h"
 #import "RCTTextInputUtils.h"
 
+#import <algorithm> // [macOS]
 #import <limits>
 #import "RCTFabricComponentsPlugins.h"
 
@@ -814,6 +815,15 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
 
   [self textInputDidEndEditing];
+}
+
+- (BOOL)hasKeyDownEventOrKeyUpEvent:(nonnull NSString *)key
+{
+  const auto &props = static_cast<const TextInputProps &>(*_props);
+  const auto keyName = RCTStringFromNSString(key);
+  const auto matchesKey = [&](const HandledKey &handledKey) { return handledKey.key == keyName; };
+  return std::any_of(props.keyDownEvents.begin(), props.keyDownEvents.end(), matchesKey) ||
+      std::any_of(props.keyUpEvents.begin(), props.keyUpEvents.end(), matchesKey);
 }
 
 - (NSDragOperation)textInputDraggingEntered:(nonnull id<NSDraggingInfo>)draggingInfo {
