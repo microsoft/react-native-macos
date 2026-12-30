@@ -22,6 +22,9 @@
   if (self = [super initWithFrame:frame]) {
     [self setLayer:[[CALayer alloc] init]];
     [self setWantsLayer:YES];
+    // NSImageView registers for image and file drags even when it isn't editable, then refuses them,
+    // which blocks drop targets behind it.
+    [self unregisterDraggedTypes];
   }
   
   return self;
