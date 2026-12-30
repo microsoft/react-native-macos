@@ -857,6 +857,7 @@ facebook::react::SharedColor facebook::react::clearColor();
 facebook::react::SharedColor facebook::react::coerceColor(const facebook::react::RawValue& value, const facebook::react::PropsParserContext& context);
 facebook::react::SharedColor facebook::react::colorFromComponents(facebook::react::ColorComponents components);
 facebook::react::SharedColor facebook::react::colorFromRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+facebook::react::SharedColor facebook::react::defaultForegroundTextColor();
 facebook::react::SharedColor facebook::react::fromCSSColor(const facebook::react::CSSColor& cssColor);
 facebook::react::SharedColor facebook::react::parsePlatformColor(const facebook::react::ContextContainer& contextContainer, int32_t surfaceId, const facebook::react::RawValue& value);
 facebook::react::SharedColor facebook::react::whiteColor();
@@ -4626,6 +4627,7 @@ class facebook::react::ShadowNodeFamily : public facebook::jsi::NativeState {
   public facebook::react::SharedEventEmitter getEventEmitter() const;
   public facebook::react::SurfaceId getSurfaceId() const;
   public facebook::react::Tag getTag() const;
+  public mutable std::mutex nativePropsMutex;
   public std::shared_ptr<const facebook::react::State> getMostRecentState() const;
   public using AncestorList = std::vector<std::pair<std::reference_wrapper<const facebook::react::ShadowNode>, int>>;
   public using Shared = std::shared_ptr<facebook::react::ShadowNodeFamily>;
@@ -5044,6 +5046,7 @@ class facebook::react::TimerManager {
 
 class facebook::react::TouchEventEmitter : public facebook::react::EventEmitter {
   public TouchEventEmitter(facebook::react::SharedEventTarget eventTarget, facebook::react::EventDispatcher::Weak eventDispatcher);
+  public void onAuxClick(facebook::react::PointerEvent event) const;
   public void onClick(facebook::react::PointerEvent event) const;
   public void onGotPointerCapture(facebook::react::PointerEvent event) const;
   public void onLostPointerCapture(facebook::react::PointerEvent event) const;
@@ -6020,6 +6023,7 @@ enum facebook::react::Cursor : uint8_t {
   SWResize,
   Text,
   Url,
+  VerticalText,
   WResize,
   Wait,
   ZoomIn,
@@ -7446,8 +7450,10 @@ enum facebook::react::NativeDrawable::Kind : uint8_t {
 struct facebook::react::NativeDrawable::Ripple {
   public bool borderless;
   public bool operator==(const facebook::react::NativeDrawable::Ripple& rhs) const;
+  public std::optional<facebook::react::Float> alpha;
   public std::optional<facebook::react::Float> rippleRadius;
-  public std::optional<int32_t> color;
+  public std::optional<facebook::react::SharedColor> color;
+  public std::optional<std::vector<std::string>> colorResourcePaths;
 }
 
 struct facebook::react::NativePerformanceEntry {
@@ -7987,6 +7993,8 @@ struct facebook::react::ViewEvents {
 }
 
 enum facebook::react::ViewEvents::Offset : std::size_t {
+  AuxClick,
+  AuxClickCapture,
   Click,
   ClickCapture,
   GotPointerCapture,
@@ -8273,6 +8281,24 @@ struct facebook::react::NativePerformanceRawPerformanceEntry {
   public bool operator==(const facebook::react::NativePerformanceRawPerformanceEntry& other) const;
 }
 
+template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9, typename P10, typename P11, typename P12>
+struct facebook::react::NativeAlertManagerArgs {
+  public P0 title;
+  public P1 message;
+  public P2 buttons;
+  public P3 type;
+  public P4 defaultValue;
+  public P5 cancelButtonKey;
+  public P6 destructiveButtonKey;
+  public P7 preferredButtonKey;
+  public P8 keyboardType;
+  public P9 userInterfaceStyle;
+  public P10 defaultInputs;
+  public P11 modal;
+  public P12 critical;
+  public bool operator==(const facebook::react::NativeAlertManagerArgs& other) const;
+}
+
 template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9, typename P10, typename P11>
 struct facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid {
   public P0 isTesting;
@@ -8288,21 +8314,6 @@ struct facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid {
   public P10 Brand;
   public P11 Manufacturer;
   public bool operator==(const facebook::react::NativePlatformConstantsAndroidPlatformConstantsAndroid& other) const;
-}
-
-template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7, typename P8, typename P9>
-struct facebook::react::NativeAlertManagerArgs {
-  public P0 title;
-  public P1 message;
-  public P2 buttons;
-  public P3 type;
-  public P4 defaultValue;
-  public P5 cancelButtonKey;
-  public P6 destructiveButtonKey;
-  public P7 preferredButtonKey;
-  public P8 keyboardType;
-  public P9 userInterfaceStyle;
-  public bool operator==(const facebook::react::NativeAlertManagerArgs& other) const;
 }
 
 template <typename P0, typename P1, typename P2, typename P3, typename P4, typename P5, typename P6, typename P7>
@@ -11605,6 +11616,12 @@ void facebook::react::TurboModulePerfLogger::syncMethodCallStart(const char* mod
 
 
 std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime();
+std::unique_ptr<facebook::jsi::Runtime> facebook::jsc::makeJSCRuntime(const facebook::jsc::RuntimeConfig& rc);
+
+struct facebook::jsc::RuntimeConfig {
+  public bool enableDebugger;
+  public std::string debuggerName;
+}
 
 
 using facebook::jsi::HostFunctionType = std::function<facebook::jsi::Value(facebook::jsi::Runtime& rt, const facebook::jsi::Value& thisVal, const facebook::jsi::Value* args, size_t count)>;
@@ -12676,7 +12693,7 @@ void facebook::yoga::assertFatal(bool condition, const char* message);
 void facebook::yoga::assertFatalWithConfig(const facebook::yoga::Config* config, bool condition, const char* message);
 void facebook::yoga::assertFatalWithNode(const facebook::yoga::Node* node, bool condition, const char* message);
 void facebook::yoga::calculateLayout(facebook::yoga::Node* node, float ownerWidth, float ownerHeight, facebook::yoga::Direction ownerDirection);
-void facebook::yoga::cleanupContentsNodesRecursively(facebook::yoga::Node *const node);
+void facebook::yoga::cleanupContentsNodesRecursively(facebook::yoga::Node* node, bool didPerformLayout);
 void facebook::yoga::constrainMaxSizeForMode(const facebook::yoga::Node* node, facebook::yoga::Direction direction, facebook::yoga::FlexDirection axis, float ownerAxisSize, float ownerWidth, facebook::yoga::SizingMode* mode, float* size);
 void facebook::yoga::fatalWithMessage(const char* message);
 void facebook::yoga::layoutAbsoluteChild(const facebook::yoga::Node* containingNode, const facebook::yoga::Node* node, facebook::yoga::Node* child, float containingBlockWidth, float containingBlockHeight, facebook::yoga::SizingMode widthMode, facebook::yoga::Direction direction, facebook::yoga::LayoutData& layoutMarkerData, uint32_t depth, uint32_t generationCount);

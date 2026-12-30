@@ -125,6 +125,7 @@ async function prepareReactNativeDependenciesArtifactsAsync(
     path.join(artifactsPath, path.basename(xcframeworkSource)),
     {
       recursive: true,
+      verbatimSymlinks: true, // [macOS] Absolute links would break the framework's signature
     },
   );
 

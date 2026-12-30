@@ -8,7 +8,7 @@ require "json"
 package = JSON.parse(File.read(File.join(__dir__, "..", "package.json")))
 version = package['version']
 
-source = { :git => 'https://github.com/facebook/react-native.git' }
+source = { :git => 'https://github.com/react/react-native.git' }
 if version == '1000.0.0'
   # This is an unpublished version, use the latest commit hash of the react-native repo, which we’re presumably in.
   source[:commit] = `git rev-parse HEAD`.strip if system("git rev-parse --git-dir > /dev/null 2>&1")
@@ -134,7 +134,7 @@ Pod::Spec.new do |s|
       sss.dependency             "React-renderercss"
       sss.dependency             "Yoga"
       sss.source_files         = "react/renderer/components/view/**/*.{m,mm,cpp,h}" # [macOS]
-      sss.exclude_files        = "react/renderer/components/view/tests", "react/renderer/components/view/platform/android", "react/renderer/components/view/platform/windows" # [macOS]
+      sss.exclude_files        = "react/renderer/components/view/tests", "react/renderer/components/view/platform/android", "react/renderer/components/view/platform/tvos", "react/renderer/components/view/platform/windows" # [macOS]
       sss.header_dir           = "react/renderer/components/view"
       # [macOS Keep the canonical wrappers and their physical headers in separate namespaces.
       # The view sources also remain present with prebuilt RNCore, where the root mapping is not set.
@@ -154,13 +154,7 @@ Pod::Spec.new do |s|
 
     ss.subspec "legacyviewmanagerinterop" do |sss|
       sss.source_files         = podspec_sources("react/renderer/components/legacyviewmanagerinterop/**/*.{m,mm,cpp,h}", "react/renderer/components/legacyviewmanagerinterop/**/*.{h}")
-      # [macOS
-      sss.exclude_files = [
-        "react/renderer/components/legacyviewmanagerinterop/tests",
-        "react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.h",
-        "react/renderer/components/legacyviewmanagerinterop/RCTLegacyViewManagerInteropCoordinator.mm",
-      ]
-      # macOS]
+      sss.exclude_files        = "react/renderer/components/legacyviewmanagerinterop/tests"
       sss.header_dir           = "react/renderer/components/legacyviewmanagerinterop"
     end
   end

@@ -101,6 +101,9 @@
 - (instancetype)initWithFrame:(NSRect)frameRect
 {
   if (self = [super initWithFrame:frameRect]) {
+    // AppKit only shows the alternate title while pressed for this button type.
+    [self setButtonType:NSButtonTypeMomentaryChange];
+    self.title = @""; // NSButton defaults to "Button"
     _titleLabel = [[RCTUIButtonTitleProxy alloc] initWithButton:self];
   }
   return self;
@@ -109,6 +112,8 @@
 - (instancetype)initWithCoder:(NSCoder *)coder
 {
   if (self = [super initWithCoder:coder]) {
+    // AppKit only shows the alternate title while pressed for this button type.
+    [self setButtonType:NSButtonTypeMomentaryChange];
     _titleLabel = [[RCTUIButtonTitleProxy alloc] initWithButton:self];
   }
   return self;
