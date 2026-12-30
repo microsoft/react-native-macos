@@ -53,6 +53,23 @@ struct SectionState {
 
 static const NSTimeInterval kAutoRetryInterval = 20.0;
 
+#if TARGET_OS_OSX // [macOS
+// There is no key window while the app is inactive, for example when the developer works in an editor.
+static NSViewController *RCTRedBox2PresentingViewController()
+{
+  NSViewController *viewController = RCTKeyWindow().contentViewController ?: NSApp.mainWindow.contentViewController;
+  if (viewController != nil) {
+    return viewController;
+  }
+  for (NSWindow *window in NSApp.orderedWindows) {
+    if (window.contentViewController != nil) {
+      return window.contentViewController;
+    }
+  }
+  return nil;
+}
+#endif // macOS]
+
 @implementation RCTRedBox2Controller {
   // [macOS
   RCTUITableView *_stackTraceTableView;
@@ -133,8 +150,10 @@ static const NSTimeInterval kAutoRetryInterval = 20.0;
 {
   RCTUILabel *label = [[RCTUILabel alloc] initWithFrame:CGRectZero];
   label.translatesAutoresizingMaskIntoConstraints = NO;
-  label.lineBreakMode = NSLineBreakByWordWrapping;
-  label.numberOfLines = 0; // [macOS]
+#if TARGET_OS_OSX // [macOS
+  label.lineBreakMode = NSLineBreakByTruncatingTail;
+  label.numberOfLines = 1;
+#endif // macOS]
   return label;
 }
 
@@ -320,7 +339,11 @@ static const NSTimeInterval kAutoRetryInterval = 20.0;
 #if !TARGET_OS_OSX // [macOS]
       [RCTKeyWindow().rootViewController presentViewController:self animated:NO completion:nil];
 #else // [macOS
-      [[RCTKeyWindow() contentViewController] presentViewControllerAsSheet:self];
+      NSViewController *presentingViewController = RCTRedBox2PresentingViewController();
+      if (presentingViewController == nil) {
+        return;
+      }
+      [presentingViewController presentViewControllerAsSheet:self];
 #endif // macOS]
     }
 
@@ -580,6 +603,7 @@ static const NSTimeInterval kAutoRetryInterval = 20.0;
     messageLabel.accessibilityIdentifier = @"redbox-error";
     messageLabel.textColor = [RCTUIColor whiteColor]; // [macOS]
     messageLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+    messageLabel.lineBreakMode = NSLineBreakByWordWrapping;
     messageLabel.numberOfLines = 0;
     messageLabel.tag = 100;
     [cell.contentView addSubview:messageLabel];
@@ -680,6 +704,7 @@ static const NSTimeInterval kAutoRetryInterval = 20.0;
 #else // [macOS
   codeLabel.attributedStringValue = highlighted;
 #endif // macOS]
+  codeLabel.numberOfLines = 0;
   codeLabel.lineBreakMode = NSLineBreakByClipping;
 
 #if !TARGET_OS_OSX // [macOS]
@@ -829,6 +854,7 @@ static const NSTimeInterval kAutoRetryInterval = 20.0;
   }
   [tableView deselectRowAtIndexPath:indexPath animated:YES];
 }
+
 #pragma mark - Key Commands
 
 #if !TARGET_OS_OSX // [macOS]

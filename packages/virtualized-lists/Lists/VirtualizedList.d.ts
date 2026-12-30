@@ -14,6 +14,7 @@ import type {
   ScrollViewProps,
   LayoutChangeEvent,
   View,
+  ScrollResponderMixin,
   ScrollView,
 } from 'react-native';
 
@@ -70,20 +71,16 @@ export type ViewabilityConfigCallbackPairs = ViewabilityConfigCallbackPair[];
  * @see https://reactnative.dev/docs/flatlist#props
  */
 
-// [macOS
-export interface Separators {
-  highlight: () => void;
-  unhighlight: () => void;
-  updateProps: (select: 'leading' | 'trailing', newProps: any) => void;
-}
-// macOS]
-
 export interface ListRenderItemInfo<ItemT> {
   item: ItemT;
 
   index: number;
 
-  separators: Separators; // [macOS]
+  separators: {
+    highlight: () => void;
+    unhighlight: () => void;
+    updateProps: (select: 'leading' | 'trailing', newProps: any) => void;
+  };
 }
 
 export type ListRenderItem<ItemT> = (
@@ -138,19 +135,19 @@ export class VirtualizedList<ItemT> extends React.Component<
     | React.ComponentRef<typeof View>
     | null;
 
-  getScrollResponder: () => React.ComponentRef<typeof ScrollView> | null; // [macOS]
+  getScrollResponder: () => ScrollResponderMixin | null;
 }
 
 /**
  * @see https://reactnative.dev/docs/virtualizedlist#props
  */
 
-export interface VirtualizedListProps<ItemT = any> // [macOS]
+export interface VirtualizedListProps<ItemT>
   extends VirtualizedListWithoutRenderItemProps<ItemT> {
   renderItem: ListRenderItem<ItemT> | null | undefined;
 }
 
-export interface VirtualizedListWithoutRenderItemProps<ItemT = any> // [macOS]
+export interface VirtualizedListWithoutRenderItemProps<ItemT>
   extends ScrollViewProps {
   /**
    * Rendered in between each item, but not at the top or bottom
