@@ -993,7 +993,16 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
       ? _backedTextInputView.responder
       : (NSResponder *)_backedTextInputView;
-  [window makeFirstResponder:responder];
+  // A single-line field being edited is not itself first responder: its field editor is. Making the
+  // field first responder again ends that editing and starts it over, so a focus() on a focused
+  // field (TextInput calls one on every press) sent onBlur and onFocus.
+  NSResponder *firstResponder = window.firstResponder;
+  BOOL isFocused = firstResponder == responder ||
+      ([firstResponder isKindOfClass:[NSTextView class]] && [(NSTextView *)firstResponder isFieldEditor] &&
+       [(NSTextView *)firstResponder delegate] == (id)responder);
+  if (!isFocused) {
+    [window makeFirstResponder:responder];
+  }
 #endif // macOS]
 
   const auto &props = static_cast<const TextInputProps &>(*_props);
@@ -1226,7 +1235,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
   NSAttributedString *attributedString = _backedTextInputView.attributedText;
   auto data = _state->getData();
-  _lastStringStateWasUpdatedWith = attributedString;
+  _lastStringStateWasUpdatedWith = [attributedString copy]; // [macOS]
   data.attributedStringBox = RCTAttributedStringBoxFromNSAttributedString(attributedString);
   _mostRecentEventCount += _comingFromJS ? 0 : 1;
   data.mostRecentEventCount = _mostRecentEventCount;
@@ -1311,6 +1320,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [self _updateTypingAttributes];
   _lastStringStateWasUpdatedWith = attributedString;
 #else // [macOS
+  _lastStringStateWasUpdatedWith = [_backedTextInputView.attributedText copy];
   if (selectedRange.length == 0) {
     // Maintaining a cursor position relative to the end of the old text.
     NSInteger start = selectedRange.location;

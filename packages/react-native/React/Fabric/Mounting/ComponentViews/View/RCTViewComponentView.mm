@@ -524,6 +524,11 @@ static BOOL RCTViewPropsProvideAccessibilityExpanded(const ViewProps &props)
   // `cursor`
   if (oldViewProps.cursor != newViewProps.cursor) {
     needsInvalidateLayer = YES;
+#if TARGET_OS_OSX // [macOS
+    // AppKit reads a view's cursor rects only when they are invalidated, so a cursor that
+    // changes after the view is in its window wouldn't show until the window is resized.
+    [self.window invalidateCursorRectsForView:self];
+#endif // macOS]
   }
 
   // `shouldRasterize`
