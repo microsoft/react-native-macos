@@ -1226,9 +1226,6 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   }
   NSAttributedString *attributedString = _backedTextInputView.attributedText;
   auto data = _state->getData();
-  // [macOS] On macOS, RCTUITextView's attributedText is its live NSTextStorage. Kept as it is, every
-  // later comparison with the text view's text would be equal, so the first edit after a selection
-  // change (deleting a whole selection, say) was taken for this one and never reported.
   _lastStringStateWasUpdatedWith = [attributedString copy]; // [macOS]
   data.attributedStringBox = RCTAttributedStringBoxFromNSAttributedString(attributedString);
   _mostRecentEventCount += _comingFromJS ? 0 : 1;
@@ -1314,6 +1311,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
   [self _updateTypingAttributes];
   _lastStringStateWasUpdatedWith = attributedString;
 #else // [macOS
+  _lastStringStateWasUpdatedWith = [_backedTextInputView.attributedText copy];
   if (selectedRange.length == 0) {
     // Maintaining a cursor position relative to the end of the old text.
     NSInteger start = selectedRange.location;
