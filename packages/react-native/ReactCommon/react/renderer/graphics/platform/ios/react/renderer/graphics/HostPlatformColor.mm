@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#import <react/renderer/graphics/HostPlatformColor.h>
+#import <react/renderer/graphics/HostPlatformColor.h> // [macOS]
 
 #import <Foundation/Foundation.h>
 #import <React/RCTUIKit.h> // [macOS]
@@ -327,8 +327,14 @@ int32_t Color::getColor() const
 
 float Color::getChannel(int channelId) const
 {
-  CGFloat rgba[4];
+  CGFloat rgba[4] = {}; // [macOS]
   RCTPlatformColor *color = (__bridge RCTPlatformColor *)getUIColor().get(); // [macOS]
+#if TARGET_OS_OSX // [macOS
+  // AppKit throws when it reads RGB components from a color that is not in an RGB color space, such as a system color.
+  if (color.type != NSColorTypeComponentBased || color.colorSpace.colorSpaceModel != NSColorSpaceModelRGB) {
+    color = [color colorUsingColorSpace:[NSColorSpace genericRGBColorSpace]];
+  }
+#endif // macOS]
   [color getRed:&rgba[0] green:&rgba[1] blue:&rgba[2] alpha:&rgba[3]];
   return static_cast<float>(rgba[channelId]);
 }

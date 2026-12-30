@@ -414,11 +414,6 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
     return NO;
   }
 
-  if ([newText isEqualToString:text]) {
-    _textDidChangeIsComing = YES;
-    return YES;
-  }
-
   // Clamp the range to the current text length to avoid NSRangeException.
   NSUInteger textLength = _backedTextInputView.attributedText.length;
   if (range.location > textLength) {
@@ -426,6 +421,9 @@ static void *TextFieldSelectionObservingContext = &TextFieldSelectionObservingCo
   }
   if (range.location + range.length > textLength) {
     range = NSMakeRange(range.location, textLength - range.location);
+  } else if ([newText isEqualToString:text]) {
+    _textDidChangeIsComing = YES;
+    return YES;
   }
 
   NSMutableAttributedString *attributedString = [_backedTextInputView.attributedText mutableCopy];

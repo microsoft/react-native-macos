@@ -7,6 +7,10 @@
 
 #pragma once
 
+#if defined(__APPLE__) // [macOS
+#include <TargetConditionals.h>
+#endif // macOS]
+
 #include <react/featureflags/ReactNativeFeatureFlagsDefaults.h>
 
 namespace facebook::react {
@@ -17,14 +21,12 @@ class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlags
   {
     return true;
   }
-  bool enableFabricRenderer() override
+#if defined(__APPLE__) && TARGET_OS_OSX // [macOS
+  bool enableImperativeFocus() override
   {
     return true;
   }
-  bool useTurboModules() override
-  {
-    return true;
-  }
+#endif // macOS]
   bool useNativeViewConfigsInBridgelessMode() override
   {
     return true;

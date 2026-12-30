@@ -17,7 +17,11 @@ import type {
   LayoutChangeEvent,
 } from '../../Types/CoreEventTypes';
 // [macOS
-import type {DragEvent, MouseEvent} from '../../Types/CoreEventTypes';
+import type {
+  DragEvent,
+  MouseEvent,
+  PointerEvent,
+} from '../../Types/CoreEventTypes';
 // macOS]
 import type {DraggedTypesType} from '../View/DraggedType'; // [macOS]
 
@@ -36,6 +40,7 @@ export type TouchableWithoutFeedbackPropsIOS = {
   tooltip?: ?string,
   onMouseEnter?: (event: MouseEvent) => void,
   onMouseLeave?: (event: MouseEvent) => void,
+  onAuxClick?: ?(event: PointerEvent) => void,
   onDragEnter?: (event: DragEvent) => void,
   onDragLeave?: (event: DragEvent) => void,
   onDrop?: (event: DragEvent) => void,
@@ -52,6 +57,7 @@ export type TouchableWithoutFeedbackPropsAndroid = {
   touchSoundDisabled?: ?boolean,
 };
 
+/** @build-types emit-as-interface Expo compatibility */
 export type TouchableWithoutFeedbackProps = Readonly<
   {
     children?: ?React.Node,
@@ -170,6 +176,7 @@ const PASSTHROUGH_PROPS = [
   // [macOS
   'onMouseEnter',
   'onMouseLeave',
+  'onAuxClick',
   'onDragEnter',
   'onDragLeave',
   'onDrop',
@@ -180,9 +187,9 @@ const PASSTHROUGH_PROPS = [
 ] as const;
 
 /**
- * Do not use unless you have a very good reason.
- * All the elements that respond to press should have a visual feedback when touched.
- * This is one of the primary reason a "web" app doesn't feel "native".
+ * Do not use unless you have a very good reason. All elements that respond to press should have a visual feedback when touched.
+ *
+ * Supports only one child. If you need more extensive and future-proof touch handling, use `Pressable`.
  *
  * @see https://reactnative.dev/docs/touchablewithoutfeedback
  */

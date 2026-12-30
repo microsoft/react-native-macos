@@ -85,6 +85,8 @@ NSString *kBundlePath = @"js/RNTesterApp.macos";
                                               backing:NSBackingStoreBuffered
                                                 defer:NO];
   self.window.title = @"RNTesterApp";
+  // Match RCTAppDelegate so Tab and Shift+Tab move between React Native views.
+  self.window.autorecalculatesKeyViewLoop = YES;
   NSDictionary *launchOptions = [notification userInfo];
 #endif // macOS]
 
@@ -140,14 +142,14 @@ NSString *kBundlePath = @"js/RNTesterApp.macos";
 
 #if !TARGET_OS_TV
 // Required for the remoteNotificationsRegistered event.
-- (void)application:(__unused RCTPlatformApplication *)application
+- (void)application:(__unused UIApplication *)application
     didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)deviceToken
 {
   [RCTPushNotificationManager didRegisterForRemoteNotificationsWithDeviceToken:deviceToken];
 }
 
 // Required for the remoteNotificationRegistrationError event.
-- (void)application:(__unused RCTPlatformApplication *)application
+- (void)application:(__unused UIApplication *)application
     didFailToRegisterForRemoteNotificationsWithError:(NSError *)error
 {
   [RCTPushNotificationManager didFailToRegisterForRemoteNotificationsWithError:error];
@@ -183,13 +185,6 @@ NSString *kBundlePath = @"js/RNTesterApp.macos";
   completionHandler();
 }
 #endif
-
-#pragma mark - New Arch Enabled settings
-
-- (BOOL)newArchEnabled
-{
-  return YES;
-}
 
 #pragma mark - RCTComponentViewFactoryComponentProvider
 

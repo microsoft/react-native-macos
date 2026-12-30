@@ -69,9 +69,43 @@ export type AlertOptions = {
  * alerts. On iOS, you can show an alert that prompts the user to enter
  * some information.
  *
- * See https://reactnative.dev/docs/alert
+ * ## iOS
+ *
+ * On iOS you can specify any number of buttons. Each button can optionally
+ * specify a style, which is one of 'default', 'cancel' or 'destructive'.
+ *
+ * ## Android
+ *
+ * On Android at most three buttons can be specified. Android has a concept
+ * of a neutral, negative and a positive button:
+ *
+ *   - If you specify one button, it will be the 'positive' one (such as 'OK')
+ *   - Two buttons mean 'negative', 'positive' (such as 'Cancel', 'OK')
+ *   - Three buttons mean 'neutral', 'negative', 'positive' (such as 'Later', 'Cancel', 'OK')
+ *
+ * Example:
+ *
+ * ```tsx
+ * // Works on both iOS and Android
+ * Alert.alert(
+ *   'Alert Title',
+ *   'My Alert Msg',
+ *   [
+ *     {text: 'Ask me later', onPress: () => console.log('Ask me later pressed')},
+ *     {text: 'Cancel', onPress: () => console.log('Cancel Pressed'), style: 'cancel'},
+ *     {text: 'OK', onPress: () => console.log('OK Pressed')},
+ *   ]
+ * )
+ * ```
+ *
+ * @see https://reactnative.dev/docs/alert
  */
 class Alert {
+  /**
+   * Display an alert dialog with the specified title, message, and buttons.
+   * On Android, at most three buttons can be specified. On iOS, any number of
+   * buttons can be used.
+   */
   static alert(
     title: ?string,
     message?: ?string,
@@ -98,6 +132,7 @@ class Alert {
         undefined,
         options?.modal,
         options?.critical,
+        options?.userInterfaceStyle,
       );
       // macOS]
     } else if (Platform.OS === 'android') {
@@ -164,6 +199,9 @@ class Alert {
   }
 
   /**
+   * Create and display a prompt to enter text. Accepts a title, message,
+   * callback or buttons, input type, default value, keyboard type, and options.
+   *
    * @platform ios
    */
   static prompt(
@@ -223,7 +261,16 @@ class Alert {
       // [macOS
     } else if (Platform.OS === 'macos') {
       const defaultInputs: DefaultInputsArray = [{default: defaultValue}];
-      Alert.promptMacOS(title, message, callbackOrButtons, type, defaultInputs);
+      Alert.promptMacOS(
+        title,
+        message,
+        callbackOrButtons,
+        type,
+        defaultInputs,
+        undefined,
+        undefined,
+        options?.userInterfaceStyle,
+      );
     }
     // macOS]
   }
@@ -253,6 +300,8 @@ class Alert {
    * @param critical This optional argument should be used when it's needed to
    *    warn the user about severe consequences of an impending event
    *    (such as deleting a file).
+   * @param userInterfaceStyle Draws the alert in the light or dark appearance,
+   *    instead of the app's.
    *
    * @example <caption>Example with custom buttons</caption>
    *
@@ -284,6 +333,7 @@ class Alert {
     defaultInputs?: DefaultInputsArray,
     modal?: ?boolean,
     critical?: ?boolean,
+    userInterfaceStyle?: ?('unspecified' | 'light' | 'dark'),
   ): void {
     let callbacks: Array<?any> = [];
     const buttons = [];
@@ -309,6 +359,7 @@ class Alert {
         defaultInputs,
         modal: modal || undefined,
         critical: critical || undefined,
+        userInterfaceStyle: userInterfaceStyle || undefined,
       },
       (id, value) => {
         const cb = callbacks[id];

@@ -16,7 +16,6 @@
 #import <React/UIView+React.h>
 #import <jsi/jsi.h>
 
-#import <react/featureflags/ReactNativeFeatureFlags.h>
 #import <react/renderer/components/FBReactNativeSpec/ComponentDescriptors.h>
 #import <react/renderer/components/FBReactNativeSpec/EventEmitters.h>
 #import <react/renderer/components/FBReactNativeSpec/Props.h>
@@ -65,9 +64,6 @@ using namespace facebook::react;
 
   if (!_mode.has_value()) {
     _mode = newViewProps.initialHidden ? RCTVirtualViewModeHidden : RCTVirtualViewModeVisible;
-    if (ReactNativeFeatureFlags::hideOffscreenVirtualViewsOnIOS()) {
-      self.hidden = newViewProps.initialHidden && !sIsAccessibilityUsed;
-    }
   }
 
   switch (newViewProps.renderState) {
@@ -183,6 +179,13 @@ static BOOL sIsAccessibilityUsed = NO;
 - (CGRect)containerRelativeRect:(RCTPlatformView *)scrollView // [macOS]
 {
   // Return the view's position relative to its container (the scroll view)
+#if TARGET_OS_OSX // [macOS
+  // UIScrollView's coordinate space moves with its content offset, but NSScrollView's does not. Convert to the
+  // document view so that the result can be compared with a rect based on `contentOffset`.
+  if ([scrollView isKindOfClass:[NSScrollView class]]) {
+    return [self convertRect:self.bounds toView:((NSScrollView *)scrollView).documentView];
+  }
+#endif // macOS]
   return [self convertRect:self.bounds toView:scrollView];
 }
 
@@ -230,20 +233,6 @@ static BOOL sIsAccessibilityUsed = NO;
     case RCTVirtualViewModeHidden:
       [self _dispatchAsyncModeChange:event];
       break;
-  }
-
-  if (ReactNativeFeatureFlags::hideOffscreenVirtualViewsOnIOS()) {
-    switch (newMode) {
-      case RCTVirtualViewModeVisible:
-        self.hidden = NO;
-        break;
-      case RCTVirtualViewModePrerender:
-        self.hidden = !sIsAccessibilityUsed;
-        break;
-      case RCTVirtualViewModeHidden:
-        self.hidden = YES;
-        break;
-    }
   }
 }
 

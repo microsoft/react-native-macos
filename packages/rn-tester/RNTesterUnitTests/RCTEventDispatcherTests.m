@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#ifndef RCT_REMOVE_LEGACY_ARCH // [macOS]
+
 #import <React/RCTUIKit.h> // [macOS]
 #import <XCTest/XCTest.h>
 
@@ -276,3 +278,5 @@
 }
 
 @end
+
+#endif // [macOS] RCT_REMOVE_LEGACY_ARCH

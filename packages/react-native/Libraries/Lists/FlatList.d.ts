@@ -9,15 +9,30 @@
 
 import type * as React from 'react';
 import type {
-  ListRenderItem,
+  ListRenderItemInfo, // [macOS] FlatList renders with FlatListRenderItem rather than ListRenderItem
   ViewToken,
   VirtualizedListProps,
   ViewabilityConfig,
-} from '@react-native-macos/virtualized-lists'; // [macOS]
-import type {ScrollViewComponent} from '../Components/ScrollView/ScrollView';
+} from '@react-native/virtualized-lists';
+import type {PublicScrollViewInstance} from '../Components/ScrollView/ScrollView';
 import type {StyleProp} from '../StyleSheet/StyleSheet';
 import type {ViewStyle} from '../StyleSheet/StyleSheetTypes';
-import type {View} from '../Components/View/View';
+
+// [macOS
+export interface FlatListRenderItemInfo<ItemT>
+  extends ListRenderItemInfo<ItemT> {
+  /**
+   * Whether the row is selected, when `enableSelectionOnKeyPress` is set.
+   *
+   * @platform macos
+   */
+  isSelected?: boolean | undefined;
+}
+
+export type FlatListRenderItem<ItemT> = (
+  info: FlatListRenderItemInfo<ItemT>,
+) => React.ReactElement | null;
+// macOS]
 
 export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
   /**
@@ -30,15 +45,8 @@ export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
    * - 'never' (the default), tapping outside of the focused text input when the keyboard is up dismisses the keyboard. When this happens, children won't receive the tap.
    * - 'always', the keyboard will not dismiss automatically, and the scroll view will not catch taps, but children of the scroll view can catch taps.
    * - 'handled', the keyboard will not dismiss automatically when the tap was handled by a children, (or captured by an ancestor).
-   * - false, deprecated, use 'never' instead
-   * - true, deprecated, use 'always' instead
    */
-  keyboardShouldPersistTaps?:
-    | boolean
-    | 'always'
-    | 'never'
-    | 'handled'
-    | undefined;
+  keyboardShouldPersistTaps?: 'always' | 'never' | 'handled' | undefined;
 
   /**
    * An array (or array-like list) of items to render. Other data types can be
@@ -86,6 +94,46 @@ export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
    * Instead of starting at the top with the first item, start at initialScrollIndex
    */
   initialScrollIndex?: number | null | undefined;
+
+  // [macOS
+  /**
+   * Allows rows to be selected with the arrow keys. See FlatList.js for the keys.
+   *
+   * @platform macos
+   */
+  enableSelectionOnKeyPress?: boolean | null | undefined;
+
+  /**
+   * The initially selected row, if `enableSelectionOnKeyPress` is set.
+   *
+   * @platform macos
+   */
+  initialSelectedIndex?: number | null | undefined;
+
+  /**
+   * Called when the selected row changes.
+   *
+   * @platform macos
+   */
+  onSelectionChanged?:
+    | ((info: {
+        previousSelection: number;
+        newSelection: number;
+        item: ItemT | ReadonlyArray<ItemT> | null | undefined;
+      }) => void)
+    | null
+    | undefined;
+
+  /**
+   * Called when Enter is pressed while a row is selected.
+   *
+   * @platform macos
+   */
+  onSelectionEntered?:
+    | ((item: ItemT | ReadonlyArray<ItemT> | null | undefined) => void)
+    | null
+    | undefined;
+  // macOS]
 
   /**
    * Used to extract a unique key for a given item at the specified index. Key is used for caching
@@ -140,7 +188,7 @@ export interface FlatListProps<ItemT> extends VirtualizedListProps<ItemT> {
    * ```
    * Provides additional metadata like `index` if you need it.
    */
-  renderItem: ListRenderItem<ItemT> | null | undefined;
+  renderItem: FlatListRenderItem<ItemT> | null | undefined; // [macOS]
 
   /**
    * See `ViewabilityHelper` for flow type and further documentation.
@@ -223,19 +271,25 @@ export abstract class FlatListComponent<
    */
   flashScrollIndicators: () => void;
 
+  // [macOS
+  /**
+   * Selects the row at `index`, or clears the selection when `index` is -1.
+   *
+   * @platform macos
+   */
+  selectRowAtIndex: (index: number) => void;
+  // macOS]
+
   /**
    * Provides a handle to the underlying scroll responder.
    */
   getScrollResponder: () => React.JSX.Element | null | undefined;
 
   /**
-   * Provides a reference to the underlying host component
+   * Returns a reference to the underlying native scroll view, or null if the
+   * native instance is not mounted.
    */
-  getNativeScrollRef: () =>
-    | React.ComponentRef<typeof View>
-    | React.ComponentRef<typeof ScrollViewComponent>
-    | null
-    | undefined;
+  getNativeScrollRef: () => PublicScrollViewInstance | null;
 
   getScrollableNode: () => any;
 

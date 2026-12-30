@@ -11,16 +11,23 @@ import {HostInstance} from '../../../types/public/ReactNativeTypes';
 import {EmitterSubscription} from '../../vendor/emitter/EventEmitter';
 
 type AccessibilityChangeEventName =
-  | 'change' // deprecated, maps to screenReaderChanged
-  | 'boldTextChanged' // iOS-only Event
-  | 'grayscaleChanged' // iOS-only Event
+  /** Android only */
+  | 'accessibilityServiceChanged'
+  /** iOS only */
+  | 'boldTextChanged'
+  /** @deprecated Maps to 'screenReaderChanged' */
+  | 'change'
+  /** iOS only */
+  | 'darkerSystemColorsChanged'
+  | 'grayscaleChanged'
+  /** Android only */
+  | 'highTextContrastChanged'
   | 'highContrastChanged' // [macOS]
-  | 'invertColorsChanged' // iOS-only Event
+  | 'invertColorsChanged'
   | 'reduceMotionChanged'
-  | 'highTextContrastChanged' // Android-only Event
-  | 'darkerSystemColorsChanged' // iOS-only Event
-  | 'screenReaderChanged'
-  | 'reduceTransparencyChanged'; // iOS-only Event
+  /** iOS only */
+  | 'reduceTransparencyChanged'
+  | 'screenReaderChanged';
 
 type AccessibilityChangeEvent = boolean;
 
@@ -39,7 +46,11 @@ type AccessibilityAnnouncementFinishedEventHandler = (
   event: AccessibilityAnnouncementFinishedEvent,
 ) => void;
 
-type AccessibilityEventTypes = 'click' | 'focus' | 'viewHoverEnter';
+type AccessibilityEventTypes =
+  | 'click'
+  | 'focus'
+  | 'viewHoverEnter'
+  | 'windowStateChange';
 
 /**
  * @see https://reactnative.dev/docs/accessibilityinfo
@@ -59,13 +70,14 @@ export interface AccessibilityInfoStatic {
    */
   isGrayscaleEnabled: () => Promise<boolean>;
 
+  // [macOS
   /**
-   *
-   * @returns Query whether high contract is currently enabled.
+   * Query whether high contrast is currently enabled.
    *
    * @platform macos
    */
   isHighContrastEnabled: () => Promise<boolean>;
+  // macOS]
 
   /**
    * Query whether invert colors is currently enabled.

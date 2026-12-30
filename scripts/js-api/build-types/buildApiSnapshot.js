@@ -37,11 +37,13 @@ const inputFilesPostTransforms: ReadonlyArray<PluginObj<unknown>> = [
 
 const postTransforms = (
   options: BuildApiSnapshotOptions,
-  packages: ReadonlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>, // [macOS]
 ): ReadonlyArray<PluginObj<unknown>> => [
+  // [macOS
   require('./transforms/typescript/canonicalizeLocalPackageImports')(
     packages.map(pkg => pkg.name),
   ),
+  // macOS]
   require('./transforms/typescript/simplifyTypes'),
   require('./transforms/typescript/sortProperties'),
   require('./transforms/typescript/sortUnions'),
@@ -89,7 +91,7 @@ async function buildAPISnapshot(options: BuildApiSnapshotOptions) {
 
   console.log(styleText('yellow', '  >') + ' Applying additional transforms');
   const apiSnapshot = apiSnapshotTemplate(
-    await getProcessedSnapshotResult(tempDirectory, options, packages),
+    await getProcessedSnapshotResult(tempDirectory, options, packages), // [macOS]
   ) as string;
 
   console.log(styleText('yellow', '  >') + ' Removing temp dir');
@@ -152,7 +154,7 @@ async function validateSnapshots(
     // $FlowFixMe[prop-missing]
     // $FlowFixMe[incompatible-type]
     const diffResult = diff(prevSnapshot, newSnapshot, options);
-    const rerunCommand = isGitRepo() ? 'yarn build-types' : 'js1 build-js-api';
+    const rerunCommand = isGitRepo() ? 'yarn build-types' : 'js1 build js-api';
     console.error(
       `${styleText(['bold', 'inverse', 'red'], ' FAIL ')} ReactNativeApi.d.ts has changed. Please re-run '${rerunCommand}' and commit the updated snapshot.\n`,
     );
@@ -254,7 +256,7 @@ async function rewriteLocalImports(
 async function getProcessedSnapshotResult(
   tempDirectory: string,
   options: BuildApiSnapshotOptions,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ): Promise<string> {
   const rollupPath = path.join(
     tempDirectory,
@@ -272,7 +274,7 @@ async function getProcessedSnapshotResult(
 
   const transformedRollup = await applyBabelTransformsSeq(
     cleanedRollup,
-    postTransforms(options, packages),
+    postTransforms(options, packages), // [macOS]
   );
 
   return (

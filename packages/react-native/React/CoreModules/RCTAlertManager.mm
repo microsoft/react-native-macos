@@ -42,11 +42,6 @@ RCT_ENUM_CONVERTER(
 
 RCT_EXPORT_MODULE()
 
-- (dispatch_queue_t)methodQueue
-{
-  return dispatch_get_main_queue();
-}
-
 - (void)invalidate
 {
   RCTExecuteOnMainQueue(^{
@@ -99,6 +94,7 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
 #else // [macOS
   BOOL critical = args.critical().value_or(NO);
   BOOL modal = args.modal().value_or(NO);
+  NSString *userInterfaceStyle = [RCTConvert NSString:args.userInterfaceStyle()];
   NSArray<NSDictionary *> *defaultInputs = [RCTConvert NSDictionaryArray:RCTConvertOptionalVecToArray(args.defaultInputs(), ^id(id<NSObject> element) { return element; })];
 #endif // macOS]
 
@@ -216,8 +212,13 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
     [alertController show:YES completion:nil];
   });
 #else // [macOS
-  
+  RCTExecuteOnMainQueue(^{
   NSAlert *alert = [NSAlert new];
+  if ([userInterfaceStyle isEqualToString:@"light"]) {
+    alert.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+  } else if ([userInterfaceStyle isEqualToString:@"dark"]) {
+    alert.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+  }
   if (title.length > 0) {
     alert.messageText = title;
   }
@@ -297,16 +298,17 @@ RCT_EXPORT_METHOD(alertWithArgs : (JS::NativeAlertManager::Args &)args callback 
     }
   };
   
-  if (!_alertControllers) {
-    _alertControllers = [NSHashTable weakObjectsHashTable];
+  if (!self->_alertControllers) {
+    self->_alertControllers = [NSHashTable weakObjectsHashTable];
   }
-  [_alertControllers addObject:alert];
+  [self->_alertControllers addObject:alert];
   
   if (modal) {
     callbacksHandlers([alert runModal]);
   } else {
     [alert beginSheetModalForWindow:[NSApp keyWindow] completionHandler:callbacksHandlers];
   }
+  });
 #endif // macOS]
 }
 

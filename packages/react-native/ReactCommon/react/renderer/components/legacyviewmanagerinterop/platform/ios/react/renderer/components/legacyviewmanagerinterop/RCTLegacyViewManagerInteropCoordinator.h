@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
+
 #import <Foundation/Foundation.h>
 #import <React/RCTBridgeModuleDecorator.h>
 #import <React/RCTUIKit.h> // [macOS]
@@ -38,7 +40,9 @@ typedef void (^InterceptorBlock)(std::string eventName, folly::dynamic &&event);
 - (void)handleCommand:(NSString *)commandName
                  args:(NSArray *)args
              reactTag:(NSInteger)tag
-             paperView:(RCTPlatformView *)paperView; // [macOS]
+            paperView:(RCTPlatformView *)paperView; // [macOS]
 @end
 
 NS_ASSUME_NONNULL_END
+
+#endif // RCT_REMOVE_LEGACY_COMPONENT_INTEROP

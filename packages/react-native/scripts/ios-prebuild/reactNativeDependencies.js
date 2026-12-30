@@ -125,6 +125,7 @@ async function prepareReactNativeDependenciesArtifactsAsync(
     path.join(artifactsPath, path.basename(xcframeworkSource)),
     {
       recursive: true,
+      verbatimSymlinks: true, // [macOS] Absolute links would break the framework's signature
     },
   );
 
@@ -160,8 +161,8 @@ type ReactNativeDependenciesEngineSourceType =
 */
 
 const ReactNativeDependenciesEngineSourceTypes /*: {
-  +DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
-  +DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball"
+  readonly DOWNLOAD_PREBUILD_TARBALL: "download_prebuild_tarball",
+  readonly DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: "download_prebuilt_nightly_tarball"
 } */ = {
   DOWNLOAD_PREBUILD_TARBALL: 'download_prebuild_tarball',
   DOWNLOAD_PREBUILT_NIGHTLY_TARBALL: 'download_prebuilt_nightly_tarball',
