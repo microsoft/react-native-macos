@@ -387,6 +387,7 @@ class TouchableHighlightImpl extends React.Component<
         }
         tooltip={this.props.tooltip}
         mouseDownCanMoveWindow={false}
+        onAuxClick={this.props.onAuxClick}
         onDragEnter={this.props.onDragEnter}
         onDragLeave={this.props.onDragLeave}
         onDrop={this.props.onDrop}
