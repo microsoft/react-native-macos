@@ -12,8 +12,6 @@
 #import <FBReactNativeSpec/FBReactNativeSpec.h>
 #import <React/NSDataBigString.h>
 #import <React/RCTAssert.h>
-#import <React/RCTBridge+Inspector.h>
-#import <React/RCTBridge+Private.h>
 #import <React/RCTBridge.h>
 #import <React/RCTBridgeModule.h>
 #import <React/RCTBridgeModuleDecorator.h>
@@ -29,7 +27,6 @@
 #import <React/RCTEventDispatcherProtocol.h>
 #import <React/RCTLog.h>
 #import <React/RCTLogBox.h>
-#import <React/RCTModuleData.h>
 #import <React/RCTPerformanceLogger.h>
 #import <React/RCTRedBox.h>
 #import <React/RCTSurfacePresenter.h>
@@ -37,18 +34,21 @@
 #import <ReactCommon/RCTTurboModuleManager.h>
 #import <ReactCommon/RuntimeExecutor.h>
 #import <cxxreact/ReactMarker.h>
+#import <jserrorhandler/JsErrorHandler.h>
 #import <jsinspector-modern/InspectorFlags.h>
 #import <jsinspector-modern/ReactCdp.h>
 #import <jsireact/JSIExecutor.h>
 #import <react/featureflags/ReactNativeFeatureFlags.h>
-#import <react/renderer/runtimescheduler/RuntimeSchedulerCallInvoker.h>
+#import <react/runtime/ReactInstance.h>
 #import <react/utils/ContextContainer.h>
 #import <react/utils/FollyConvert.h>
 #import <react/utils/ManagedObjectWrapper.h>
 
 #import "ObjCTimerRegistry.h"
 #import "RCTJSThreadManager.h"
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
 #import "RCTLegacyUIManagerConstantsProvider.h"
+#endif
 #import "RCTPerformanceLoggerUtils.h"
 
 #if RCT_DEV_MENU && __has_include(<React/RCTDevLoadingViewProtocol.h>)
@@ -57,49 +57,6 @@
 
 using namespace facebook;
 using namespace facebook::react;
-
-static NSString *sRuntimeDiagnosticFlags = nil;
-NSString *RCTInstanceRuntimeDiagnosticFlags(void)
-{
-  return sRuntimeDiagnosticFlags ? [sRuntimeDiagnosticFlags copy] : [NSString new];
-}
-
-void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
-{
-  if (!flags) {
-    return;
-  }
-  sRuntimeDiagnosticFlags = [flags copy];
-}
-
-@interface RCTBridgelessDisplayLinkModuleHolder : NSObject <RCTDisplayLinkModuleHolder>
-- (instancetype)initWithModule:(id<RCTBridgeModule>)module;
-@end
-
-@implementation RCTBridgelessDisplayLinkModuleHolder {
-  id<RCTBridgeModule> _module;
-}
-- (instancetype)initWithModule:(id<RCTBridgeModule>)module
-{
-  _module = module;
-  return self;
-}
-
-- (id<RCTBridgeModule>)instance
-{
-  return _module;
-}
-
-- (Class)moduleClass
-{
-  return [_module class];
-}
-
-- (dispatch_queue_t)methodQueue
-{
-  return _module.methodQueue;
-}
-@end
 
 @interface RCTInstance () <RCTTurboModuleManagerDelegate>
 @end
@@ -113,6 +70,8 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
   RCTPerformanceLogger *_performanceLogger;
   RCTDisplayLink *_displayLink;
   RCTTurboModuleManager *_turboModuleManager;
+  RCTBridgeProxy *_bridgeProxy;
+  std::shared_ptr<CallInvoker> _jsCallInvoker;
   std::mutex _invalidationMutex;
   std::atomic<bool> _valid;
   RCTJSThreadManager *_jsThreadManager;
@@ -167,7 +126,9 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
     _bridgeModuleDecorator = [[RCTBridgeModuleDecorator alloc] initWithViewRegistry:[RCTViewRegistry new]
                                                                      moduleRegistry:moduleRegistry
                                                                       bundleManager:bundleManager
-                                                                  callableJSModules:[RCTCallableJSModules new]];
+                                                                  callableJSModules:[RCTCallableJSModules new]
+                                                                      launchOptions:launchOptions
+                                                                  performanceLogger:_performanceLogger];
     _devMenuConfigurationDecorator =
 #if RCT_DEV_MENU
         [[RCTDevMenuConfigurationDecorator alloc] initWithDevMenuConfiguration:devMenuConfiguration];
@@ -212,19 +173,27 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
 
 - (void)callFunctionOnJSModule:(NSString *)moduleName method:(NSString *)method args:(NSArray *)args
 {
-  if (_valid) {
-    _reactInstance->callFunctionOnModule(
-        [moduleName UTF8String], [method UTF8String], convertIdToFollyDynamic(args ? args : @[]));
+  // This is called from arbitrary threads, while -invalidate destroys _reactInstance on
+  // the JS thread, so checking _valid and dereferencing have to happen as one step.
+  std::lock_guard<std::mutex> lock(_invalidationMutex);
+  if (!_valid || !_reactInstance) {
+    return;
   }
+  _reactInstance->callFunctionOnModule(
+      [moduleName UTF8String] ?: "", [method UTF8String] ?: "", convertIdToFollyDynamic(args ? args : @[]));
 }
 
 - (void)invalidate
 {
-  std::lock_guard<std::mutex> lock(_invalidationMutex);
-  _valid = false;
-  if (_reactInstance) {
-    _reactInstance->unregisterFromInspector();
+  {
+    std::lock_guard<std::mutex> lock(_invalidationMutex);
+    _valid = false;
+    if (_reactInstance) {
+      _reactInstance->unregisterFromInspector();
+    }
   }
+  // suspend shouldn't be called under _invalidationMutex: it notifies surface observers,
+  // which can call callFunctionOnJSModule and deadlock on the same mutex.
   [_surfacePresenter suspend];
   [_jsThreadManager dispatchToJSThread:^{
     /**
@@ -247,6 +216,11 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
     // Terminate the JavaScript thread, so that no other work executes after this block.
     self->_jsThreadManager = nil;
   }];
+}
+
+- (std::shared_ptr<CallInvoker>)jsCallInvoker
+{
+  return _valid ? _jsCallInvoker : nullptr;
 }
 
 - (void)registerSegmentWithId:(NSNumber *)segmentId path:(NSString *)path
@@ -331,7 +305,8 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
   RuntimeExecutor bufferedRuntimeExecutor = _reactInstance->getBufferedRuntimeExecutor();
   timerManager->setRuntimeExecutor(bufferedRuntimeExecutor);
 
-  auto jsCallInvoker = make_shared<RuntimeSchedulerCallInvoker>(_reactInstance->getRuntimeScheduler());
+  auto jsCallInvoker = _reactInstance->createJSCallInvoker();
+  _jsCallInvoker = jsCallInvoker;
   RCTBridgeProxy *bridgeProxy =
       [[RCTBridgeProxy alloc] initWithViewRegistry:_bridgeModuleDecorator.viewRegistry_DEPRECATED
           moduleRegistry:_bridgeModuleDecorator.moduleRegistry
@@ -352,7 +327,8 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
           runtime:_reactInstance->getJavaScriptContext()
           launchOptions:_launchOptions];
   bridgeProxy.jsCallInvoker = jsCallInvoker;
-  [RCTBridge setCurrentBridge:(RCTBridge *)bridgeProxy];
+  bridgeProxy.performanceLogger = _performanceLogger;
+  _bridgeProxy = bridgeProxy;
 
   // Set up TurboModules
   _turboModuleManager = [[RCTTurboModuleManager alloc] initWithBridgeProxy:bridgeProxy
@@ -374,38 +350,31 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
   // Initialize RCTModuleRegistry so that TurboModules can require other TurboModules.
   [_bridgeModuleDecorator.moduleRegistry setTurboModuleRegistry:_turboModuleManager];
 
-  if (ReactNativeFeatureFlags::enableEagerMainQueueModulesOnIOS()) {
-    /**
-     * Some native modules need to capture uikit objects on the main thread.
-     * Start initializing those modules on the main queue here. The JavaScript thread
-     * will wait until this module init finishes, before executing the js bundle.
-     */
-    NSArray<NSString *> *modulesRequiringMainQueueSetup = [_delegate unstableModulesRequiringMainQueueSetup];
+  /**
+   * Some native modules need to capture uikit objects on the main thread.
+   * Start initializing those modules on the main queue here. The JavaScript thread
+   * will wait until this module init finishes, before executing the js bundle.
+   */
+  NSArray<NSString *> *modulesRequiringMainQueueSetup = [_delegate unstableModulesRequiringMainQueueSetup];
 
-    std::shared_ptr<std::mutex> mutex = std::make_shared<std::mutex>();
-    std::shared_ptr<std::condition_variable> cv = std::make_shared<std::condition_variable>();
-    std::shared_ptr<bool> isReady = std::make_shared<bool>(false);
+  dispatch_semaphore_t moduleSetupComplete = dispatch_semaphore_create(0);
 
-    _waitUntilModuleSetupComplete = ^{
-      std::unique_lock<std::mutex> lock(*mutex);
-      cv->wait(lock, [isReady] { return *isReady; });
-    };
+  _waitUntilModuleSetupComplete = ^{
+    dispatch_semaphore_wait(moduleSetupComplete, DISPATCH_TIME_FOREVER);
+  };
 
-    // TODO(T218039767): Integrate perf logging into main queue module init
-    RCTExecuteOnMainQueue(^{
-      for (NSString *moduleName in modulesRequiringMainQueueSetup) {
-        [self->_bridgeModuleDecorator.moduleRegistry moduleForName:[moduleName UTF8String]];
-      }
+  // TODO(T218039767): Integrate perf logging into main queue module init
+  RCTExecuteOnMainQueue(^{
+    for (NSString *moduleName in modulesRequiringMainQueueSetup) {
+      [self->_bridgeModuleDecorator.moduleRegistry moduleForName:[moduleName UTF8String]];
+    }
 
-      RCTScreenSize();
-      RCTScreenScale();
-      RCTSwitchSize();
+    RCTScreenSize();
+    RCTScreenScale();
+    RCTSwitchSize();
 
-      std::lock_guard<std::mutex> lock(*mutex);
-      *isReady = true;
-      cv->notify_all();
-    });
-  }
+    dispatch_semaphore_signal(moduleSetupComplete);
+  });
 
   RCTLogSetBridgelessModuleRegistry(_bridgeModuleDecorator.moduleRegistry);
   RCTLogSetBridgelessCallableJSModules(_bridgeModuleDecorator.callableJSModules);
@@ -439,12 +408,10 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
   }];
 
   // DisplayLink is used to call timer callbacks.
-  _displayLink = [RCTDisplayLink new];
+  _displayLink = [[RCTDisplayLink alloc] initWithFrameUpdateObserver:timing];
 
   auto &inspectorFlags = jsinspector_modern::InspectorFlags::getInstance();
-  ReactInstance::JSRuntimeFlags options = {
-      .isProfiling = inspectorFlags.getIsProfilingBuild(),
-      .runtimeDiagnosticFlags = [RCTInstanceRuntimeDiagnosticFlags() UTF8String]};
+  ReactInstance::JSRuntimeFlags options = {.isProfiling = inspectorFlags.getIsProfilingBuild()};
   _reactInstance->initializeRuntime(options, [=](jsi::Runtime &runtime) {
     __strong __typeof(self) strongSelf = weakSelf;
     if (!strongSelf) {
@@ -457,15 +424,15 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
     });
     RCTInstallNativeComponentRegistryBinding(runtime);
 
+#ifndef RCT_REMOVE_LEGACY_COMPONENT_INTEROP
     if (ReactNativeFeatureFlags::useNativeViewConfigsInBridgelessMode()) {
       installLegacyUIManagerConstantsProviderBinding(runtime);
     }
+#endif
 
     [strongSelf->_delegate instance:strongSelf didInitializeRuntime:runtime];
 
     // Set up Display Link
-    id<RCTDisplayLinkModuleHolder> moduleHolder = [[RCTBridgelessDisplayLinkModuleHolder alloc] initWithModule:timing];
-    [strongSelf->_displayLink registerModuleForFrameUpdates:timing withModuleHolder:moduleHolder];
     [strongSelf->_displayLink addToRunLoop:[NSRunLoop currentRunLoop]];
 
     // Attempt to load bundle synchronously, fallback to asynchronously.
@@ -534,6 +501,10 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
 
 - (void)_loadJSBundle:(NSURL *)sourceURL
 {
+  // DevSettings is needed by _loadScriptFromSource's callback, so it must be initialized first. Doing it before
+  // the request, not after a successful load, also lets Metro reload when the initial bundle request fails.
+  [_turboModuleManager moduleForName:"DevSettings"];
+
 #if RCT_DEV_MENU && __has_include(<React/RCTDevLoadingViewProtocol.h>)
   {
     id<RCTDevLoadingViewProtocol> loadingView =
@@ -566,7 +537,6 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
           [strongSelf handleBundleLoadingError:error];
           return;
         }
-        // DevSettings module is needed by _loadScriptFromSource's callback so prior initialization is required
         RCTDevSettings *const devSettings =
             (RCTDevSettings *)[strongSelf->_turboModuleManager moduleForName:"DevSettings"];
         [strongSelf _loadScriptFromSource:source];
@@ -585,7 +555,10 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
     return;
   }
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
   NSArray<NSString *> *modulesInOldArchMode = [getModulesLoadedWithOldArch() copy];
+#pragma clang diagnostic pop
   if (modulesInOldArchMode.count > 0) {
     NSMutableString *moduleList = [NSMutableString new];
     for (NSString *moduleName in modulesInOldArchMode) {
@@ -612,8 +585,20 @@ void RCTInstanceSetRuntimeDiagnosticFlags(NSString *flags)
       waitUntilModuleSetupComplete();
     }
   };
-  auto afterLoad = [](jsi::Runtime &_) {
+  __weak __typeof(self) weakSelf = self;
+  auto afterLoad = [weakSelf](jsi::Runtime &) {
     [[NSNotificationCenter defaultCenter] postNotificationName:@"RCTInstanceDidLoadBundle" object:nil];
+    __strong __typeof(weakSelf) strongSelf = weakSelf;
+    if (strongSelf) {
+      RCTBridgeProxy *bridgeProxy = strongSelf->_bridgeProxy;
+      // afterLoad runs on the JS thread; post on main like the legacy bridge so
+      // RCTJavaScriptDidLoadNotification observers aren't invoked off-main.
+      RCTExecuteOnMainQueue(^{
+        [[NSNotificationCenter defaultCenter] postNotificationName:RCTJavaScriptDidLoadNotification
+                                                            object:strongSelf
+                                                          userInfo:bridgeProxy ? @{@"bridge" : bridgeProxy} : @{}];
+      });
+    }
   };
   _reactInstance->loadScript(std::move(script), url, beforeLoad, afterLoad);
 }

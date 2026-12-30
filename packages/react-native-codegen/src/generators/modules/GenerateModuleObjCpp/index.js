@@ -27,7 +27,7 @@ const ModuleDeclarationTemplate = ({
   structDeclarations,
   eventEmitters,
   protocolMethods,
-}: $ReadOnly<{
+}: Readonly<{
   hasteModuleName: string,
   structDeclarations: string,
   eventEmitters: string,
@@ -63,7 +63,7 @@ const HeaderFileTemplate = ({
   moduleDeclarations,
   structInlineMethods,
   assumeNonnull,
-}: $ReadOnly<{
+}: Readonly<{
   headerFileName: string,
   moduleDeclarations: string,
   structInlineMethods: string,
@@ -97,6 +97,7 @@ const HeaderFileTemplate = ({
 #import <RCTRequired/RCTRequired.h>
 #import <RCTTypeSafety/RCTConvertHelpers.h>
 #import <RCTTypeSafety/RCTTypedModuleConstants.h>
+#import <React/RCTArrayBuffer.h>
 #import <React/RCTBridgeModule.h>
 #import <React/RCTCxxConvert.h>
 #import <React/RCTManagedPointer.h>
@@ -118,7 +119,7 @@ const HeaderFileTemplate = ({
 const SourceFileTemplate = ({
   headerFileName,
   moduleImplementations,
-}: $ReadOnly<{
+}: Readonly<{
   headerFileName: string,
   moduleImplementations: string,
 }>) => `/**

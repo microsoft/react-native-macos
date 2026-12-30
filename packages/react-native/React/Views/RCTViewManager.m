@@ -10,7 +10,6 @@
 #import "RCTAssert.h"
 #import "RCTBorderCurve.h"
 #import "RCTBorderStyle.h"
-#import "RCTBridge.h"
 #import "RCTConvert+Transform.h"
 #import "RCTConvert.h"
 #import "RCTCursor.h"
@@ -397,6 +396,7 @@ RCT_CUSTOM_VIEW_PROPERTY(accessibilityState, NSDictionary, RCTView)
 #if !TARGET_OS_OSX // [macOS]
 RCT_CUSTOM_VIEW_PROPERTY(accessibilityShowsLargeContentViewer, BOOL, RCTView)
 {
+#if !TARGET_OS_TV
   if (@available(iOS 13.0, *)) {
     BOOL showsLargeContentViewer = json ? [RCTConvert BOOL:json] : defaultView.showsLargeContentViewer;
 
@@ -408,20 +408,22 @@ RCT_CUSTOM_VIEW_PROPERTY(accessibilityShowsLargeContentViewer, BOOL, RCTView)
       view.showsLargeContentViewer = NO;
     }
   }
+#endif
 }
 
 RCT_CUSTOM_VIEW_PROPERTY(accessibilityLargeContentTitle, NSString, RCTView)
 {
+#if !TARGET_OS_TV
   if (@available(iOS 13.0, *)) {
     view.largeContentTitle = json ? [RCTConvert NSString:json] : defaultView.largeContentTitle;
   }
+#endif
 }
 #endif // [macOS]
 
 RCT_CUSTOM_VIEW_PROPERTY(nativeID, NSString *, RCTView)
 {
   view.nativeID = json ? [RCTConvert NSString:json] : defaultView.nativeID;
-  [_bridge.uiManager setNativeID:view.nativeID forView:view];
 }
 
 RCT_CUSTOM_VIEW_PROPERTY(pointerEvents, RCTPointerEvents, RCTView)

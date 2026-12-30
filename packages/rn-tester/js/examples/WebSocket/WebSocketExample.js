@@ -11,7 +11,7 @@
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
 
 import RNTesterText from '../../components/RNTesterText';
-import React from 'react';
+import * as React from 'react';
 import {
   Image,
   PixelRatio,
@@ -33,7 +33,7 @@ const WS_STATES = [
 ];
 
 class Button extends React.Component<
-  $ReadOnly<{
+  Readonly<{
     disabled: boolean,
     label: string,
     onPress: () => void,
@@ -57,7 +57,7 @@ class Button extends React.Component<
 }
 
 class Row extends React.Component<
-  $ReadOnly<{
+  Readonly<{
     children?: React.Node,
     label: string,
     value?: ?string,
@@ -76,12 +76,12 @@ class Row extends React.Component<
   }
 }
 
-type WebSocketImageState = $ReadOnly<{
+type WebSocketImageState = Readonly<{
   blob: ?Blob,
 }>;
 
 class WebSocketImage extends React.Component<
-  $ReadOnly<{url: string}>,
+  Readonly<{url: string}>,
   WebSocketImageState,
 > {
   ws: ?WebSocket = null;
@@ -94,6 +94,7 @@ class WebSocketImage extends React.Component<
       if (event.data instanceof Blob) {
         const blob = event.data;
         if (this.state.blob) {
+          // $FlowFixMe[prop-missing]
           this.state.blob.close();
         }
         this.setState({blob});
@@ -106,6 +107,7 @@ class WebSocketImage extends React.Component<
 
   componentUnmount() {
     if (this.state.blob) {
+      // $FlowFixMe[prop-missing]
       this.state.blob.close();
     }
     this.ws && this.ws.close();
@@ -150,7 +152,7 @@ type WebSocketExampleState = {
 };
 
 class WebSocketExample extends React.Component<
-  $ReadOnly<{}>,
+  Readonly<{}>,
   WebSocketExampleState,
 > {
   state: WebSocketExampleState = {
@@ -166,6 +168,7 @@ class WebSocketExample extends React.Component<
 
   _connect = () => {
     const socket = new WebSocket(this.state.url);
+    // $FlowFixMe[incompatible-type]
     WS_EVENTS.forEach(ev => socket.addEventListener(ev, this._onSocketEvent));
     this.setState({
       socket,
@@ -183,6 +186,7 @@ class WebSocketExample extends React.Component<
   _onSocketEvent = (event: MessageEvent) => {
     const state: Partial<WebSocketExampleState> = {
       // $FlowFixMe[prop-missing]
+      // $FlowFixMe[incompatible-use]
       socketState: event.target.readyState,
       lastSocketEvent: event.type,
     };

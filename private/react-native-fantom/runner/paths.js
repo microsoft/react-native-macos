@@ -11,7 +11,7 @@
 import type {FantomTestConfig} from './getFantomTestConfigs';
 
 import formatFantomConfig from './formatFantomConfig';
-import path from 'path';
+import path from 'node:path';
 
 export const PROJECT_ROOT: string = path.resolve(__dirname, '..', '..', '..');
 
@@ -24,6 +24,10 @@ export const NATIVE_BUILD_OUTPUT_PATH: string = path.join(
 export const JS_TRACES_OUTPUT_PATH: string = path.join(
   OUTPUT_PATH,
   'js-traces',
+);
+export const CPP_TRACES_OUTPUT_PATH: string = path.join(
+  OUTPUT_PATH,
+  'cpp-traces',
 );
 export const JS_HEAP_SNAPSHOTS_OUTPUT_PATH: string = path.join(
   OUTPUT_PATH,

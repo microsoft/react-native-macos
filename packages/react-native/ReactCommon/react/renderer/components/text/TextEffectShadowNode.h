@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+#pragma once
+
+#include <react/cxxstableapi/PrivateGuard.h>
+
+#include <React/RendererCore.h>
+#include <React/View.h>
+#include <react/renderer/components/text/TextEffectProps.h>
+
+namespace facebook::react {
+
+extern const char TextEffectComponentName[];
+
+using TextEffectEventEmitter = TouchEventEmitter;
+
+class TextEffectShadowNode
+    : public ConcreteShadowNode<TextEffectComponentName, ShadowNode, TextEffectProps, TextEffectEventEmitter> {
+ public:
+  using ConcreteShadowNode::ConcreteShadowNode;
+};
+
+} // namespace facebook::react

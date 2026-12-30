@@ -10,11 +10,7 @@
 
 'use strict';
 
-const childProcess = require('child_process');
-
-/*::
-type Commit = string;
-*/
+const childProcess = require('node:child_process');
 
 function isGitRepo() /*: boolean */ {
   try {

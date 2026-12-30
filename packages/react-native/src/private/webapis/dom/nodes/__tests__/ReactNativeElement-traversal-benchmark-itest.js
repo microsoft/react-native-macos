@@ -4,6 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
+ * @fantom_flags enableNativeEventTargetEventDispatching:*
  * @flow strict-local
  * @format
  */
@@ -13,9 +14,8 @@ import '@react-native/fantom/src/setUpDefaultReactNativeEnvironment';
 import type {HostInstance} from 'react-native';
 import type {FnOptions} from 'tinybench';
 
-import ensureInstance from '../../../../__tests__/utilities/ensureInstance';
-import ReactNativeElement from '../ReactNativeElement';
 import * as Fantom from '@react-native/fantom';
+import nullthrows from 'nullthrows';
 import * as React from 'react';
 import {View} from 'react-native';
 
@@ -40,7 +40,7 @@ const commonOptions: FnOptions = {
       );
     });
 
-    node = ensureInstance(viewRef.current, ReactNativeElement);
+    node = nullthrows(viewRef.current);
   },
   afterAll: () => {
     Fantom.runTask(() => root.destroy());

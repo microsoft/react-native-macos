@@ -7,10 +7,9 @@
 
 #pragma once
 
-#include <react/renderer/graphics/Float.h>
-#include <react/renderer/graphics/Point.h>
-#include <react/renderer/graphics/Rect.h>
-#include <react/renderer/graphics/Size.h>
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/Graphics.h>
 
 #ifdef RN_SERIALIZABLE_STATE
 #include <folly/dynamic.h>
@@ -28,7 +27,7 @@ class ScrollViewState final {
 
   Point contentOffset;
   Rect contentBoundingRect;
-  int scrollAwayPaddingTop;
+  int scrollAwayPaddingTop{0};
 
   /*
    * View Culling has to be disabled when accessibility features are used.

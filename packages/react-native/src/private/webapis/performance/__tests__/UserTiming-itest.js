@@ -14,7 +14,7 @@ import ensureInstance from '../../../__tests__/utilities/ensureInstance';
 import DOMException from '../../errors/DOMException';
 import * as Fantom from '@react-native/fantom';
 
-function getThrownError(fn: () => mixed): mixed {
+function getThrownError(fn: () => unknown): unknown {
   try {
     fn();
   } catch (e) {
@@ -23,7 +23,7 @@ function getThrownError(fn: () => mixed): mixed {
   throw new Error('Expected function to throw');
 }
 
-function toJSON(entries: PerformanceEntryList): Array<mixed> {
+function toJSON(entries: PerformanceEntryList): Array<unknown> {
   return entries.map(entry => entry.toJSON());
 }
 
@@ -119,17 +119,13 @@ describe('User Timing', () => {
     });
 
     it('casts startTime to a number', () => {
-      const mark = performance.mark('some-mark', {
-        // $FlowExpectedError[incompatible-type]
-        startTime: '10',
-      });
+      // $FlowExpectedError[incompatible-type]
+      const mark = performance.mark('some-mark', {startTime: '10'});
 
       expect(mark.startTime).toBe(10);
 
-      const mark2 = performance.mark('some-mark', {
-        // $FlowExpectedError[incompatible-type]
-        startTime: null,
-      });
+      // $FlowExpectedError[incompatible-type]
+      const mark2 = performance.mark('some-mark', {startTime: null});
 
       expect(mark2.startTime).toBe(0);
     });

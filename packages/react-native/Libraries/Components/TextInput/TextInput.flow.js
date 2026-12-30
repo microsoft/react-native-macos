@@ -20,7 +20,8 @@ import type {
 import type {
   DataTransfer,
   HandledKeyEvent,
-  KeyEvent,
+  KeyDownEvent,
+  KeyUpEvent,
 } from '../../Types/CoreEventTypes';
 // macOS]
 import type {ViewProps} from '../View/ViewPropTypes';
@@ -32,20 +33,21 @@ import * as React from 'react';
 /**
  * @see TextInputProps.onChange
  */
-type TextInputChangeEventData = $ReadOnly<{
+type TextInputChangeEventData = Readonly<{
   eventCount: number,
   target: number,
   text: string,
+  selection?: Selection,
 }>;
 
 export type TextInputChangeEvent =
   NativeSyntheticEvent<TextInputChangeEventData>;
 
 export type TextInputEvent = NativeSyntheticEvent<
-  $ReadOnly<{
+  Readonly<{
     eventCount: number,
     previousText: string,
-    range: $ReadOnly<{
+    range: Readonly<{
       start: number,
       end: number,
     }>,
@@ -54,9 +56,9 @@ export type TextInputEvent = NativeSyntheticEvent<
   }>,
 >;
 
-type TextInputContentSizeChangeEventData = $ReadOnly<{
+type TextInputContentSizeChangeEventData = Readonly<{
   target: number,
-  contentSize: $ReadOnly<{
+  contentSize: Readonly<{
     width: number,
     height: number,
   }>,
@@ -80,17 +82,17 @@ export type TextInputBlurEvent = BlurEvent;
  */
 export type TextInputFocusEvent = FocusEvent;
 
-type TargetEvent = $ReadOnly<{
+type TargetEvent = Readonly<{
   target: number,
   ...
 }>;
 
-export type Selection = $ReadOnly<{
+export type Selection = Readonly<{
   start: number,
   end: number,
 }>;
 
-type TextInputSelectionChangeEventData = $ReadOnly<{
+type TextInputSelectionChangeEventData = Readonly<{
   ...TargetEvent,
   selection: Selection,
   ...
@@ -102,7 +104,7 @@ type TextInputSelectionChangeEventData = $ReadOnly<{
 export type TextInputSelectionChangeEvent =
   NativeSyntheticEvent<TextInputSelectionChangeEventData>;
 
-type TextInputKeyPressEventData = $ReadOnly<{
+type TextInputKeyPressEventData = Readonly<{
   ...TargetEvent,
   key: string,
   target?: ?number,
@@ -116,7 +118,7 @@ type TextInputKeyPressEventData = $ReadOnly<{
 export type TextInputKeyPressEvent =
   NativeSyntheticEvent<TextInputKeyPressEventData>;
 
-type TextInputEndEditingEventData = $ReadOnly<{
+type TextInputEndEditingEventData = Readonly<{
   ...TargetEvent,
   eventCount: number,
   text: string,
@@ -129,7 +131,7 @@ type TextInputEndEditingEventData = $ReadOnly<{
 export type TextInputEndEditingEvent =
   NativeSyntheticEvent<TextInputEndEditingEventData>;
 
-type TextInputSubmitEditingEventData = $ReadOnly<{
+type TextInputSubmitEditingEventData = Readonly<{
   ...TargetEvent,
   eventCount: number,
   text: string,
@@ -147,7 +149,7 @@ export type TextInputEditingEvent =
 
 // [macOS macOS-only
 export type SettingChangeEvent = NativeSyntheticEvent<
-  $ReadOnly<{|
+  Readonly<{|
     autoCorrectEnabled: boolean,
     spellCheckEnabled: boolean,
     grammarCheckEnabled: boolean,
@@ -155,12 +157,12 @@ export type SettingChangeEvent = NativeSyntheticEvent<
 >;
 
 export type PasteEvent = NativeSyntheticEvent<
-  $ReadOnly<{|
+  Readonly<{|
     dataTransfer: DataTransfer,
   |}>,
 >;
 
-export type SubmitKeyEvent = $ReadOnly<{|
+export type SubmitKeyEvent = Readonly<{|
   key: string,
   altKey?: ?boolean,
   ctrlKey?: ?boolean,
@@ -183,7 +185,7 @@ type DataDetectorTypesType =
   | 'lookupSuggestion'
   | 'none'
   | 'all'
-  // [macOS macOS-only
+  // [macOS] macOS-only
   | 'ortography'
   | 'spelling'
   | 'grammar'
@@ -216,36 +218,20 @@ export type KeyboardTypeIOS =
 export type KeyboardTypeAndroid = 'visible-password';
 
 export type KeyboardTypeOptions =
-  | KeyboardType
-  | KeyboardTypeIOS
-  | KeyboardTypeAndroid;
+  KeyboardType | KeyboardTypeIOS | KeyboardTypeAndroid;
 
 export type InputModeOptions =
-  | 'none'
-  | 'text'
-  | 'decimal'
-  | 'numeric'
-  | 'tel'
-  | 'search'
-  | 'email'
-  | 'url';
+  'none' | 'text' | 'decimal' | 'numeric' | 'tel' | 'search' | 'email' | 'url';
 
 export type ReturnKeyType = 'done' | 'go' | 'next' | 'search' | 'send';
 
 export type ReturnKeyTypeIOS =
-  | 'default'
-  | 'emergency-call'
-  | 'google'
-  | 'join'
-  | 'route'
-  | 'yahoo';
+  'default' | 'emergency-call' | 'google' | 'join' | 'route' | 'yahoo';
 
 export type ReturnKeyTypeAndroid = 'none' | 'previous';
 
 export type ReturnKeyTypeOptions =
-  | ReturnKeyType
-  | ReturnKeyTypeIOS
-  | ReturnKeyTypeAndroid;
+  ReturnKeyType | ReturnKeyTypeIOS | ReturnKeyTypeAndroid;
 
 export type SubmitBehavior = 'submit' | 'blurAndSubmit' | 'newline';
 
@@ -306,13 +292,11 @@ export type EnterKeyHintTypeIOS = 'enter';
 export type EnterKeyHintType = 'done' | 'go' | 'next' | 'search' | 'send';
 
 export type EnterKeyHintTypeOptions =
-  | EnterKeyHintType
-  | EnterKeyHintTypeAndroid
-  | EnterKeyHintTypeIOS;
+  EnterKeyHintType | EnterKeyHintTypeAndroid | EnterKeyHintTypeIOS;
 
 type PasswordRules = string;
 
-export type TextInputIOSProps = $ReadOnly<{
+export type TextInputIOSProps = Readonly<{
   /**
    * If true, the keyboard shortcuts (undo/redo and copy buttons) are disabled. The default value is false.
    * @platform ios
@@ -351,8 +335,7 @@ export type TextInputIOSProps = $ReadOnly<{
    * @platform ios
    */
   dataDetectorTypes?:
-    | ?DataDetectorTypesType
-    | $ReadOnlyArray<DataDetectorTypesType>,
+    ?DataDetectorTypesType | ReadonlyArray<DataDetectorTypesType>,
 
   /**
    * If `true`, the keyboard disables the return key when there is no text and
@@ -421,7 +404,7 @@ export type TextInputIOSProps = $ReadOnly<{
 
   /**
    * Set line break strategy on iOS.
-   * @platform ios macos
+   * @platform ios
    */
   lineBreakStrategyIOS?: ?('none' | 'standard' | 'hangul-word' | 'push-out'),
 
@@ -430,12 +413,7 @@ export type TextInputIOSProps = $ReadOnly<{
    * @platform ios
    */
   lineBreakModeIOS?: ?(
-    | 'wordWrapping'
-    | 'char'
-    | 'clip'
-    | 'head'
-    | 'middle'
-    | 'tail'
+    'wordWrapping' | 'char' | 'clip' | 'head' | 'middle' | 'tail'
   ),
 
   /**
@@ -450,7 +428,7 @@ export type TextInputIOSProps = $ReadOnly<{
 }>;
 
 // [macOS
-type TextInputMacOSProps = $ReadOnly<{|
+export type TextInputMacOSProps = Readonly<{
   /**
    * If `true`, clears the text field synchronously before `onSubmitEditing` is emitted.
    *
@@ -488,7 +466,7 @@ type TextInputMacOSProps = $ReadOnly<{|
    *
    * @platform macos
    */
-  onAutoCorrectChange?: ?(e: SettingChangeEvent) => mixed,
+  onAutoCorrectChange?: ?(e: SettingChangeEvent) => unknown,
 
   /**
    * Callback that is called when the text input's spellCheck setting changes.
@@ -498,7 +476,7 @@ type TextInputMacOSProps = $ReadOnly<{|
    *
    * @platform macos
    */
-  onSpellCheckChange?: ?(e: SettingChangeEvent) => mixed,
+  onSpellCheckChange?: ?(e: SettingChangeEvent) => unknown,
 
   /**
    * Callback that is called when the text input's grammarCheck setting changes.
@@ -508,7 +486,7 @@ type TextInputMacOSProps = $ReadOnly<{|
    *
    * @platform macos
    */
-  onGrammarCheckChange?: ?(e: SettingChangeEvent) => mixed,
+  onGrammarCheckChange?: ?(e: SettingChangeEvent) => unknown,
 
   /**
    * Enables Paste support for certain types of pasted types
@@ -527,7 +505,7 @@ type TextInputMacOSProps = $ReadOnly<{|
    * Configures keys that can be used to submit editing for the TextInput. Defaults to 'Enter' key.
    * @platform macos
    */
-  submitKeyEvents?: ?$ReadOnlyArray<SubmitKeyEvent>,
+  submitKeyEvents?: ?ReadonlyArray<SubmitKeyEvent>,
 
   /**
    * Specifies the tooltip.
@@ -541,30 +519,30 @@ type TextInputMacOSProps = $ReadOnly<{|
    * When a key event matches one of these specifications, event propagation will be stopped.
    * @platform macos
    */
-  keyDownEvents?: ?$ReadOnlyArray<HandledKeyEvent>,
+  keyDownEvents?: ?ReadonlyArray<HandledKeyEvent>,
 
   /**
    * An array of key events that should be handled by the TextInput.
    * When a key event matches one of these specifications, event propagation will be stopped.
    * @platform macos
    */
-  keyUpEvents?: ?$ReadOnlyArray<HandledKeyEvent>,
+  keyUpEvents?: ?ReadonlyArray<HandledKeyEvent>,
 
   /**
    * Callback that is called when a key is pressed down.
    * @platform macos
    */
-  onKeyDown?: ?(e: KeyEvent) => mixed,
+  onKeyDown?: ?(e: KeyDownEvent) => unknown,
 
   /**
    * Callback that is called when a key is released.
    * @platform macos
    */
-  onKeyUp?: ?(e: KeyEvent) => mixed,
-|}>;
+  onKeyUp?: ?(e: KeyUpEvent) => unknown,
+}>;
 // macOS]
 
-export type TextInputAndroidProps = $ReadOnly<{
+export type TextInputAndroidProps = Readonly<{
   /**
    * When provided it will set the color of the cursor (or "caret") in the component.
    * Unlike the behavior of `selectionColor` the cursor color will be set independently
@@ -607,11 +585,7 @@ export type TextInputAndroidProps = $ReadOnly<{
    * - `yesExcludeDescendants` - this view is important for autofill but its children aren't
    */
   importantForAutofill?: ?(
-    | 'auto'
-    | 'no'
-    | 'noExcludeDescendants'
-    | 'yes'
-    | 'yesExcludeDescendants'
+    'auto' | 'no' | 'noExcludeDescendants' | 'yes' | 'yesExcludeDescendants'
   ),
 
   /**
@@ -667,13 +641,20 @@ export type TextInputAndroidProps = $ReadOnly<{
   textBreakStrategy?: ?('simple' | 'highQuality' | 'balanced'),
 
   /**
+   * Align the input text to the top, center, or bottom of the field.
+   * Defaults to `'auto'`.
+   * @platform android
+   */
+  textAlignVertical?: ?('auto' | 'top' | 'bottom' | 'center'),
+
+  /**
    * The color of the `TextInput` underline.
    * @platform android
    */
   underlineColorAndroid?: ?ColorValue,
 }>;
 
-type TextInputBaseProps = $ReadOnly<{
+type TextInputBaseProps = Readonly<{
   /**
    * When provided, the text input will only accept drag and drop events for the specified
    * types. If null or not provided, the text input will accept all types of drag and drop events.
@@ -692,7 +673,7 @@ type TextInputBaseProps = $ReadOnly<{
    *
    * @see https://developer.android.com/reference/android/content/ClipData for more information on MIME types
    */
-  experimental_acceptDragAndDropTypes?: ?$ReadOnlyArray<string>,
+  experimental_acceptDragAndDropTypes?: ?ReadonlyArray<string>,
 
   /**
    * Can tell `TextInput` to automatically capitalize certain characters.
@@ -754,7 +735,14 @@ type TextInputBaseProps = $ReadOnly<{
    *
    * The following values work on Android only:
    *
+   * - `2fa-app-otp`
+   * - `email-otp`
+   * - `flight-confirmation-code`
+   * - `flight-number`
    * - `gender`
+   * - `gift-card-number`
+   * - `gift-card-pin`
+   * - `loyalty-account-number`
    * - `name-family`
    * - `name-given`
    * - `name-middle`
@@ -765,17 +753,23 @@ type TextInputBaseProps = $ReadOnly<{
    * - `password-new`
    * - `postal-address`
    * - `postal-address-country`
+   * - `postal-address-dependent-locality`
    * - `postal-address-extended`
    * - `postal-address-extended-postal-code`
    * - `postal-address-locality`
    * - `postal-address-region`
+   * - `postal-address-unit`
+   * - `promo-code`
    * - `sms-otp`
    * - `tel-country-code`
    * - `tel-national`
    * - `tel-device`
+   * - `upi-vpa`
+   * - `wifi-password`
    * - `username-new`
    */
   autoComplete?: ?(
+    | '2fa-app-otp'
     | 'additional-name'
     | 'address-line1'
     | 'address-line2'
@@ -797,11 +791,17 @@ type TextInputBaseProps = $ReadOnly<{
     | 'country'
     | 'current-password'
     | 'email'
+    | 'email-otp'
+    | 'flight-confirmation-code'
+    | 'flight-number'
     | 'family-name'
     | 'gender'
+    | 'gift-card-number'
+    | 'gift-card-pin'
     | 'given-name'
     | 'honorific-prefix'
     | 'honorific-suffix'
+    | 'loyalty-account-number'
     | 'name'
     | 'name-family'
     | 'name-given'
@@ -818,18 +818,23 @@ type TextInputBaseProps = $ReadOnly<{
     | 'password-new'
     | 'postal-address'
     | 'postal-address-country'
+    | 'postal-address-dependent-locality'
     | 'postal-address-extended'
     | 'postal-address-extended-postal-code'
     | 'postal-address-locality'
     | 'postal-address-region'
+    | 'postal-address-unit'
     | 'postal-code'
+    | 'promo-code'
     | 'street-address'
     | 'sms-otp'
     | 'tel'
     | 'tel-country-code'
     | 'tel-national'
     | 'tel-device'
+    | 'upi-vpa'
     | 'url'
+    | 'wifi-password'
     | 'username'
     | 'username-new'
     | 'off'
@@ -970,18 +975,18 @@ type TextInputBaseProps = $ReadOnly<{
   /**
    * Callback that is called when the text input is blurred.
    */
-  onBlur?: ?(e: TextInputBlurEvent) => mixed,
+  onBlur?: ?(e: TextInputBlurEvent) => unknown,
 
   /**
    * Callback that is called when the text input's text changes.
    */
-  onChange?: ?(e: TextInputChangeEvent) => mixed,
+  onChange?: ?(e: TextInputChangeEvent) => unknown,
 
   /**
    * Callback that is called when the text input's text changes.
    * Changed text is passed as an argument to the callback handler.
    */
-  onChangeText?: ?(text: string) => mixed,
+  onChangeText?: ?(text: string) => unknown,
 
   /**
    * Callback that is called when the text input's content size changes.
@@ -990,12 +995,12 @@ type TextInputBaseProps = $ReadOnly<{
    *
    * Only called for multiline text inputs.
    */
-  onContentSizeChange?: ?(e: TextInputContentSizeChangeEvent) => mixed,
+  onContentSizeChange?: ?(e: TextInputContentSizeChangeEvent) => unknown,
 
   /**
    * Callback that is called when text input ends.
    */
-  onEndEditing?: ?(e: TextInputEndEditingEvent) => mixed,
+  onEndEditing?: ?(e: TextInputEndEditingEvent) => unknown,
 
   /**
    * Callback that is called when the text input is focused.
@@ -1009,42 +1014,42 @@ type TextInputBaseProps = $ReadOnly<{
    * the typed-in character otherwise including `' '` for space.
    * Fires before `onChange` callbacks.
    */
-  onKeyPress?: ?(e: TextInputKeyPressEvent) => mixed,
+  onKeyPress?: ?(e: TextInputKeyPressEvent) => unknown,
 
   /**
    * Called when a single tap gesture is detected.
    */
-  onPress?: ?(event: GestureResponderEvent) => mixed,
+  onPress?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when a touch is engaged.
    */
-  onPressIn?: ?(event: GestureResponderEvent) => mixed,
+  onPressIn?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when a touch is released.
    */
-  onPressOut?: ?(event: GestureResponderEvent) => mixed,
+  onPressOut?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Callback that is called when the text input selection is changed.
    * This will be called with
    * `{ nativeEvent: { selection: { start, end } } }`.
    */
-  onSelectionChange?: ?(e: TextInputSelectionChangeEvent) => mixed,
+  onSelectionChange?: ?(e: TextInputSelectionChangeEvent) => unknown,
 
   /**
    * Callback that is called when the text input's submit button is pressed.
    * Invalid if `multiline={true}` is specified.
    */
-  onSubmitEditing?: ?(e: TextInputSubmitEditingEvent) => mixed,
+  onSubmitEditing?: ?(e: TextInputSubmitEditingEvent) => unknown,
 
   /**
    * Invoked on content scroll with `{ nativeEvent: { contentOffset: { x, y } } }`.
    * May also contain other properties from ScrollEvent but on Android contentSize
    * is not provided for performance reasons.
    */
-  onScroll?: ?(e: ScrollEvent) => mixed,
+  onScroll?: ?(e: ScrollEvent) => unknown,
 
   /**
    * The string that will be rendered before text input has been entered.
@@ -1107,7 +1112,7 @@ type TextInputBaseProps = $ReadOnly<{
    * The start and end of the text input's selection. Set start and end to
    * the same value to position the cursor.
    */
-  selection?: ?$ReadOnly<{
+  selection?: ?Readonly<{
     start: number,
     end?: ?number,
   }>,
@@ -1121,20 +1126,6 @@ type TextInputBaseProps = $ReadOnly<{
    * If `true`, all text will automatically be selected on focus.
    */
   selectTextOnFocus?: ?boolean,
-
-  /**
-   * If `true`, the text field will blur when submitted.
-   * The default value is true for single-line fields and false for
-   * multiline fields. Note that for multiline fields, setting `blurOnSubmit`
-   * to `true` means that pressing return will blur the field and trigger the
-   * `onSubmitEditing` event instead of inserting a newline into the field.
-   *
-   * @deprecated
-   * Note that `submitBehavior` now takes the place of `blurOnSubmit` and will
-   * override any behavior defined by `blurOnSubmit`.
-   * @see submitBehavior
-   */
-  blurOnSubmit?: ?boolean,
 
   /**
    * When the return key is pressed,
@@ -1187,15 +1178,16 @@ type TextInputBaseProps = $ReadOnly<{
   value?: ?Stringish,
 
   /**
-   * Align the input text to the left, center, or right sides of the input field.
+   * Align the input text to the left, center, right, start, or end side of the input field.
    */
-  textAlign?: ?('left' | 'center' | 'right'),
+  textAlign?: ?('left' | 'center' | 'right' | 'start' | 'end'),
 }>;
 
 export type PasteType = 'fileUrl' | 'image' | 'string'; // [macOS]
-export type PastedTypesType = PasteType | $ReadOnlyArray<PasteType>; // [macOS]
+export type PastedTypesType = PasteType | ReadonlyArray<PasteType>; // [macOS]
 
-export type TextInputProps = $ReadOnly<{
+/** @build-types emit-as-interface Uniwind compatibility */
+export type TextInputProps = Readonly<{
   ...Omit<ViewProps, 'style' | 'experimental_accessibilityOrder'>,
   ...TextInputIOSProps,
   ...TextInputAndroidProps,
@@ -1208,9 +1200,18 @@ export type TextInputProps = $ReadOnly<{
  * It isn't technically a class but this is the most elegant way to type it.
  */
 declare class _TextInputInstance extends ReactNativeElement {
+  /**
+   * Removes all text from the input.
+   */
   clear(): void;
+  /**
+   * Returns if the input is currently focused.
+   */
   isFocused(): boolean;
   getNativeRef(): ?ReactNativeElement;
+  /**
+   * Sets the start and end positions of text selection.
+   */
   setSelection(start: number, end: number): void;
   setGhostText(ghostText: ?string): void; // [macOS]
 }
@@ -1333,8 +1334,8 @@ type InternalTextInput = component(
   ...TextInputProps
 );
 
-export type TextInputComponentStatics = $ReadOnly<{
-  State: $ReadOnly<{
+export type TextInputComponentStatics = Readonly<{
+  State: Readonly<{
     currentlyFocusedInput: () => ?HostInstance,
     currentlyFocusedField: () => ?number,
     focusTextInput: (textField: ?HostInstance) => void,

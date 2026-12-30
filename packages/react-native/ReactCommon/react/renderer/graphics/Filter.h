@@ -7,9 +7,12 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <react/renderer/graphics/Color.h>
 #include <react/renderer/graphics/Float.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -29,7 +32,7 @@ enum class FilterType {
   DropShadow
 };
 
-inline FilterType filterTypeFromString(std::string_view filterName)
+inline std::optional<FilterType> filterTypeFromString(std::string_view filterName)
 {
   if (filterName == "blur") {
     return FilterType::Blur;
@@ -52,7 +55,7 @@ inline FilterType filterTypeFromString(std::string_view filterName)
   } else if (filterName == "dropShadow") {
     return FilterType::DropShadow;
   } else {
-    throw std::invalid_argument(std::string(filterName));
+    return std::nullopt;
   }
 }
 
@@ -79,6 +82,8 @@ inline std::string toString(const FilterType &filterType)
       return "sepia";
     case FilterType::DropShadow:
       return "dropShadow";
+    default:
+      abort();
   }
 }
 
@@ -97,7 +102,9 @@ struct DropShadowParams {
     result["offsetX"] = offsetX;
     result["offsetY"] = offsetY;
     result["standardDeviation"] = standardDeviation;
-    result["color"] = *color;
+    if (color) {
+      result["color"] = *color;
+    }
     return result;
   }
 #endif

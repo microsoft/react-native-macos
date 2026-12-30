@@ -11,8 +11,10 @@
 #import <mach/mach_time.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
-#import <react/featureflags/ReactNativeFeatureFlags.h>
 #import <zlib.h>
+#import <atomic>
+#import <cmath>
+#import <vector>
 
 #import <React/RCTUIKit.h> // [macOS]
 
@@ -41,19 +43,15 @@ BOOL RCTIsHomeAssetURL(NSURL *__nullable imageURL);
 
 #if !TARGET_OS_OSX // [macOS]
 // Returns the current device's orientation
+#if TARGET_OS_IOS // [macOS]
 UIDeviceOrientation RCTDeviceOrientation(void);
+#endif // [macOS]
 #endif // [macOS]
 
 // Whether the New Architecture is enabled or not
 BOOL RCTIsNewArchEnabled(void)
 {
   return YES;
-}
-void RCTSetNewArchEnabled(BOOL enabled)
-{
-  // This function is now deprecated and will be removed in the future.
-  // This function is now no-op. You need to modify the Info.plist adding a `RCTNewArchEnabled` bool property to control
-  // whether the New Arch is enabled or not.
 }
 
 BOOL RCTAreLegacyLogsEnabled(void)
@@ -313,14 +311,13 @@ void RCTUnsafeExecuteOnMainQueueSync(dispatch_block_t block)
     return;
   }
 
-  if (ReactNativeFeatureFlags::enableMainQueueCoordinatorOnIOS()) {
-    unsafeExecuteOnMainThreadSync(block);
-    return;
-  }
-
+#if !TARGET_OS_TV
+  unsafeExecuteOnMainThreadSync(block);
+#else
   dispatch_sync(dispatch_get_main_queue(), ^{
     block();
   });
+#endif
 }
 
 static void RCTUnsafeExecuteOnMainQueueOnceSync(dispatch_once_t *onceToken, dispatch_block_t block)
@@ -341,12 +338,11 @@ static void RCTUnsafeExecuteOnMainQueueOnceSync(dispatch_once_t *onceToken, disp
     return;
   }
 
-  if (ReactNativeFeatureFlags::enableMainQueueCoordinatorOnIOS()) {
-    unsafeExecuteOnMainThreadSync(block);
-    return;
-  }
-
+#if !TARGET_OS_TV
+  unsafeExecuteOnMainThreadSync(block);
+#else
   dispatch_sync(dispatch_get_main_queue(), executeOnce);
+#endif
 }
 
 #if !TARGET_OS_OSX // [macOS]
@@ -387,37 +383,47 @@ CGFloat RCTFontSizeMultiplier(void)
   return mapping[RCTSharedApplication().preferredContentSizeCategory].floatValue;
 }
 
-#if TARGET_OS_IOS // [visionOS]
+#if TARGET_OS_IOS // [macOS]
 UIDeviceOrientation RCTDeviceOrientation(void)
 {
   return [[UIDevice currentDevice] orientation];
 }
-#endif // visionOS]
+#endif // [macOS]
 
 CGSize RCTScreenSize(void)
 {
-  static CGSize portraitSize;
-  static dispatch_once_t onceToken;
-  dispatch_once(&onceToken, ^{
+  static constinit std::atomic<CGSize> cachedSize;
+  __block CGSize size = cachedSize.load(std::memory_order_relaxed);
+
+  if (CGSizeEqualToSize(size, CGSizeZero)) {
     RCTUnsafeExecuteOnMainQueueSync(^{
-#if TARGET_OS_IOS // [visionOS]
-      CGSize screenSize = [UIScreen mainScreen].bounds.size;
+#if !TARGET_OS_VISION // [visionOS]
+      UIScreen *screen = RCTKeyWindow().screen;
+      if (screen == nil) {
+        screen = UIScreen.screens.firstObject;
+      }
+      CGSize screenSize = screen.bounds.size;
 #else // [visionOS
       CGSize screenSize = RCTKeyWindow().bounds.size;
 #endif // visionOS]
-      portraitSize = CGSizeMake(MIN(screenSize.width, screenSize.height), MAX(screenSize.width, screenSize.height));
+      size = CGSizeMake(MIN(screenSize.width, screenSize.height), MAX(screenSize.width, screenSize.height));
+      cachedSize.store(size, std::memory_order_relaxed);
     });
-  });
-#if TARGET_OS_IOS // [visionOS]
-  if (UIDeviceOrientationIsLandscape(RCTDeviceOrientation())) {
-    return CGSizeMake(portraitSize.height, portraitSize.width);
-  } else {
-    return CGSizeMake(portraitSize.width, portraitSize.height);
   }
-#else // [visionOS
-  return CGSizeMake(portraitSize.width, portraitSize.height);
-#endif // visionOS]
 
+#if TARGET_OS_IOS // [macOS]
+  if (UIDeviceOrientationIsLandscape(RCTDeviceOrientation())) {
+    return CGSizeMake(size.height, size.width);
+  } else {
+    return CGSizeMake(size.width, size.height);
+  }
+#elif TARGET_OS_TV // [macOS]
+  // tvOS doesn't have device orientation, always return landscape size
+  return CGSizeMake(size.height, size.width);
+#else // [visionOS
+  // visionOS does not expose device orientation.
+  return CGSizeMake(size.width, size.height);
+#endif // [macOS] [visionOS]
 }
 #else // [macOS
 CGFloat RCTScreenScale(void)
@@ -447,6 +453,9 @@ CGSize RCTViewportSize(void)
 
 CGSize RCTSwitchSize(void)
 {
+#if TARGET_OS_TV
+  return CGSizeMake(0, 0);
+#else
   static CGSize rctSwitchSize;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
@@ -455,25 +464,26 @@ CGSize RCTSwitchSize(void)
     });
   });
   return rctSwitchSize;
+#endif
 }
 
 CGFloat RCTRoundPixelValue(CGFloat value)
 {
   CGFloat scale = RCTScreenScale();
-  return round(value * scale) / scale;
+  return std::round(value * scale) / scale;
 }
 
 CGFloat RCTCeilPixelValue(CGFloat value)
 {
   CGFloat scale = RCTScreenScale();
-  return ceil(value * scale) / scale;
+  return std::ceil(value * scale) / scale;
 }
 
 CGSize RCTSizeInPixels(CGSize pointSize, CGFloat scale)
 {
   return (CGSize){
-      ceil(pointSize.width * scale),
-      ceil(pointSize.height * scale),
+      std::ceil(pointSize.width * scale),
+      std::ceil(pointSize.height * scale),
   };
 }
 
@@ -675,7 +685,37 @@ RCTPlatformWindow *__nullable RCTKeyWindow(void) // [macOS]
     // We have apps internally that might use UIScenes which are not window scenes.
     // Calling keyWindow on a UIScene which is not a UIWindowScene can cause a crash
     UIWindowScene *windowScene = (UIWindowScene *)sceneToUse;
-    return windowScene.keyWindow;
+    if (@available(iOS 15.0, tvOS 15.0, *)) {
+      UIWindow *keyWindow = windowScene.keyWindow;
+      if (keyWindow != nil) {
+        return keyWindow;
+      }
+    }
+    UIWindow *window = nil;
+    for (window in windowScene.windows) {
+      if (window.isKeyWindow) {
+        return window;
+      }
+    }
+  }
+
+  // Fallback for apps still on the legacy UIApplicationDelegate lifecycle (no
+  // SceneDelegate / no UIApplicationSceneManifest, or scene migration disabled).
+  // Their key window is created and owned by the app delegate and is not attached
+  // to a foreground UIWindowScene, so the scene-based lookup above finds nothing.
+  // This diff moved several call sites from `delegate.window` to RCTKeyWindow(),
+  // so without this fallback RCTKeyWindow() returns nil for those apps and RN's
+  // window/screen/dimension resolution (RCTViewportSize, RCTDeviceInfo,
+  // RCTPresentedViewController, …) breaks — the RN UI never renders.
+  //
+  // Gate this on the legacy lifecycle: scene-based apps (UIApplicationSceneManifest
+  // present) own their window through a UIWindowScene, and the app delegate's
+  // `window` there is nil or a stale/secondary window. Falling back to it for a
+  // scene app returns the wrong window instead of the correct `nil`, regressing
+  // scene-based hosts (e.g. RNTester's SceneDelegate scheme). Keep the fallback
+  // strictly for the legacy path.
+  if (!RCTIsSceneDelegateApp()) {
+    return RCTSharedApplication().delegate.window;
   }
 
   return nil;
@@ -685,10 +725,30 @@ RCTPlatformWindow *__nullable RCTKeyWindow(void) // [macOS]
 }
 
 #if !TARGET_OS_OSX // [macOS]
+BOOL RCTIsSceneDelegateApp(void)
+{
+  if (@available(iOS 13.0, *)) {
+    NSDictionary *sceneManifest = [[NSBundle mainBundle] infoDictionary][@"UIApplicationSceneManifest"];
+
+    if (sceneManifest != nil) {
+      NSDictionary *sceneConfigurations = sceneManifest[@"UISceneConfigurations"];
+      if (sceneConfigurations != nil && sceneConfigurations.count > 0) {
+        return YES;
+      }
+    }
+
+    return NO;
+  }
+
+  return NO;
+}
+
+#if !TARGET_OS_TV
 UIStatusBarManager *__nullable RCTUIStatusBarManager(void)
 {
   return RCTKeyWindow().windowScene.statusBarManager;
 }
+#endif
 
 UIViewController *__nullable RCTPresentedViewController(void)
 {
@@ -768,6 +828,8 @@ BOOL RCTIsGzippedData(NSData *__nullable data)
   return (data.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b);
 }
 
+static const NSUInteger RCTGZipChunkSize = 16384;
+
 NSData *__nullable RCTGzipData(NSData *__nullable input, float level)
 {
   if (input.length == 0 || RCTIsGzippedData(input)) {
@@ -794,8 +856,6 @@ NSData *__nullable RCTGzipData(NSData *__nullable input, float level)
   stream.total_out = 0;
   stream.avail_out = 0;
 
-  static const NSUInteger RCTGZipChunkSize = 16384;
-
   NSMutableData *output = nil;
   int compression = (level < 0.0f) ? Z_DEFAULT_COMPRESSION : (int)(roundf(level * 9));
   if (deflateInit2(&stream, compression, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY) == Z_OK) {
@@ -809,6 +869,63 @@ NSData *__nullable RCTGzipData(NSData *__nullable input, float level)
       deflate(&stream, Z_FINISH);
     }
     deflateEnd(&stream);
+    output.length = stream.total_out;
+  }
+
+  dlclose(libz);
+
+  return output;
+}
+
+NSData *__nullable RCTDecompressGzipData(NSData *__nullable data, NSUInteger maxDecompressedSize)
+{
+  if (data.length == 0 || !RCTIsGzippedData(data)) {
+    return data;
+  }
+
+  void *libz = dlopen("/usr/lib/libz.dylib", RTLD_LAZY);
+
+  using InflateInit2_ = int (*)(z_streamp, int, const char *, int);
+  InflateInit2_ inflateInit2_ = (InflateInit2_)dlsym(libz, "inflateInit2_");
+
+  using Inflate = int (*)(z_streamp, int);
+  Inflate inflate = (Inflate)dlsym(libz, "inflate");
+
+  using InflateEnd = int (*)(z_streamp);
+  InflateEnd inflateEnd = (InflateEnd)dlsym(libz, "inflateEnd");
+
+  z_stream stream;
+  stream.zalloc = Z_NULL;
+  stream.zfree = Z_NULL;
+  stream.opaque = Z_NULL;
+  stream.avail_in = (uint)data.length;
+  stream.next_in = (Bytef *)data.bytes;
+  stream.total_out = 0;
+  stream.avail_out = 0;
+
+  NSMutableData *output = nil;
+  // Use 31 for windowBits to enable gzip decoding (15 + 16)
+  if (inflateInit2(&stream, 31) == Z_OK) {
+    output = [NSMutableData dataWithLength:RCTGZipChunkSize];
+    int status = Z_OK;
+    while (status == Z_OK) {
+      if (stream.total_out >= output.length) {
+        output.length += RCTGZipChunkSize;
+      }
+      if (maxDecompressedSize > 0 && stream.total_out >= maxDecompressedSize) {
+        inflateEnd(&stream);
+        dlclose(libz);
+        return nil;
+      }
+      stream.next_out = (uint8_t *)output.mutableBytes + stream.total_out;
+      stream.avail_out = (uInt)(output.length - stream.total_out);
+      status = inflate(&stream, Z_SYNC_FLUSH);
+    }
+    inflateEnd(&stream);
+    if (status != Z_STREAM_END) {
+      dlclose(libz);
+      return nil;
+    }
     output.length = stream.total_out;
   }
 
@@ -873,7 +990,8 @@ NSString *__nullable RCTHomePathForURL(NSURL *__nullable URL)
 static BOOL RCTIsImageAssetsPath(NSString *path)
 {
   NSString *extension = [path pathExtension];
-  return [extension isEqualToString:@"png"] || [extension isEqualToString:@"jpg"];
+  return
+      [extension isEqualToString:@"png"] || [extension isEqualToString:@"jpg"] || [extension isEqualToString:@"jpeg"];
 }
 
 BOOL RCTIsBundleAssetURL(NSURL *__nullable imageURL)
@@ -926,6 +1044,117 @@ static NSBundle *bundleForPath(NSString *key)
   return bundleCache[key];
 }
 
+#if !TARGET_OS_OSX // [macOS] The asset catalog is only generated for iOS
+static BOOL RCTUseAssetCatalog(void)
+{
+  static BOOL useAssetCatalog = NO;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    useAssetCatalog = [[[NSBundle mainBundle] objectForInfoDictionaryKey:@"RCTUseAssetCatalog"] boolValue];
+  });
+  return useAssetCatalog;
+}
+
+// The bundle react-native-xcode.sh compiles packager image assets into
+// (RNAssets.bundle, an actool-compiled asset catalog inside the app).
+static NSBundle *__nullable RCTAssetCatalogBundle(void)
+{
+  static NSBundle *bundle;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    NSURL *bundleURL = [[NSBundle mainBundle] URLForResource:@"RNAssets" withExtension:@"bundle"];
+    if (bundleURL != nil) {
+      bundle = [NSBundle bundleWithURL:bundleURL];
+    }
+  });
+  return bundle;
+}
+#endif // [macOS]
+
+NSString *__nullable RCTAssetCatalogNameForURL(NSURL *__nullable URL)
+{
+  // The "assets/" prefix the packager uses for all image assets. The CLI strips
+  // it from the identifiers it names the imagesets with.
+  constexpr NSUInteger assetsPrefixLength = sizeof("assets/") - 1;
+
+  NSString *path = RCTBundlePathForURL(URL);
+  // Packager assets always live under "assets/". Anything else (sub-bundles,
+  // CodePush/OTA assets outside the main bundle) is not in the catalog.
+  if (path == nil || ![path hasPrefix:@"assets/"]) {
+    return nil;
+  }
+
+  // Other packager assets (gif, webp, ...) are copied as plain files and must
+  // use the regular loader.
+  if (!RCTIsImageAssetsPath(path)) {
+    return nil;
+  }
+
+  // File system paths come back decomposed (NFD); restore the precomposed form
+  // the packager saw on disk so non-ASCII characters filter out the same way
+  // they do in the CLI's identifier.
+  path = path.precomposedStringWithCanonicalMapping;
+
+  const NSUInteger length = path.length;
+  unichar stackBuffer[256];
+  std::vector<unichar> heapBuffer;
+  unichar *chars = stackBuffer;
+  if (length > 256) {
+    heapBuffer.resize(length);
+    chars = heapBuffer.data();
+  }
+  [path getCharacters:chars range:NSMakeRange(0, length)];
+
+  // Strip the file extension (guaranteed present by RCTIsImageAssetsPath) and
+  // an optional "@<scale>x" suffix (integer or fractional, e.g. "@2x",
+  // "@1.5x"). The catalog stores a single imageset per image and resolves the
+  // scale by name at runtime, see
+  // https://developer.apple.com/documentation/xcode/managing-assets-with-asset-catalogs
+  NSUInteger end = length - 1;
+  while (end > assetsPrefixLength && chars[end] != '.') {
+    end--;
+  }
+  if (end > assetsPrefixLength && chars[end - 1] == 'x') {
+    // Walk back over "@<digits>(.<digits>)?" ending at the "x".
+    NSUInteger cursor = end - 1;
+    while (cursor > assetsPrefixLength && chars[cursor - 1] >= '0' && chars[cursor - 1] <= '9') {
+      cursor--;
+    }
+    if (cursor < end - 1) {
+      if (chars[cursor - 1] == '@') {
+        end = cursor - 1;
+      } else if (chars[cursor - 1] == '.') {
+        NSUInteger integerPart = cursor - 1;
+        while (integerPart > assetsPrefixLength && chars[integerPart - 1] >= '0' && chars[integerPart - 1] <= '9') {
+          integerPart--;
+        }
+        if (integerPart < cursor - 1 && chars[integerPart - 1] == '@') {
+          end = integerPart - 1;
+        }
+      }
+    }
+  }
+
+  // Build the identifier in place in a single pass: skip the "assets/" prefix,
+  // lowercase, encode the folder structure with "_" and drop anything that is
+  // not a valid identifier character, producing the same identifier as
+  // getResourceIdentifier in the CLI, which names the imagesets.
+  NSUInteger resultLength = 0;
+  for (NSUInteger i = assetsPrefixLength; i < end; i++) {
+    unichar c = chars[i];
+    if (c == '/') {
+      chars[resultLength++] = '_';
+    } else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+      chars[resultLength++] = c;
+    } else if (c >= 'A' && c <= 'Z') {
+      chars[resultLength++] = c + ('a' - 'A');
+    }
+  }
+
+  NSString *name = [NSString stringWithCharacters:chars length:resultLength];
+  return name;
+}
+
 RCTPlatformImage *__nullable RCTImageFromLocalBundleAssetURL(NSURL *imageURL) // [macOS]
 {
   if (![imageURL.scheme isEqualToString:@"file"]) {
@@ -955,6 +1184,37 @@ static NSCache<NSURL *, RCTPlatformImage *> *RCTLocalImageCache(void) // [macOS]
 
 RCTPlatformImage *__nullable RCTImageFromLocalAssetURL(NSURL *imageURL) // [macOS]
 {
+#if !TARGET_OS_OSX // [macOS]
+  if (RCTUseAssetCatalog()) {
+    NSString *catalogName = RCTAssetCatalogNameForURL(imageURL);
+    if (catalogName != nil) {
+      // The app opted into the asset catalog and this is a packager asset, so it
+      // was compiled into RNAssets.bundle at build time. Trust the catalog and
+      // return directly, keeping the common path a single lookup with no
+      // filesystem fallback. Non-catalog assets (nil name) fall through below.
+      NSBundle *assetCatalogBundle = RCTAssetCatalogBundle();
+      if (assetCatalogBundle == nil) {
+        // Passing a nil bundle to imageNamed:inBundle: would silently search the
+        // main bundle instead, potentially resolving an unrelated app image.
+        RCTLogError(
+            @"RCTUseAssetCatalog is enabled but RNAssets.bundle was not found in the app. Image assets must be "
+             "bundled by react-native-xcode.sh, which compiles them into the app at build time. (loading %@)",
+            imageURL);
+        return nil;
+      }
+      UIImage *image = [UIImage imageNamed:catalogName inBundle:assetCatalogBundle compatibleWithTraitCollection:nil];
+      if (image == nil) {
+        RCTLogError(
+            @"Image \"%@\" (%@) was not found in the asset catalog. RCTUseAssetCatalog is enabled, "
+             "so image assets must be compiled into the app's RNAssets.bundle at build time.",
+            catalogName,
+            imageURL);
+      }
+      return image;
+    }
+  }
+#endif // [macOS]
+
   NSString *imageName = RCTBundlePathForURL(imageURL);
 #if TARGET_OS_OSX // [macOS
   NSURL *bundleImageURL = nil;

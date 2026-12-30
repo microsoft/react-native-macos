@@ -8,7 +8,7 @@ sources:
   - packages/react-native/React/Base/RCTConvert.mm#accessibilityRoleFromAriaRole
   - packages/react-native/React/Base/RCTConvert.mm#traitOrRoleToAccessibilityRole
   - packages/react-native/React/Views/RCTViewManager.m#updateAccessibilityRole
-  - packages/react-native/ReactCommon/react/renderer/components/view/AccessibilityProps.cpp#precedentRoleValue
+  - packages/react-native/ReactCommon/react/renderer/components/view/AccessibilityProps.cpp#deriveAccessibilityTraits
   - packages/react-native/ReactCommon/react/renderer/components/view/accessibilityPropsConversions.h#Unsupported
   - packages/react-native/ReactApple/Libraries/RCTUIKit/RCTUIAccessibilityTraits.h#RCTAccessibilityRoleFromTraits
   - packages/react-native/React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm#RCTAccessibilityRoleFromTraits

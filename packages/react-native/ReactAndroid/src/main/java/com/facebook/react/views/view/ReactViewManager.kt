@@ -22,7 +22,6 @@ import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
-import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.PixelUtil.dpToPx
 import com.facebook.react.uimanager.PointerEvents
 import com.facebook.react.uimanager.ReactAxOrderHelper
@@ -32,8 +31,6 @@ import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.ViewProps
 import com.facebook.react.uimanager.annotations.ReactProp
 import com.facebook.react.uimanager.annotations.ReactPropGroup
-import com.facebook.react.uimanager.common.UIManagerType
-import com.facebook.react.uimanager.common.ViewUtil
 import com.facebook.react.uimanager.style.BackgroundImageLayer
 import com.facebook.react.uimanager.style.BackgroundPosition
 import com.facebook.react.uimanager.style.BackgroundRepeat
@@ -127,89 +124,127 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
     view.axOrderList = axOrderList
   }
 
-  @ReactProp(name = "hasTVPreferredFocus")
-  public open fun setTVPreferredFocus(view: ReactViewGroup, hasTVPreferredFocus: Boolean) {
-    if (hasTVPreferredFocus) {
-      view.isFocusable = true
-      view.isFocusableInTouchMode = true
-      view.requestFocus()
-    }
-  }
+  /**
+   * Retained for binary compatibility with [ReactViewManager] subclasses.
+   *
+   * This method no longer registers a React prop or changes view focus.
+   */
+  @Deprecated("Use focusable or focus() instead")
+  public open fun setTVPreferredFocus(
+      view: ReactViewGroup,
+      hasTVPreferredFocus: Boolean,
+  ): Unit = Unit
 
   @ReactProp(name = ViewProps.BACKGROUND_IMAGE, customType = "BackgroundImage")
   public open fun setBackgroundImage(view: ReactViewGroup, backgroundImage: ReadableArray?) {
-    if (ViewUtil.getUIManagerType(view) == UIManagerType.FABRIC) {
-      if (backgroundImage != null && backgroundImage.size() > 0) {
-        val backgroundImageLayers = ArrayList<BackgroundImageLayer>(backgroundImage.size())
-        for (i in 0 until backgroundImage.size()) {
-          val backgroundImageMap = backgroundImage.getMap(i)
-          val layer = BackgroundImageLayer.parse(backgroundImageMap, view.context)
-          if (layer != null) {
-            backgroundImageLayers.add(layer)
-          }
+    if (backgroundImage != null && backgroundImage.size() > 0) {
+      val backgroundImageLayers = ArrayList<BackgroundImageLayer>(backgroundImage.size())
+      for (i in 0 until backgroundImage.size()) {
+        val backgroundImageMap = backgroundImage.getMap(i)
+        val layer = BackgroundImageLayer.parse(backgroundImageMap, view.context)
+        if (layer != null) {
+          backgroundImageLayers.add(layer)
         }
-        BackgroundStyleApplicator.setBackgroundImage(view, backgroundImageLayers)
-      } else {
-        BackgroundStyleApplicator.setBackgroundImage(view, null)
       }
+      BackgroundStyleApplicator.setBackgroundImage(view, backgroundImageLayers)
+    } else {
+      BackgroundStyleApplicator.setBackgroundImage(view, null)
     }
+  }
+
+  @ReactProp(name = ViewProps.EXPERIMENTAL_BACKGROUND_IMAGE, customType = "BackgroundImage")
+  public open fun setExperimentalBackgroundImage(
+      view: ReactViewGroup,
+      backgroundImage: ReadableArray?,
+  ) {
+    setBackgroundImage(view, backgroundImage)
   }
 
   @ReactProp(name = ViewProps.BACKGROUND_SIZE, customType = "BackgroundSize")
   public open fun setBackgroundSize(view: ReactViewGroup, backgroundSize: ReadableArray?) {
-    if (ViewUtil.getUIManagerType(view) == UIManagerType.FABRIC) {
-      if (backgroundSize != null && backgroundSize.size() > 0) {
-        val backgroundSizes = ArrayList<BackgroundSize>(backgroundSize.size())
-        for (i in 0 until backgroundSize.size()) {
-          val backgroundSizeValue = backgroundSize.getDynamic(i)
-          val parsedBackgroundSize = BackgroundSize.parse(backgroundSizeValue)
-          if (parsedBackgroundSize != null) {
-            backgroundSizes.add(parsedBackgroundSize)
-          }
+    if (backgroundSize != null && backgroundSize.size() > 0) {
+      val backgroundSizes = ArrayList<BackgroundSize>(backgroundSize.size())
+      for (i in 0 until backgroundSize.size()) {
+        val backgroundSizeValue = backgroundSize.getDynamic(i)
+        val parsedBackgroundSize = BackgroundSize.parse(backgroundSizeValue)
+        if (parsedBackgroundSize != null) {
+          backgroundSizes.add(parsedBackgroundSize)
         }
-        BackgroundStyleApplicator.setBackgroundSize(view, backgroundSizes)
       }
+      BackgroundStyleApplicator.setBackgroundSize(view, backgroundSizes.ifEmpty { null })
     } else {
       BackgroundStyleApplicator.setBackgroundSize(view, null)
     }
   }
 
+  @Deprecated(
+      "Use setBackgroundSize instead.",
+      ReplaceWith("setBackgroundSize(view, backgroundSize)"),
+  )
+  @ReactProp(name = ViewProps.EXPERIMENTAL_BACKGROUND_SIZE, customType = "BackgroundSize")
+  public open fun setExperimentalBackgroundSize(
+      view: ReactViewGroup,
+      backgroundSize: ReadableArray?,
+  ) {
+    setBackgroundSize(view, backgroundSize)
+  }
+
   @ReactProp(name = ViewProps.BACKGROUND_POSITION, customType = "BackgroundPosition")
   public open fun setBackgroundPosition(view: ReactViewGroup, backgroundPosition: ReadableArray?) {
-    if (ViewUtil.getUIManagerType(view) == UIManagerType.FABRIC) {
-      if (backgroundPosition != null && backgroundPosition.size() > 0) {
-        val backgroundPositions = ArrayList<BackgroundPosition>(backgroundPosition.size())
-        for (i in 0 until backgroundPosition.size()) {
-          val backgroundPositionMap = backgroundPosition.getMap(i)
-          val parsedBackgroundPosition = BackgroundPosition.parse(backgroundPositionMap)
-          if (parsedBackgroundPosition != null) {
-            backgroundPositions.add(parsedBackgroundPosition)
-          }
+    if (backgroundPosition != null && backgroundPosition.size() > 0) {
+      val backgroundPositions = ArrayList<BackgroundPosition>(backgroundPosition.size())
+      for (i in 0 until backgroundPosition.size()) {
+        val backgroundPositionMap = backgroundPosition.getMap(i)
+        val parsedBackgroundPosition = BackgroundPosition.parse(backgroundPositionMap)
+        if (parsedBackgroundPosition != null) {
+          backgroundPositions.add(parsedBackgroundPosition)
         }
-        BackgroundStyleApplicator.setBackgroundPosition(view, backgroundPositions)
-      } else {
-        BackgroundStyleApplicator.setBackgroundPosition(view, null)
       }
+      BackgroundStyleApplicator.setBackgroundPosition(view, backgroundPositions.ifEmpty { null })
+    } else {
+      BackgroundStyleApplicator.setBackgroundPosition(view, null)
     }
+  }
+
+  @Deprecated(
+      "Use setBackgroundPosition instead.",
+      ReplaceWith("setBackgroundPosition(view, backgroundPosition)"),
+  )
+  @ReactProp(name = ViewProps.EXPERIMENTAL_BACKGROUND_POSITION, customType = "BackgroundPosition")
+  public open fun setExperimentalBackgroundPosition(
+      view: ReactViewGroup,
+      backgroundPosition: ReadableArray?,
+  ) {
+    setBackgroundPosition(view, backgroundPosition)
   }
 
   @ReactProp(name = ViewProps.BACKGROUND_REPEAT, customType = "BackgroundRepeat")
   public open fun setBackgroundRepeat(view: ReactViewGroup, backgroundRepeat: ReadableArray?) {
-    if (ViewUtil.getUIManagerType(view) == UIManagerType.FABRIC) {
-      if (backgroundRepeat != null && backgroundRepeat.size() > 0) {
-        val backgroundRepeats = ArrayList<BackgroundRepeat>(backgroundRepeat.size())
-        for (i in 0 until backgroundRepeat.size()) {
-          val backgroundRepeatMap = backgroundRepeat.getMap(i)
-          val parsedBackgroundRepeat = BackgroundRepeat.parse(backgroundRepeatMap)
-          if (parsedBackgroundRepeat != null) {
-            backgroundRepeats.add(parsedBackgroundRepeat)
-          }
+    if (backgroundRepeat != null && backgroundRepeat.size() > 0) {
+      val backgroundRepeats = ArrayList<BackgroundRepeat>(backgroundRepeat.size())
+      for (i in 0 until backgroundRepeat.size()) {
+        val backgroundRepeatMap = backgroundRepeat.getMap(i)
+        val parsedBackgroundRepeat = BackgroundRepeat.parse(backgroundRepeatMap)
+        if (parsedBackgroundRepeat != null) {
+          backgroundRepeats.add(parsedBackgroundRepeat)
         }
-        BackgroundStyleApplicator.setBackgroundRepeat(view, backgroundRepeats)
-      } else {
-        BackgroundStyleApplicator.setBackgroundRepeat(view, null)
       }
+      BackgroundStyleApplicator.setBackgroundRepeat(view, backgroundRepeats.ifEmpty { null })
+    } else {
+      BackgroundStyleApplicator.setBackgroundRepeat(view, null)
     }
+  }
+
+  @Deprecated(
+      "Use setBackgroundRepeat instead.",
+      ReplaceWith("setBackgroundRepeat(view, backgroundRepeat)"),
+  )
+  @ReactProp(name = ViewProps.EXPERIMENTAL_BACKGROUND_REPEAT, customType = "BackgroundRepeat")
+  public open fun setExperimentalBackgroundRepeat(
+      view: ReactViewGroup,
+      backgroundRepeat: ReadableArray?,
+  ) {
+    setBackgroundRepeat(view, backgroundRepeat)
   }
 
   @ReactProp(name = "nextFocusDown", defaultInt = View.NO_ID)
@@ -253,20 +288,10 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
               ViewProps.BORDER_END_START_RADIUS,
               ViewProps.BORDER_START_END_RADIUS,
               ViewProps.BORDER_START_START_RADIUS,
-          ]
+          ],
   )
   public open fun setBorderRadius(view: ReactViewGroup, index: Int, rawBorderRadius: Dynamic) {
-    var borderRadius = LengthPercentage.setFromDynamic(rawBorderRadius)
-
-    // We do not support percentage border radii on Paper in order to be consistent with iOS (to
-    // avoid developer surprise if it works on one platform but not another).
-    if (
-        ViewUtil.getUIManagerType(view) != UIManagerType.FABRIC &&
-            borderRadius != null &&
-            borderRadius.type == LengthPercentageType.PERCENT
-    ) {
-      borderRadius = null
-    }
+    val borderRadius = LengthPercentage.setFromDynamic(rawBorderRadius)
 
     BackgroundStyleApplicator.setBorderRadius(view, BorderRadiusProp.values()[index], borderRadius)
   }
@@ -325,15 +350,12 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
 
   @ReactProp(name = "nativeBackgroundAndroid")
   public open fun setNativeBackground(view: ReactViewGroup, background: ReadableMap?) {
-    val bg =
-        background?.let { ReactDrawableHelper.createDrawableFromJSDescription(view.context, it) }
-    BackgroundStyleApplicator.setFeedbackUnderlay(view, bg)
+    view.applyNativeBackground(background)
   }
 
   @ReactProp(name = "nativeForegroundAndroid")
   public open fun setNativeForeground(view: ReactViewGroup, foreground: ReadableMap?) {
-    view.foreground =
-        foreground?.let { ReactDrawableHelper.createDrawableFromJSDescription(view.context, it) }
+    view.applyNativeForeground(foreground)
   }
 
   @ReactProp(name = ViewProps.NEEDS_OFFSCREEN_ALPHA_COMPOSITING)
@@ -388,8 +410,7 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
   @ReactProp(name = ViewProps.COLLAPSABLE)
   @Suppress("UNUSED_PARAMETER")
   public open fun setCollapsable(view: ReactViewGroup, collapsable: Boolean) {
-    // no-op: it's here only so that "collapsable" property is exported to JS. The value is actually
-    // handled in NativeViewHierarchyOptimizer
+    // no-op: it's here only so that "collapsable" property is exported to JS.
   }
 
   @ReactProp(name = ViewProps.COLLAPSABLE_CHILDREN)
@@ -402,10 +423,9 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
   public open fun setFocusable(view: ReactViewGroup, focusable: Boolean) {
     if (focusable) {
       view.setOnClickListener {
-        val eventDispatcher =
-            UIManagerHelper.getEventDispatcherForReactTag((view.context as ReactContext), view.id)
+        val eventDispatcher = UIManagerHelper.getEventDispatcher(view.context as ReactContext)
         eventDispatcher?.dispatchEvent(
-            ViewGroupClickEvent(UIManagerHelper.getSurfaceId(view.context), view.id)
+            ViewGroupClickEvent(UIManagerHelper.getSurfaceId(view.context), view.id),
         )
       }
 
@@ -476,7 +496,7 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
   private fun handleSetPressed(root: ReactViewGroup, args: ReadableArray?) {
     if (args == null || args.size() != 1) {
       throw JSApplicationIllegalArgumentException(
-          "Illegal number of arguments for 'setPressed' command"
+          "Illegal number of arguments for 'setPressed' command",
       )
     }
     root.isPressed = args.getBoolean(0)
@@ -485,7 +505,7 @@ public open class ReactViewManager : ReactClippingViewManager<ReactViewGroup>() 
   private fun handleHotspotUpdate(root: ReactViewGroup, args: ReadableArray?) {
     if (args == null || args.size() != 2) {
       throw JSApplicationIllegalArgumentException(
-          "Illegal number of arguments for 'updateHotspot' command"
+          "Illegal number of arguments for 'updateHotspot' command",
       )
     }
 

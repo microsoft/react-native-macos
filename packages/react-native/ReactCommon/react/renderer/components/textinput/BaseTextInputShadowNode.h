@@ -7,23 +7,33 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <glog/logging.h>
 
+#include <React/RendererCore.h>
+#include <React/Utils.h>
+#include <React/View.h>
 #include <react/renderer/attributedstring/AttributedString.h>
 #include <react/renderer/attributedstring/AttributedStringBox.h>
 #include <react/renderer/components/text/BaseTextShadowNode.h>
 #include <react/renderer/components/textinput/BaseTextInputProps.h>
 #include <react/renderer/components/textinput/TextInputState.h>
-#include <react/renderer/components/view/ConcreteViewShadowNode.h>
-#include <react/renderer/components/view/YogaLayoutableShadowNode.h>
-#include <react/renderer/core/LayoutConstraints.h>
-#include <react/renderer/core/LayoutContext.h>
 #include <react/renderer/textlayoutmanager/TextLayoutContext.h>
 #include <react/renderer/textlayoutmanager/TextLayoutManager.h>
 #include <react/renderer/textlayoutmanager/TextLayoutManagerExtended.h>
-#include <react/utils/ContextContainer.h>
 
 namespace facebook::react {
+
+inline ShadowView shadowViewFromShadowNode(const ShadowNode &shadowNode)
+{
+  auto shadowView = ShadowView{shadowNode};
+  // Clearing `props` and `state` (which we don't use) allows avoiding retain
+  // cycles.
+  shadowView.props = nullptr;
+  shadowView.state = nullptr;
+  return shadowView;
+}
 
 /*
  * Base `ShadowNode` for <TextInput> component.
@@ -37,7 +47,7 @@ class BaseTextInputShadowNode
 
   using BaseShadowNode::ConcreteViewShadowNode;
 
-  static ShadowNodeTraits BaseTraits()
+  static constexpr ShadowNodeTraits BaseTraits()
   {
     auto traits = BaseShadowNode::BaseTraits();
     traits.set(ShadowNodeTraits::Trait::LeafYogaNode);
@@ -171,7 +181,9 @@ class BaseTextInputShadowNode
     AttributedString attributedString;
     attributedString.appendFragment(
         AttributedString::Fragment{
-            .string = props.text, .textAttributes = textAttributes, .parentShadowView = ShadowView(*this)});
+            .string = props.text,
+            .textAttributes = textAttributes,
+            .parentShadowView = shadowViewFromShadowNode(*this)});
 
     auto attachments = BaseTextShadowNode::Attachments{};
     BaseTextShadowNode::buildAttributedString(textAttributes, *this, attributedString, attachments);

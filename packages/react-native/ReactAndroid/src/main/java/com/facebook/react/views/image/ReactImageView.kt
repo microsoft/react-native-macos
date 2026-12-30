@@ -22,9 +22,14 @@ import android.graphics.Shader.TileMode
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import com.facebook.common.internal.Supplier
 import com.facebook.common.references.CloseableReference
 import com.facebook.common.util.UriUtil
+import com.facebook.datasource.DataSource
+import com.facebook.datasource.FirstAvailableDataSourceSupplier
+import com.facebook.datasource.IncreasingQualityDataSourceSupplier
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.drawee.backends.pipeline.PipelineDraweeController
 import com.facebook.drawee.controller.AbstractDraweeControllerBuilder
 import com.facebook.drawee.controller.ControllerListener
 import com.facebook.drawee.controller.ForwardingControllerListener
@@ -35,6 +40,7 @@ import com.facebook.drawee.generic.RoundingParams
 import com.facebook.drawee.view.GenericDraweeView
 import com.facebook.imagepipeline.bitmaps.PlatformBitmapFactory
 import com.facebook.imagepipeline.common.ResizeOptions
+import com.facebook.imagepipeline.common.RotationOptions
 import com.facebook.imagepipeline.core.DownsampleMode
 import com.facebook.imagepipeline.image.CloseableImage
 import com.facebook.imagepipeline.image.ImageInfo
@@ -50,6 +56,7 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
 import com.facebook.react.common.annotations.VisibleForTesting
 import com.facebook.react.common.build.ReactBuildConfig
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.internal.featureflags.ReactNativeNewArchitectureFeatureFlags
 import com.facebook.react.modules.fresco.ImageCacheControl
 import com.facebook.react.modules.fresco.ReactNetworkImageRequest
@@ -91,6 +98,7 @@ public class ReactImageView(
   private val sources: MutableList<ImageSource> = mutableListOf()
   internal var imageSource: ImageSource? = null
   private var cachedImageSource: ImageSource? = null
+  private var diskCacheProbeCandidates: List<ImageSource> = emptyList()
   private var defaultImageDrawable: Drawable? = null
   private var loadingImageDrawable: Drawable? = null
   private var overlayColor = 0
@@ -129,9 +137,7 @@ public class ReactImageView(
     if (!shouldNotify) {
       downloadListener = null
     } else {
-      val eventDispatcher =
-          UIManagerHelper.getEventDispatcherForReactTag((context as ReactContext), id)
-
+      val eventDispatcher = UIManagerHelper.getEventDispatcher((context as ReactContext))
       downloadListener =
           object : ReactImageDownloadListener<ImageInfo>() {
             override fun onProgressChange(loaded: Int, total: Int) {
@@ -147,7 +153,7 @@ public class ReactImageView(
                       imageSource?.source,
                       loaded,
                       total,
-                  )
+                  ),
               )
             }
 
@@ -156,7 +162,7 @@ public class ReactImageView(
                 return
               }
               eventDispatcher.dispatchEvent(
-                  createLoadStartEvent(UIManagerHelper.getSurfaceId(this@ReactImageView), getId())
+                  createLoadStartEvent(UIManagerHelper.getSurfaceId(this@ReactImageView), getId()),
               )
             }
 
@@ -173,10 +179,10 @@ public class ReactImageView(
                         imageSource?.source,
                         imageInfo.width,
                         imageInfo.height,
-                    )
+                    ),
                 )
                 eventDispatcher.dispatchEvent(
-                    createLoadEndEvent(UIManagerHelper.getSurfaceId(this@ReactImageView), getId())
+                    createLoadEndEvent(UIManagerHelper.getSurfaceId(this@ReactImageView), getId()),
                 )
               }
             }
@@ -190,7 +196,7 @@ public class ReactImageView(
                       UIManagerHelper.getSurfaceId(this@ReactImageView),
                       getId(),
                       throwable,
-                  )
+                  ),
               )
             }
           }
@@ -363,8 +369,12 @@ public class ReactImageView(
     // no worth marking as dirty if it already rendered.
   }
 
+  /** Sets the request headers. A change rebuilds the image request on the next update. */
   public fun setHeaders(headers: ReadableMap?) {
-    this.headers = headers
+    if (this.headers != headers) {
+      this.headers = headers
+      isDirty = true
+    }
   }
 
   // Disable rasterizing to offscreen layer in order to preserve background effects like box-shadow
@@ -372,15 +382,17 @@ public class ReactImageView(
   public override fun hasOverlappingRendering(): Boolean = false
 
   public override fun onDraw(canvas: Canvas) {
-    BackgroundStyleApplicator.clipToPaddingBox(this, canvas)
-    try {
-      super.onDraw(canvas)
-    } catch (e: RuntimeException) {
-      // Only provide updates if downloadListener is set (shouldNotify is true)
-      if (downloadListener != null) {
-        val eventDispatcher =
-            UIManagerHelper.getEventDispatcherForReactTag(context as ReactContext, id)
-        eventDispatcher?.dispatchEvent(createErrorEvent(UIManagerHelper.getSurfaceId(this), id, e))
+    BackgroundStyleApplicator.clipToPaddingBoxWithAntiAliasing(this, canvas) {
+      try {
+        super.onDraw(canvas)
+      } catch (e: RuntimeException) {
+        // Only provide updates if downloadListener is set (shouldNotify is true)
+        if (downloadListener != null) {
+          val eventDispatcher = UIManagerHelper.getEventDispatcher(context as ReactContext)
+          eventDispatcher?.dispatchEvent(
+              createErrorEvent(UIManagerHelper.getSurfaceId(this), id, e),
+          )
+        }
       }
     }
   }
@@ -396,6 +408,10 @@ public class ReactImageView(
     }
 
     setSourceImage()
+    updateViewForSelectedSource()
+  }
+
+  private fun updateViewForSelectedSource() {
     val imageSourceSafe = this.imageSource ?: return
     val doResize = shouldResize(imageSourceSafe)
 
@@ -411,14 +427,16 @@ public class ReactImageView(
 
     // We store this in a local variable as it's coming from super.getHierarchy()
     val hierarchy = this.hierarchy
-    hierarchy.actualImageScaleType = scaleType
+    hierarchy.setActualImageScaleType(scaleType)
 
-    if (defaultImageDrawable != null) {
-      hierarchy.setPlaceholderImage(defaultImageDrawable, scaleType)
+    val defaultDrawable = defaultImageDrawable
+    if (defaultDrawable != null) {
+      hierarchy.setPlaceholderImage(defaultDrawable, scaleType)
     }
 
-    if (loadingImageDrawable != null) {
-      hierarchy.setPlaceholderImage(loadingImageDrawable, ScalingUtils.ScaleType.CENTER)
+    val loadingDrawable = loadingImageDrawable
+    if (loadingDrawable != null) {
+      hierarchy.setPlaceholderImage(loadingDrawable, ScalingUtils.ScaleType.CENTER)
     }
 
     val roundingParams = hierarchy.roundingParams
@@ -456,8 +474,8 @@ public class ReactImageView(
 
     val resizeOptions = if (doResize) resizeOptions else null
 
+    val imagePipeline = Fresco.getImagePipeline()
     if (cacheControl == ImageCacheControl.RELOAD) {
-      val imagePipeline = Fresco.getImagePipeline()
       imagePipeline.evictFromCache(uri)
     }
 
@@ -465,7 +483,7 @@ public class ReactImageView(
         ImageRequestBuilder.newBuilderWithSource(uri)
             .setPostprocessor(postprocessor)
             .setResizeOptions(resizeOptions)
-            .setAutoRotateEnabled(true)
+            .setRotationOptions(RotationOptions.autoRotate())
             .setProgressiveRenderingEnabled(progressiveRenderingEnabled)
             .setLowestPermittedRequestLevel(requestLevel)
 
@@ -491,23 +509,100 @@ public class ReactImageView(
 
     // This builder is reused
     builder.reset()
+    builder.setDataSourceSupplier(null)
 
-    builder.setImageRequest(imageRequest).setAutoPlayAnimations(true).setOldController(controller)
+    builder.setAutoPlayAnimations(true).setOldController(controller)
+
+    val cachedImageRequest =
+        cachedImageSource?.let { cachedSource ->
+          val cachedImageRequestBuilder =
+              ImageRequestBuilder.newBuilderWithSource(cachedSource.uri)
+                  .setPostprocessor(postprocessor)
+                  .setResizeOptions(resizeOptions)
+                  .setRotationOptions(RotationOptions.autoRotate())
+                  .setProgressiveRenderingEnabled(progressiveRenderingEnabled)
+          if (resizeMethod == ImageResizeMethod.NONE) {
+            cachedImageRequestBuilder.setDownsampleOverride(DownsampleMode.NEVER)
+          }
+          cachedImageRequestBuilder.build()
+        }
+
+    if (diskCacheProbeCandidates.isEmpty()) {
+      builder.setImageRequest(imageRequest).setLowResImageRequest(cachedImageRequest)
+    } else {
+      val diskCacheRequests = ArrayList<ImageRequest>(diskCacheProbeCandidates.size)
+      for (source in diskCacheProbeCandidates) {
+        val diskCacheRequestBuilder =
+            ImageRequestBuilder.newBuilderWithSource(source.uri)
+                .setPostprocessor(postprocessor)
+                .setResizeOptions(resizeOptions)
+                .setRotationOptions(RotationOptions.autoRotate())
+                .setProgressiveRenderingEnabled(progressiveRenderingEnabled)
+                .setLowestPermittedRequestLevel(RequestLevel.DISK_CACHE)
+        if (resizeMethod == ImageResizeMethod.NONE) {
+          diskCacheRequestBuilder.setDownsampleOverride(DownsampleMode.NEVER)
+        }
+        diskCacheRequests.add(
+            ReactNetworkImageRequest.fromBuilderWithHeaders(
+                diskCacheRequestBuilder,
+                headers,
+                source.cacheControl,
+            ),
+        )
+      }
+      val requestCallerContext = callerContext
+      builder.setDataSourceSupplier(
+          Supplier {
+            val pipelineController = controller as? PipelineDraweeController
+            val requestListener = pipelineController?.requestListener
+            val controllerId = pipelineController?.id
+            fun dataSourceSupplierFor(request: ImageRequest, level: RequestLevel) =
+                imagePipeline.getDataSourceSupplier(
+                    request,
+                    requestCallerContext,
+                    level,
+                    requestListener,
+                    controllerId,
+                )
+
+            val diskCacheDataSourceSuppliers =
+                ArrayList<
+                    Supplier<DataSource<CloseableReference<CloseableImage>>>,
+                >(
+                    diskCacheRequests.size,
+                )
+            for (request in diskCacheRequests) {
+              diskCacheDataSourceSuppliers.add(
+                  dataSourceSupplierFor(request, RequestLevel.FULL_FETCH),
+              )
+            }
+            val diskCacheDataSourceSupplier =
+                FirstAvailableDataSourceSupplier.create(diskCacheDataSourceSuppliers)
+            val lowerResDataSourceSupplier =
+                cachedImageRequest?.let { memoryCacheRequest ->
+                  IncreasingQualityDataSourceSupplier.create(
+                      arrayListOf(
+                          diskCacheDataSourceSupplier,
+                          dataSourceSupplierFor(
+                              memoryCacheRequest,
+                              RequestLevel.BITMAP_MEMORY_CACHE,
+                          ),
+                      ),
+                      imagePipeline.isLazyDataSource.get(),
+                  )
+                } ?: diskCacheDataSourceSupplier
+            val highResDataSourceSupplier =
+                dataSourceSupplierFor(imageRequest, RequestLevel.FULL_FETCH)
+            IncreasingQualityDataSourceSupplier.create(
+                    arrayListOf(highResDataSourceSupplier, lowerResDataSourceSupplier),
+                    imagePipeline.isLazyDataSource.get(),
+                )
+                .get()
+          },
+      )
+    }
 
     callerContext?.let { builder.setCallerContext(it) }
-
-    cachedImageSource?.let { cachedSource ->
-      val cachedImageRequestBuilder =
-          ImageRequestBuilder.newBuilderWithSource(cachedSource.uri)
-              .setPostprocessor(postprocessor)
-              .setResizeOptions(resizeOptions)
-              .setAutoRotateEnabled(true)
-              .setProgressiveRenderingEnabled(progressiveRenderingEnabled)
-      if (resizeMethod == ImageResizeMethod.NONE) {
-        cachedImageRequestBuilder.setDownsampleOverride(DownsampleMode.NEVER)
-      }
-      builder.setLowResImageRequest(cachedImageRequestBuilder.build())
-    }
 
     if (downloadListener != null && controllerForTesting != null) {
       val combinedListener: ForwardingControllerListener<ImageInfo> =
@@ -529,6 +624,7 @@ public class ReactImageView(
 
     // Reset again so the DraweeControllerBuilder clears all it's references. Otherwise, this causes
     // a memory leak.
+    builder.setDataSourceSupplier(null)
     builder.reset()
   }
 
@@ -554,12 +650,24 @@ public class ReactImageView(
 
   private fun setSourceImage() {
     imageSource = null
+    cachedImageSource = null
+    diskCacheProbeCandidates = emptyList()
     if (sources.isEmpty()) {
       sources.add(getTransparentBitmapImageSource(context))
     } else if (hasMultipleSources()) {
-      val multiSource = getBestSourceForSize(width, height, sources)
+      val asyncDiskCacheCheckEnabled =
+          ReactNativeFeatureFlags.enableAsyncDiskCacheCheckInMultiSourceImageAndroid()
+      val multiSource =
+          getBestSourceForSize(
+              width,
+              height,
+              sources,
+              1.0,
+              checkDiskCache = !asyncDiskCacheCheckEnabled,
+          )
       imageSource = multiSource.bestResult
       cachedImageSource = multiSource.bestResultInCache
+      diskCacheProbeCandidates = multiSource.diskCacheProbeCandidates
       return
     }
     imageSource = sources[0]
@@ -640,7 +748,7 @@ public class ReactImageView(
     private fun buildHierarchy(context: Context) =
         GenericDraweeHierarchyBuilder(context.resources)
             .setRoundingParams(
-                RoundingParams.fromCornersRadius(0f).apply { setPaintFilterBitmap(true) }
+                RoundingParams.fromCornersRadius(0f).apply { setPaintFilterBitmap(true) },
             )
             .build()
   }

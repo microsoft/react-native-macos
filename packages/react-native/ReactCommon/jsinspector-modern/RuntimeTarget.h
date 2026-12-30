@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include "ConsoleMessage.h"
 #include "EnumArray.h"
 #include "ExecutionContext.h"
@@ -16,11 +18,12 @@
 #include "StackTrace.h"
 #include "WeakList.h"
 
-#include <ReactCommon/RuntimeExecutor.h>
+#include <React/RuntimeExecutor.h>
 #include <jsinspector-modern/tracing/RuntimeSamplingProfile.h>
 #include <jsinspector-modern/tracing/TraceRecordingState.h>
 
 #include <memory>
+#include <optional>
 #include <utility>
 
 #ifndef JSINSPECTOR_EXPORT
@@ -129,6 +132,14 @@ class RuntimeTargetController {
   void installBindingHandler(const std::string &bindingName);
 
   /**
+   * Evaluates the given JavaScript source on the runtime's thread before any
+   * user code runs. Used to replay @cdp
+   * Page.addScriptToEvaluateOnNewDocument scripts onto a freshly created
+   * runtime.
+   */
+  void installScriptToEvaluateOnNewDocument(const std::string &source);
+
+  /**
    * Notifies the target that an agent has received an enable or disable
    * message for the given domain.
    */
@@ -146,6 +157,11 @@ class RuntimeTargetController {
    * Return recorded sampling profile for the previous sampling session.
    */
   tracing::RuntimeSamplingProfile collectSamplingProfile();
+
+  /**
+   * Emits a tracing state change to JavaScript via the tracing state observer.
+   */
+  void emitTracingStateChange(bool isTracing);
 
  private:
   RuntimeTarget &target_;
@@ -207,19 +223,6 @@ class JSINSPECTOR_EXPORT RuntimeTarget : public EnableExecutorFromThis<RuntimeTa
    */
   std::shared_ptr<RuntimeTracingAgent> createTracingAgent(tracing::TraceRecordingState &state);
 
-  /**
-   * Start sampling profiler for a particular JavaScript runtime.
-   */
-  void enableSamplingProfiler();
-  /**
-   * Stop sampling profiler for a particular JavaScript runtime.
-   */
-  void disableSamplingProfiler();
-  /**
-   * Return recorded sampling profile for the previous sampling session.
-   */
-  tracing::RuntimeSamplingProfile collectSamplingProfile();
-
  private:
   using Domain = RuntimeTargetController::Domain;
 
@@ -277,11 +280,32 @@ class JSINSPECTOR_EXPORT RuntimeTarget : public EnableExecutorFromThis<RuntimeTa
   std::weak_ptr<RuntimeTracingAgent> tracingAgent_;
 
   /**
+   * Start sampling profiler for a particular JavaScript runtime.
+   */
+  void enableSamplingProfiler();
+  /**
+   * Stop sampling profiler for a particular JavaScript runtime.
+   */
+  void disableSamplingProfiler();
+  /**
+   * Return recorded sampling profile for the previous sampling session.
+   */
+  tracing::RuntimeSamplingProfile collectSamplingProfile();
+
+  /**
    * Adds a function with the given name on the runtime's global object, that
    * when called will send a Runtime.bindingCalled event through all connected
    * sessions that have registered to receive binding events for that name.
    */
   void installBindingHandler(const std::string &bindingName);
+
+  /**
+   * Evaluates the given JavaScript source on the runtime's thread before any
+   * user code runs. Used to replay @cdp
+   * Page.addScriptToEvaluateOnNewDocument scripts onto a freshly created
+   * runtime.
+   */
+  void installScriptToEvaluateOnNewDocument(const std::string &source);
 
   /**
    * Installs any global values we want to expose to framework/user JavaScript
@@ -290,9 +314,19 @@ class JSINSPECTOR_EXPORT RuntimeTarget : public EnableExecutorFromThis<RuntimeTa
   void installGlobals();
 
   /**
+   * Installs __notifyFastRefreshComplete on the runtime's global object.
+   * When called from JS, dispatches to all connected RuntimeAgents.
+   */
+  void installFastRefreshHandler();
+
+  /**
    * Install the console API handler.
    */
   void installConsoleHandler();
+  /**
+   * Returns whether console.createTask should actually capture stack traces.
+   */
+  bool isConsoleCreateTaskEnabled() const;
 
   /**
    * Installs __DEBUGGER_SESSION_OBSERVER__ object on the JavaScript's global
@@ -300,6 +334,13 @@ class JSINSPECTOR_EXPORT RuntimeTarget : public EnableExecutorFromThis<RuntimeTa
    * determining the status of the debugger session.
    */
   void installDebuggerSessionObserver();
+
+  /**
+   * Installs __TRACING_STATE_OBSERVER__ object on the JavaScript's global
+   * object, which can be referenced from JavaScript side for determining the
+   * status of performance tracing.
+   */
+  void installTracingStateObserver();
 
   /**
    * Installs the private __NETWORK_REPORTER__ object on the Runtime's
@@ -318,6 +359,11 @@ class JSINSPECTOR_EXPORT RuntimeTarget : public EnableExecutorFromThis<RuntimeTa
    * onStatusChange on __DEBUGGER_SESSION_OBSERVER__.
    */
   void emitDebuggerSessionDestroyed();
+
+  /**
+   * Emits a tracing state change to JavaScript via the tracing state observer.
+   */
+  void emitTracingStateChange(bool isTracing);
 
   /**
    * \returns a globally unique ID for a network request.

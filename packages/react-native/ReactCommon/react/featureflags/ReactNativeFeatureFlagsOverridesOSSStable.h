@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
 #if defined(__APPLE__) // [macOS
 #include <TargetConditionals.h>
 #endif // macOS]
@@ -17,29 +19,13 @@ namespace facebook::react {
 
 class ReactNativeFeatureFlagsOverridesOSSStable : public ReactNativeFeatureFlagsDefaults {
  public:
-  bool enableBridgelessArchitecture() override
-  {
-    return true;
-  }
-  bool enableFabricRenderer() override
-  {
-    return true;
-  }
 #if defined(__APPLE__) && TARGET_OS_OSX // [macOS
   bool enableImperativeFocus() override
   {
     return true;
   }
 #endif // macOS]
-  bool useTurboModules() override
-  {
-    return true;
-  }
   bool useNativeViewConfigsInBridgelessMode() override
-  {
-    return true;
-  }
-  bool useShadowNodeStateOnClone() override
   {
     return true;
   }

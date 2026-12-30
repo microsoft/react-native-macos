@@ -139,7 +139,6 @@ typedef void (^RCTDevMenuAlertActionHandler)(NSModalResponse response);
   NSMutableArray<RCTDevMenuItem *> *_extraMenuItems;
 }
 
-@synthesize bridge = _bridge;
 @synthesize moduleRegistry = _moduleRegistry;
 @synthesize callableJSModules = _callableJSModules;
 @synthesize bundleManager = _bundleManager;
@@ -533,7 +532,7 @@ RCT_EXPORT_MODULE()
   return items;
 }
 
-RCT_EXPORT_METHOD(show)
+- (void)show
 {
 #if !TARGET_OS_OSX // [macOS]
   if ((_actionSheet != nullptr) || RCTRunningInAppExtension() || !_devMenuEnabled) {
@@ -645,17 +644,7 @@ RCT_EXPORT_METHOD(show)
   if ([((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]) isSecondaryClickToShowDevMenuEnabled]) {
     NSMenu *menu = [NSMenu new];
 
-    NSString *devMenuType = [self.bridge isKindOfClass:RCTBridge.class] ? @"Bridge" : @"Bridgeless";
-    NSString *devMenuTitle = [NSString stringWithFormat:@"React Native Dev Menu (%@)", devMenuType];
-
-    NSMenuItem *titleItem = [NSMenuItem sectionHeaderWithTitle:devMenuTitle];
-    if (@available(macOS 14.4, *)) {
-      NSString *bridgeDescription = _bridge.bridgeDescription;
-      NSString *description =
-      bridgeDescription.length > 0 ? [NSString stringWithFormat:@"Running %@", bridgeDescription] : nil;
-      [titleItem setSubtitle:description];
-    }
-    [menu addItem:titleItem];
+    [menu addItem:[NSMenuItem sectionHeaderWithTitle:@"React Native Dev Menu"]];
 
     NSArray<RCTDevMenuItem *> *items = [self _menuItemsToPresent];
     for (RCTDevMenuItem *item in items) {
@@ -680,7 +669,8 @@ RCT_EXPORT_METHOD(show)
 
 - (void)setSecondaryClickToShow:(BOOL)secondaryClickToShow
 {
-  _bridge.devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
+  RCTDevSettings *devSettings = [_moduleRegistry moduleForName:"DevSettings"];
+  devSettings.isSecondaryClickToShowDevMenuEnabled = secondaryClickToShow;
 }
 #endif // macOS]
 
@@ -699,13 +689,13 @@ RCT_EXPORT_METHOD(show)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isShakeToShowDevMenuEnabled;
 }
 
-RCT_EXPORT_METHOD(reload)
+- (void)reload
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   RCTTriggerReloadCommandListeners(@"Unknown from JS");
 }
 
-RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
+- (void)setProfilingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled = enabled;
@@ -716,7 +706,7 @@ RCT_EXPORT_METHOD(setProfilingEnabled : (BOOL)enabled)
   return ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isProfilingEnabled;
 }
 
-RCT_EXPORT_METHOD(setHotLoadingEnabled : (BOOL)enabled)
+- (void)setHotLoadingEnabled:(BOOL)enabled
 {
   WARN_DEPRECATED_DEV_MENU_EXPORT();
   ((RCTDevSettings *)[_moduleRegistry moduleForName:"DevSettings"]).isHotLoadingEnabled = enabled;
@@ -820,19 +810,6 @@ RCT_EXPORT_METHOD(setHotLoadingEnabled : (BOOL)enabled)
 @end
 
 #endif
-
-@implementation RCTBridge (RCTDevMenu)
-
-- (RCTDevMenu *)devMenu
-{
-#if RCT_DEV_MENU
-  return [self moduleForClass:[RCTDevMenu class]];
-#else
-  return nil;
-#endif
-}
-
-@end
 
 @implementation RCTBridgeProxy (RCTDevMenu)
 

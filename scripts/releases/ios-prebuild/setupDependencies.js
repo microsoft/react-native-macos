@@ -15,24 +15,24 @@ const {
   SOURCE_FOLDER,
   TARGET_FOLDER,
 } = require('./constants');
-const {execSync} = require('child_process');
-const fs = require('fs');
-const glob = require('glob');
-const path = require('path');
-const util = require('util');
+const {execSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const util = require('node:util');
+const {globSync} = require('tinyglobby');
 
 /*::
 import type {Dependency} from './types';
 */
 
-const exec = util.promisify(require('child_process').exec);
+const exec = util.promisify(require('node:child_process').exec);
 
 /**
  * This function downloads, prepares and creates the structure for the dependencies
  * according to the configuration provided.
  */
 async function setupDependencies(
-  dependencies /*: $ReadOnlyArray<Dependency> */,
+  dependencies /*: ReadonlyArray<Dependency> */,
   rootFolder /*: string */,
 ) {
   console.log('✅ Setting up dependencies...');
@@ -142,7 +142,11 @@ async function createBuildStructure(
   // Now let's use glob to get the final list of files
   const sources = dependency.files.sources;
   sources.forEach(source => {
-    const sourceFiles = glob.sync(source, {cwd: sourceFolder});
+    const sourceFiles = globSync(source, {
+      cwd: sourceFolder,
+      expandDirectories: false,
+      onlyFiles: false,
+    });
     sourceFiles.forEach(sourceFile => {
       const sourcePath = path.join(sourceFolder, sourceFile);
       const targetPath = path.join(targetFolder, sourceFile);
@@ -180,7 +184,11 @@ async function createHeaderStructure(
   // Now let's use glob to get the final list of files
   const headers = dependency.files.headers;
   headers.forEach(source => {
-    const sourceFiles = glob.sync(source, {cwd: sourceFolder});
+    const sourceFiles = globSync(source, {
+      cwd: sourceFolder,
+      expandDirectories: false,
+      onlyFiles: false,
+    });
     sourceFiles.forEach(sourceFile => {
       // get source path
       const sourcePath = path.join(sourceFolder, sourceFile);
@@ -234,7 +242,11 @@ async function copyResources(
 
   // Copy all resources
   resources.forEach(source => {
-    const sourceFiles = glob.sync(source, {cwd: rootFolder});
+    const sourceFiles = globSync(source, {
+      cwd: rootFolder,
+      expandDirectories: false,
+      onlyFiles: false,
+    });
     sourceFiles.forEach(sourceFile => {
       const sourcePath = path.resolve(rootFolder, sourceFile);
       const targetPath = path.join(targetFolder, path.basename(sourceFile));

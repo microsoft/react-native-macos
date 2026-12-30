@@ -15,7 +15,7 @@ import type {
   GestureResponderEvent,
   MouseEvent,
 } from '../Types/CoreEventTypes';
-import type {KeyEvent} from '../Types/CoreEventTypes'; // [macOS]
+import type {KeyDownEvent, KeyUpEvent} from '../Types/CoreEventTypes'; // [macOS]
 
 import * as ReactNativeFeatureFlags from '../../src/private/featureflags/ReactNativeFeatureFlags';
 import SoundManager from '../Components/Sound/SoundManager';
@@ -28,7 +28,7 @@ import PressabilityPerformanceEventEmitter from './PressabilityPerformanceEventE
 import {type PressabilityTouchSignal as TouchSignal} from './PressabilityTypes.js';
 import invariant from 'invariant';
 
-export type PressabilityConfig = $ReadOnly<{
+export type PressabilityConfig = Readonly<{
   /**
    * Whether a press gesture can be interrupted by a parent gesture such as a
    * scroll event. Defaults to true.
@@ -102,50 +102,50 @@ export type PressabilityConfig = $ReadOnly<{
    *
    * @platform macos
    */
-  onKeyDown?: ?(event: KeyEvent) => void,
+  onKeyDown?: ?(event: KeyDownEvent) => void,
 
   /*
    * Called after a key up event is detected.
    *
    * @platform macos
    */
-  onKeyUp?: ?(event: KeyEvent) => void,
+  onKeyUp?: ?(event: KeyUpEvent) => void,
   // macOS]
 
   /**
    * Called when the hover is activated to provide visual feedback.
    */
-  onHoverIn?: ?(event: MouseEvent) => mixed,
+  onHoverIn?: ?(event: MouseEvent) => unknown,
 
   /**
    * Called when the hover is deactivated to undo visual feedback.
    */
-  onHoverOut?: ?(event: MouseEvent) => mixed,
+  onHoverOut?: ?(event: MouseEvent) => unknown,
 
   /**
    * Called when a long press gesture has been triggered.
    */
-  onLongPress?: ?(event: GestureResponderEvent) => mixed,
+  onLongPress?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when a press gesture has been triggered.
    */
-  onPress?: ?(event: GestureResponderEvent) => mixed,
+  onPress?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when the press is activated to provide visual feedback.
    */
-  onPressIn?: ?(event: GestureResponderEvent) => mixed,
+  onPressIn?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when the press location moves. (This should rarely be used.)
    */
-  onPressMove?: ?(event: GestureResponderEvent) => mixed,
+  onPressMove?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Called when the press is deactivated to undo visual feedback.
    */
-  onPressOut?: ?(event: GestureResponderEvent) => mixed,
+  onPressOut?: ?(event: GestureResponderEvent) => unknown,
 
   /**
    * Whether to prevent any other native components from becoming responder
@@ -154,12 +154,12 @@ export type PressabilityConfig = $ReadOnly<{
   blockNativeResponder?: ?boolean,
 }>;
 
-export type EventHandlers = $ReadOnly<{
+export type EventHandlers = Readonly<{
   onBlur: (event: BlurEvent) => void,
   onClick: (event: GestureResponderEvent) => void,
   onFocus: (event: FocusEvent) => void,
-  onKeyDown?: (event: KeyEvent) => void,
-  onKeyUp?: (event: KeyEvent) => void,
+  onKeyDown?: (event: KeyDownEvent) => void,
+  onKeyUp?: (event: KeyUpEvent) => void,
   onMouseEnter?: (event: MouseEvent) => void,
   onMouseLeave?: (event: MouseEvent) => void,
   onPointerEnter?: (event: PointerEvent) => void,
@@ -390,20 +390,20 @@ let longPressDeactivationDistance = DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE;
 export default class Pressability {
   _config: PressabilityConfig;
   _eventHandlers: ?EventHandlers = null;
-  _hoverInDelayTimeout: ?TimeoutID = null;
-  _hoverOutDelayTimeout: ?TimeoutID = null;
+  _hoverInDelayTimeout: ?ReturnType<typeof setTimeout> = null;
+  _hoverOutDelayTimeout: ?ReturnType<typeof setTimeout> = null;
   _isHovered: boolean = false;
-  _longPressDelayTimeout: ?TimeoutID = null;
-  _pressDelayTimeout: ?TimeoutID = null;
-  _pressOutDelayTimeout: ?TimeoutID = null;
+  _longPressDelayTimeout: ?ReturnType<typeof setTimeout> = null;
+  _pressDelayTimeout: ?ReturnType<typeof setTimeout> = null;
+  _pressOutDelayTimeout: ?ReturnType<typeof setTimeout> = null;
   _responderID: ?number | HostInstance = null;
-  _responderRegion: ?$ReadOnly<{
+  _responderRegion: ?Readonly<{
     bottom: number,
     left: number,
     right: number,
     top: number,
   }> = null;
-  _touchActivatePosition: ?$ReadOnly<{
+  _touchActivatePosition: ?Readonly<{
     pageX: number,
     pageY: number,
   }>;
@@ -597,7 +597,7 @@ export default class Pressability {
       Platform.OS !== 'macos'
         ? null
         : {
-            onKeyDown: (event: KeyEvent): void => {
+            onKeyDown: (event: KeyDownEvent): void => {
               const {onKeyDown} = this._config;
               if (onKeyDown != null) {
                 onKeyDown(event);
@@ -610,13 +610,13 @@ export default class Pressability {
                 event.defaultPrevented !== true
               ) {
                 const {onPress, onPressIn} = this._config;
-                // $FlowFixMe[incompatible-type]: PressEvents don't mesh with keyboarding APIs. Keep legacy behavior of passing KeyEvents instead
+                // $FlowFixMe[incompatible-type] PressEvents don't mesh with keyboarding APIs. Keep legacy keyboard behavior.
                 onPressIn && onPressIn(event);
-                // $FlowFixMe[incompatible-type]: PressEvents don't mesh with keyboarding APIs. Keep legacy behavior of passing KeyEvents instead
+                // $FlowFixMe[incompatible-type] PressEvents don't mesh with keyboarding APIs. Keep legacy keyboard behavior.
                 onPress && onPress(event);
               }
             },
-            onKeyUp: (event: KeyEvent): void => {
+            onKeyUp: (event: KeyUpEvent): void => {
               const {onKeyUp} = this._config;
               if (onKeyUp != null) {
                 onKeyUp(event);
@@ -628,7 +628,7 @@ export default class Pressability {
                 event.defaultPrevented !== true
               ) {
                 const {onPressOut} = this._config;
-                // $FlowFixMe[incompatible-type]: PressEvents don't mesh with keyboarding APIs. Keep legacy behavior of passing KeyEvents instead
+                // $FlowFixMe[incompatible-type] PressEvents don't mesh with keyboarding APIs. Keep legacy keyboard behavior.
                 onPressOut && onPressOut(event);
               }
             },
@@ -639,14 +639,19 @@ export default class Pressability {
       ReactNativeFeatureFlags.shouldPressibilityUseW3CPointerEventsForHover()
     ) {
       const hoverPointerEvents = {
-        onPointerEnter: (undefined: void | (PointerEvent => void)),
-        onPointerLeave: (undefined: void | (PointerEvent => void)),
+        onPointerEnter: undefined as void | (PointerEvent => void),
+        onPointerLeave: undefined as void | (PointerEvent => void),
       };
-      const {onHoverIn, onHoverOut} = this._config;
-      if (onHoverIn != null) {
+      // Whether to attach these at all is necessarily decided once: their
+      // presence is what makes the host view listen for pointer enter/leave.
+      // The callbacks themselves are read from `this._config` at invocation,
+      // as every other handler here does, so that `configure` is observed.
+      const configAtCreation = this._config;
+      if (configAtCreation.onHoverIn != null) {
         hoverPointerEvents.onPointerEnter = (event: PointerEvent) => {
           this._isHovered = true;
           this._cancelHoverOutDelayTimeout();
+          const {onHoverIn} = this._config;
           if (onHoverIn != null) {
             const delayHoverIn = normalizeDelay(this._config.delayHoverIn);
             if (delayHoverIn > 0) {
@@ -660,11 +665,12 @@ export default class Pressability {
           }
         };
       }
-      if (onHoverOut != null) {
+      if (configAtCreation.onHoverOut != null) {
         hoverPointerEvents.onPointerLeave = (event: PointerEvent) => {
           if (this._isHovered) {
             this._isHovered = false;
             this._cancelHoverInDelayTimeout();
+            const {onHoverOut} = this._config;
             if (onHoverOut != null) {
               const delayHoverOut = normalizeDelay(this._config.delayHoverOut);
               if (delayHoverOut > 0) {
@@ -722,7 +728,7 @@ export default class Pressability {
                     );
                     if (delayHoverOut > 0) {
                       event.persist();
-                      this._hoverInDelayTimeout = setTimeout(() => {
+                      this._hoverOutDelayTimeout = setTimeout(() => {
                         onHoverOut(event);
                       }, delayHoverOut);
                     } else {
@@ -929,7 +935,7 @@ export default class Pressability {
 
   _isTouchWithinResponderRegion(
     touch: GestureResponderEvent['nativeEvent'],
-    responderRegion: $ReadOnly<{
+    responderRegion: Readonly<{
       bottom: number,
       left: number,
       right: number,

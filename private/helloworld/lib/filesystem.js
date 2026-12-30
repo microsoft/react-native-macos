@@ -8,14 +8,14 @@
  * @format
  */
 
-import {execSync, spawn} from 'child_process';
 import debug from 'debug';
-import {existsSync} from 'fs';
-import path from 'path';
+import {execSync, spawn} from 'node:child_process';
+import {existsSync} from 'node:fs';
+import path from 'node:path';
 
 const logWatchman = debug('helloworld:cli:watchman');
 
-export async function pauseWatchman(command: () => Promise<mixed | void>) {
+export async function pauseWatchman(command: () => Promise<unknown | void>) {
   let p: ReturnType<typeof spawn> | null = null;
   try {
     const raw: string = execSync('watchman watch-project .', {
@@ -52,7 +52,7 @@ export async function pauseWatchman(command: () => Promise<mixed | void>) {
 
 export function getExistingPath(
   folder: string,
-  paths: $ReadOnlyArray<string>,
+  paths: ReadonlyArray<string>,
 ): string | null {
   for (const p of paths) {
     if (existsSync(path.join(folder, p))) {

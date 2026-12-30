@@ -27,6 +27,23 @@ struct LayoutResults {
   uint32_t computedFlexBasisGeneration = 0;
   FloatOptional computedFlexBasis = {};
 
+  // Per-flex-item floor along the main axis derived from CSS Flexbox §4.5
+  // automatic minimum sizing. Set by `resolveFlexibleLength` when the parent's
+  // config does NOT carry the `MinSizeUndefinedInsteadOfAuto` errata and the
+  // item has no explicit main-axis `min-{width,height}`. Read by the
+  // shrink/bound machinery to keep items at least this large. `Undefined`
+  // means "no auto-min applies."
+  FloatOptional computedAutoMinMainSize = {};
+
+  // Memoized min-content sizes for §4.5, indexed by dimension and valid only
+  // during layout generation `minContentGeneration`. A leaf stores its measured
+  // min-content without padding and border, which doesn't depend on the owner.
+  // A container stores its full min-content, which depends on
+  // `minContentOwnerWidth` through percentage padding and margins.
+  std::array<uint32_t, 2> minContentGeneration = {};
+  std::array<float, 2> minContentOwnerWidth = {{YGUndefined, YGUndefined}};
+  std::array<float, 2> minContent = {{YGUndefined, YGUndefined}};
+
   // Instead of recomputing the entire layout every single time, we cache some
   // information to break early when nothing changed
   uint32_t generationCount = 0;
@@ -111,9 +128,6 @@ struct LayoutResults {
   }
 
   bool operator==(LayoutResults layout) const;
-  bool operator!=(LayoutResults layout) const {
-    return !(*this == layout);
-  }
 
  private:
   Direction direction_ : bitCount<Direction>() = Direction::Inherit;

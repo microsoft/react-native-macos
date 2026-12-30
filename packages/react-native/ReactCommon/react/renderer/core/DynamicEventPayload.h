@@ -7,13 +7,20 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <React/RendererCore.h>
 #include <folly/dynamic.h>
-#include <react/renderer/core/EventPayload.h>
 
 namespace facebook::react {
 
+/*
+ * EventPayload sent from android native via JNI.
+ */
 struct DynamicEventPayload : public EventPayload {
   explicit DynamicEventPayload(folly::dynamic &&payload);
+
+  static SharedEventPayload create(folly::dynamic &&payload);
 
   /*
    * EventPayload implementations
@@ -22,7 +29,7 @@ struct DynamicEventPayload : public EventPayload {
   EventPayloadType getType() const override;
   std::optional<double> extractValue(const std::vector<std::string> &path) const override;
 
- private:
+ protected:
   folly::dynamic payload_;
 };
 

@@ -38,9 +38,23 @@ module.exports = {
   get Button() {
     return require('./Libraries/Components/Button').default;
   },
+  /**
+   * @deprecated DrawerLayoutAndroid is deprecated and will be removed in a future release.
+   * Use 'react-native-drawer-layout' instead.
+   * See https://reactnavigation.org/docs/drawer-layout/
+   */
   get DrawerLayoutAndroid() {
+    warnOnce(
+      'drawer-layout-android-deprecated',
+      'DrawerLayoutAndroid is deprecated and will be removed in a future release. ' +
+        "Use 'react-native-drawer-layout' instead. " +
+        'See https://reactnavigation.org/docs/drawer-layout/',
+    );
     return require('./Libraries/Components/DrawerAndroid/DrawerLayoutAndroid')
       .default;
+  },
+  get EventEmitter() {
+    return require('./Libraries/vendor/emitter/EventEmitter').default;
   },
   get FlatList() {
     return require('./Libraries/Lists/FlatList').default;
@@ -48,10 +62,25 @@ module.exports = {
   get Image() {
     return require('./Libraries/Image/Image').default;
   },
+  /**
+   * @deprecated ImageBackground is deprecated and will be removed in a future release.
+   * Use a View with an absolutely positioned Image instead.
+   * See https://reactnative.dev/docs/imagebackground
+   */
   get ImageBackground() {
+    warnOnce(
+      'image-background-deprecated',
+      'ImageBackground is deprecated and will be removed in a future release. ' +
+        'Use a View with an absolutely positioned Image instead. ' +
+        'See https://reactnative.dev/docs/imagebackground',
+    );
     return require('./Libraries/Image/ImageBackground').default;
   },
   get InputAccessoryView() {
+    warnOnce(
+      'input-accessory-view-deprecated',
+      'InputAccessoryView is deprecated and will be removed in a future release.',
+    );
     return require('./Libraries/Components/TextInput/InputAccessoryView')
       .default;
   },
@@ -124,9 +153,6 @@ module.exports = {
   get TextInput() {
     return require('./Libraries/Components/TextInput/TextInput').default;
   },
-  get Touchable() {
-    return require('./Libraries/Components/Touchable/Touchable').default;
-  },
   get TouchableHighlight() {
     return require('./Libraries/Components/Touchable/TouchableHighlight')
       .default;
@@ -154,6 +180,30 @@ module.exports = {
   get unstable_VirtualView() {
     return require('./src/private/components/virtualview/VirtualView').default;
   },
+  get unstable_VirtualArray() {
+    return require('./src/private/components/virtualcollection/Virtual')
+      .VirtualArray;
+  },
+  get unstable_createVirtualCollectionView() {
+    return require('./src/private/components/virtualcollection/VirtualCollectionView')
+      .createVirtualCollectionView;
+  },
+  get unstable_VirtualColumn() {
+    return require('./src/private/components/virtualcollection/column/VirtualColumn')
+      .default;
+  },
+  get unstable_VirtualColumnGenerator() {
+    return require('./src/private/components/virtualcollection/column/VirtualColumnGenerator')
+      .default;
+  },
+  get unstable_VirtualRow() {
+    return require('./src/private/components/virtualcollection/row/VirtualRow')
+      .default;
+  },
+  get unstable_DEFAULT_INITIAL_NUM_TO_RENDER() {
+    return require('./src/private/components/virtualcollection/FlingConstants')
+      .DEFAULT_INITIAL_NUM_TO_RENDER;
+  },
   // #endregion
   // #region APIs
   get AccessibilityInfo() {
@@ -179,6 +229,9 @@ module.exports = {
   },
   get AppState() {
     return require('./Libraries/AppState/AppState').default;
+  },
+  get AssetRegistry() {
+    return require('./src/private/assets/AssetRegistry').AssetRegistry;
   },
   get BackHandler() {
     return require('./Libraries/Utilities/BackHandler').default;
@@ -237,18 +290,6 @@ module.exports = {
   get I18nManager() {
     return require('./Libraries/ReactNative/I18nManager').default;
   },
-  /**
-   * @deprecated
-   */
-  get InteractionManager() {
-    warnOnce(
-      'interaction-manager-deprecated',
-      'InteractionManager has been deprecated and will be removed in a ' +
-        'future release. Please refactor long tasks into smaller ones, and ' +
-        " use 'requestIdleCallback' instead.",
-    );
-    return require('./Libraries/Interaction/InteractionManager').default;
-  },
   get Keyboard() {
     return require('./Libraries/Components/Keyboard/Keyboard').default;
   },
@@ -266,10 +307,6 @@ module.exports = {
   },
   get NativeComponentRegistry() {
     return require('./Libraries/NativeComponent/NativeComponentRegistry');
-  },
-  get NativeDialogManagerAndroid() {
-    return require('./Libraries/NativeModules/specs/NativeDialogManagerAndroid')
-      .default;
   },
   get NativeEventEmitter() {
     return require('./Libraries/EventEmitter/NativeEventEmitter').default;
@@ -342,20 +379,41 @@ module.exports = {
   get UIManager() {
     return require('./Libraries/ReactNative/UIManager').default;
   },
-  get unstable_batchedUpdates() {
-    return require('./Libraries/ReactNative/RendererProxy')
-      .unstable_batchedUpdates;
+  /**
+   * @deprecated Since 0.86, `unstable_batchedUpdates` is a no-op that synchronously invokes the callback. React batches updates automatically, so call the callback directly instead.
+   */
+  unstable_batchedUpdates<T>(fn: (bookkeeping: T) => void, bookkeeping: T) {
+    fn(bookkeeping);
   },
   get useAnimatedValue() {
     return require('./Libraries/Animated/useAnimatedValue').default;
   },
+  get useAnimatedValueXY() {
+    return require('./Libraries/Animated/useAnimatedValueXY').default;
+  },
+  get useAnimatedColor() {
+    return require('./Libraries/Animated/useAnimatedColor').default;
+  },
+  get useAppState() {
+    return require('./Libraries/AppState/useAppState').default;
+  },
   get useColorScheme() {
     return require('./Libraries/Utilities/useColorScheme').default;
+  },
+  get usePressability() {
+    return require('./Libraries/Pressability/usePressability').default;
   },
   get useWindowDimensions() {
     return require('./Libraries/Utilities/useWindowDimensions').default;
   },
+  /**
+   * @deprecated UTFSequence will be removed in a future release. Please insert Unicode escape sequences directly
+   */
   get UTFSequence() {
+    warnOnce(
+      'utfsequence-deprecated',
+      "UTFSequence has been deprecated and will be removed in a future release. Please insert Unicode escape sequences directly, e.g. `'\\ufeff'` (BOM)",
+    );
     return require('./Libraries/UTFSequence').default;
   },
   get Vibration() {
@@ -368,80 +426,34 @@ module.exports = {
   // #endregion
 } as ReactNativePublicAPI;
 
+// `Touchable` has been removed from the public API types, but remains
+// re-exported at runtime here because of a hanging `react-native-svg` call
+// site (fbsource).
+// TODO(huntie): Remove this re-export once `react-native-svg` is updated.
+/* $FlowFixMe[prop-missing] This is intentional: `Touchable` is a value-only
+ * re-export that is absent from the public API types. */
+/* $FlowFixMe[invalid-export] This is intentional: `Touchable` is a value-only
+ * re-export that is absent from the public API types. */
+Object.defineProperty(module.exports, 'Touchable', {
+  configurable: true,
+  get() {
+    return require('./Libraries/Components/Touchable/Touchable').default;
+  },
+});
+
 if (__DEV__) {
   /* $FlowFixMe[prop-missing] This is intentional: Flow will error when
-   * attempting to access AsyncStorage. */
+   * attempting to access InteractionManager. */
   /* $FlowFixMe[invalid-export] This is intentional: Flow will error when
-   * attempting to access AsyncStorage. */
-  Object.defineProperty(module.exports, 'AsyncStorage', {
+   * attempting to access InteractionManager. */
+  Object.defineProperty(module.exports, 'InteractionManager', {
     configurable: true,
     get() {
       invariant(
         false,
-        'AsyncStorage has been removed from react-native core. ' +
-          "It can now be installed and imported from '@react-native-async-storage/async-storage' instead of 'react-native'. " +
-          'See https://github.com/react-native-async-storage/async-storage',
-      );
-    },
-  });
-  /* $FlowFixMe[prop-missing] This is intentional: Flow will error when
-   * attempting to access ImagePickerIOS. */
-  /* $FlowFixMe[invalid-export] This is intentional: Flow will error when
-   * attempting to access ImagePickerIOS. */
-  Object.defineProperty(module.exports, 'ImagePickerIOS', {
-    configurable: true,
-    get() {
-      invariant(
-        false,
-        'ImagePickerIOS has been removed from React Native. ' +
-          "Please upgrade to use either 'react-native-image-picker' or 'expo-image-picker'. " +
-          "If you cannot upgrade to a different library, please install the deprecated '@react-native-community/image-picker-ios' package. " +
-          'See https://github.com/rnc-archive/react-native-image-picker-ios',
-      );
-    },
-  });
-  /* $FlowFixMe[prop-missing] This is intentional: Flow will error when
-   * attempting to access ProgressViewIOS. */
-  /* $FlowFixMe[invalid-export] This is intentional: Flow will error when
-   * attempting to access ProgressViewIOS. */
-  Object.defineProperty(module.exports, 'ProgressViewIOS', {
-    configurable: true,
-    get() {
-      invariant(
-        false,
-        'ProgressViewIOS has been removed from react-native core. ' +
-          "It can now be installed and imported from '@react-native-community/progress-view' instead of 'react-native'. " +
-          'See https://github.com/react-native-progress-view/progress-view',
-      );
-    },
-  });
-  /* $FlowFixMe[prop-missing] This is intentional: Flow will error when
-   * attempting to access DatePickerIOS. */
-  /* $FlowFixMe[invalid-export] This is intentional: Flow will error when
-   * attempting to access DatePickerIOS. */
-  Object.defineProperty(module.exports, 'DatePickerIOS', {
-    configurable: true,
-    get() {
-      invariant(
-        false,
-        'DatePickerIOS has been removed from react-native core. ' +
-          "It can now be installed and imported from '@react-native-community/datetimepicker' instead of 'react-native'. " +
-          'See https://github.com/react-native-datetimepicker/datetimepicker',
-      );
-    },
-  });
-  /* $FlowFixMe[prop-missing] This is intentional: Flow will error when
-   * attempting to access Slider. */
-  /* $FlowFixMe[invalid-export] This is intentional: Flow will error when
-   * attempting to access Slider. */
-  Object.defineProperty(module.exports, 'Slider', {
-    configurable: true,
-    get() {
-      invariant(
-        false,
-        'Slider has been removed from react-native core. ' +
-          "It can now be installed and imported from '@react-native-community/slider' instead of 'react-native'. " +
-          'See https://github.com/callstack/react-native-slider',
+        'InteractionManager has been removed from react-native core. ' +
+          'Please refactor long tasks into smaller ones, and use ' +
+          "'requestIdleCallback' instead.",
       );
     },
   });

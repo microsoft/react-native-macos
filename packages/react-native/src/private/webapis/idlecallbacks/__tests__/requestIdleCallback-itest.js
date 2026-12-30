@@ -13,8 +13,8 @@ import '@react-native/fantom/src/setUpDefaultReactNativeEnvironment';
 import * as Fantom from '@react-native/fantom';
 
 interface IdleDeadline {
-  +didTimeout: boolean;
-  +timeRemaining: () => number;
+  readonly didTimeout: boolean;
+  readonly timeRemaining: () => number;
 }
 
 function activeSleep(timeMs: number): void {
@@ -90,7 +90,11 @@ describe('requestIdleCallback', () => {
       activeSleep(20);
 
       const finalTimeRemaining = idleDeadline.timeRemaining();
-      expect(finalTimeRemaining).toBeLessThanOrEqual(30);
+      // We slept ~20 ms out of a ~50 ms budget, so at least ~18 ms should
+      // have been consumed. We compare against initialTimeRemaining (rather
+      // than baking in the 50 ms budget) so the assertion is robust against
+      // sub-millisecond drift in the busy-wait sleep.
+      expect(finalTimeRemaining).toBeLessThanOrEqual(initialTimeRemaining - 18);
     };
 
     Fantom.runTask(async () => {
@@ -114,5 +118,55 @@ describe('requestIdleCallback', () => {
     Fantom.runTask(async () => {
       requestIdleCallback(idleCallback);
     });
+  });
+
+  it('should not yield while executing a low priority task even when scheduling an idle callback', () => {
+    const {
+      unstable_scheduleCallback,
+      unstable_LowPriority,
+      unstable_shouldYield,
+    } = global.nativeRuntimeScheduler;
+
+    let shouldYieldBeforeSchedulingIdleCallback;
+    let shouldYieldAfterSchedulingIdleCallback;
+
+    Fantom.runTask(() => {
+      unstable_scheduleCallback(unstable_LowPriority, () => {
+        shouldYieldBeforeSchedulingIdleCallback = unstable_shouldYield();
+
+        // Scheduling an idle callback (a lower priority task) must not turn
+        // the currently executing low priority task into something that should
+        // yield, as no higher priority work is pending.
+        requestIdleCallback(() => {});
+
+        shouldYieldAfterSchedulingIdleCallback = unstable_shouldYield();
+      });
+    });
+
+    expect(shouldYieldBeforeSchedulingIdleCallback).toBe(false);
+    expect(shouldYieldAfterSchedulingIdleCallback).toBe(false);
+  });
+
+  it('should execute a low priority task scheduled after an idle callback before the idle callback', () => {
+    const {unstable_scheduleCallback, unstable_LowPriority} =
+      global.nativeRuntimeScheduler;
+
+    const executionOrder: Array<string> = [];
+
+    Fantom.runTask(() => {
+      unstable_scheduleCallback(unstable_LowPriority, () => {
+        // Even though the idle callback is scheduled first, the low priority
+        // task scheduled after it has a higher priority, so it must run first.
+        requestIdleCallback(() => {
+          executionOrder.push('idleCallback');
+        });
+
+        unstable_scheduleCallback(unstable_LowPriority, () => {
+          executionOrder.push('lowPriorityTask');
+        });
+      });
+    });
+
+    expect(executionOrder).toEqual(['lowPriorityTask', 'idleCallback']);
   });
 });

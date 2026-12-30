@@ -4,7 +4,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @generated SignedSource<<c5b1dc86ec11d40e5d26ae8a6f0ee6ff>>
+ * @generated SignedSource<<ce1f3ba8d99493c855b95ce9929716ac>>
  */
 
 /**
@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
 #include <react/featureflags/ReactNativeFeatureFlagsOverridesOSSCanary.h>
 
 namespace facebook::react {
@@ -27,15 +29,23 @@ class ReactNativeFeatureFlagsOverridesOSSExperimental : public ReactNativeFeatur
  public:
     ReactNativeFeatureFlagsOverridesOSSExperimental() = default;
 
-  bool enableAccessibilityOrder() override {
+  bool disableIdleEventDispatchFrameCallbackRearmAndroid() override {
     return true;
   }
 
-  bool enableSwiftUIBasedFilters() override {
+  bool disableIdleMountItemFrameCallbackRearmAndroid() override {
+    return true;
+  }
+
+  bool enableFlexboxAutoMinSizeInStrictMode() override {
     return true;
   }
 
   bool preventShadowTreeCommitExhaustion() override {
+    return true;
+  }
+
+  bool useSharedAnimatedBackend() override {
     return true;
   }
 };

@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <glog/logging.h>
 #include <react/debug/react_native_expect.h>
 #include <react/renderer/components/view/primitives.h>
@@ -14,10 +16,7 @@
 #include <react/renderer/core/PropsParserContext.h>
 #include <react/renderer/core/RawProps.h>
 #include <react/renderer/core/graphicsConversions.h>
-#include <react/renderer/css/CSSAngle.h>
-#include <react/renderer/css/CSSNumber.h>
-#include <react/renderer/css/CSSPercentage.h>
-#include <react/renderer/css/CSSValueParser.h>
+#include <react/renderer/debug/DebugStringConvertible.h>
 #include <react/renderer/debug/flags.h>
 #include <react/renderer/graphics/BackgroundPosition.h>
 #include <react/renderer/graphics/BackgroundRepeat.h>
@@ -25,7 +24,6 @@
 #include <react/renderer/graphics/BlendMode.h>
 #include <react/renderer/graphics/Isolation.h>
 #include <react/renderer/graphics/LinearGradient.h>
-#include <react/renderer/graphics/PlatformColorParser.h>
 #include <react/renderer/graphics/Transform.h>
 #include <react/renderer/graphics/ValueUnit.h>
 #include <yoga/YGEnums.h>
@@ -117,6 +115,10 @@ static inline PositionType positionTypeFromYogaPositionType(yoga::PositionType p
       return PositionType::Relative;
     case yoga::PositionType::Absolute:
       return PositionType::Absolute;
+    default:
+      LOG(ERROR) << "Unexpected yoga::PositionType value: " << static_cast<int>(positionType);
+      react_native_expect(false);
+      return PositionType::Relative;
   }
 }
 
@@ -128,6 +130,12 @@ inline DisplayType displayTypeFromYGDisplay(YGDisplay display)
     case YGDisplayContents:
       return DisplayType::Contents;
     case YGDisplayFlex:
+      return DisplayType::Flex;
+    case YGDisplayGrid:
+      return DisplayType::Grid;
+    default:
+      LOG(ERROR) << "Unexpected YGDisplay value: " << static_cast<int>(display);
+      react_native_expect(false);
       return DisplayType::Flex;
   }
 }
@@ -176,6 +184,10 @@ inline YGDirection yogaDirectionFromLayoutDirection(LayoutDirection direction)
       return YGDirectionLTR;
     case LayoutDirection::RightToLeft:
       return YGDirectionRTL;
+    default:
+      LOG(ERROR) << "Unexpected LayoutDirection value: " << static_cast<int>(direction);
+      react_native_expect(false);
+      return YGDirectionInherit;
   }
 }
 
@@ -425,384 +437,28 @@ inline void fromRawValue(const PropsParserContext &context, const RawValue &valu
   LOG(ERROR) << "Could not parse yoga::Display: " << stringValue;
 }
 
-inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, yoga::Style::SizeLength &result)
-{
-  if (value.hasType<Float>()) {
-    result = yoga::StyleSizeLength::points((float)value);
-    return;
-  } else if (value.hasType<std::string>()) {
-    const auto stringValue = (std::string)value;
-    if (stringValue == "auto") {
-      result = yoga::StyleSizeLength::ofAuto();
-      return;
-    } else if (stringValue == "max-content") {
-      result = yoga::StyleSizeLength::ofMaxContent();
-      return;
-    } else if (stringValue == "stretch") {
-      result = yoga::StyleSizeLength::ofStretch();
-      return;
-    } else if (stringValue == "fit-content") {
-      result = yoga::StyleSizeLength::ofFitContent();
-      return;
-    } else {
-      auto parsed = parseCSSProperty<CSSNumber, CSSPercentage>(stringValue);
-      if (std::holds_alternative<CSSPercentage>(parsed)) {
-        result = yoga::StyleSizeLength::percent(std::get<CSSPercentage>(parsed).value);
-        return;
-      } else if (std::holds_alternative<CSSNumber>(parsed)) {
-        result = yoga::StyleSizeLength::points(std::get<CSSNumber>(parsed).value);
-        return;
-      }
-    }
-  }
-  result = yoga::StyleSizeLength::undefined();
-}
+void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, yoga::Style::SizeLength &result);
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, yoga::Style::Length &result)
-{
-  if (value.hasType<Float>()) {
-    result = yoga::StyleLength::points((float)value);
-    return;
-  } else if (value.hasType<std::string>()) {
-    const auto stringValue = (std::string)value;
-    if (stringValue == "auto") {
-      result = yoga::StyleLength::ofAuto();
-      return;
-    } else {
-      auto parsed = parseCSSProperty<CSSNumber, CSSPercentage>(stringValue);
-      if (std::holds_alternative<CSSPercentage>(parsed)) {
-        result = yoga::StyleLength::percent(std::get<CSSPercentage>(parsed).value);
-        return;
-      } else if (std::holds_alternative<CSSNumber>(parsed)) {
-        result = yoga::StyleLength::points(std::get<CSSNumber>(parsed).value);
-        return;
-      }
-    }
-  }
-  result = yoga::StyleLength::undefined();
-}
+void fromRawValue(const PropsParserContext &context, const RawValue &value, yoga::Style::Length &result);
 
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, YGValue &result)
-{
-  yoga::Style::Length length{};
-  fromRawValue(context, value, length);
-  result = (YGValue)length;
-}
+void fromRawValue(const PropsParserContext &context, const RawValue &value, YGValue &result);
 
 inline void fromRawValue(const PropsParserContext &context, const RawValue &value, yoga::FloatOptional &result)
 {
   result = value.hasType<float>() ? yoga::FloatOptional((float)value) : yoga::FloatOptional();
 }
 
-inline std::optional<Float> toRadians(const RawValue &value)
-{
-  if (value.hasType<Float>()) {
-    return (Float)value;
-  }
-  if (!value.hasType<std::string>()) {
-    return {};
-  }
+yoga::FloatOptional convertAspectRatio(const PropsParserContext & /*context*/, const RawValue &value);
 
-  auto angle = parseCSSProperty<CSSAngle>((std::string)value);
-  if (std::holds_alternative<CSSAngle>(angle)) {
-    return static_cast<float>(std::get<CSSAngle>(angle).degrees * M_PI / 180.0f);
-  }
+ValueUnit toValueUnit(const RawValue &value);
 
-  return {};
-}
+void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, ValueUnit &result);
 
-inline ValueUnit toValueUnit(const RawValue &value)
-{
-  if (value.hasType<Float>()) {
-    return ValueUnit((Float)value, UnitType::Point);
-  }
-  if (!value.hasType<std::string>()) {
-    return {};
-  }
+void fromRawValue(const PropsParserContext &context, const RawValue &value, Transform &result);
 
-  auto pct = parseCSSProperty<CSSPercentage>((std::string)value);
-  if (std::holds_alternative<CSSPercentage>(pct)) {
-    return ValueUnit(std::get<CSSPercentage>(pct).value, UnitType::Percent);
-  }
+void fromRawValue(const PropsParserContext &context, const RawValue &value, TransformOrigin &result);
 
-  return {};
-}
-
-inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, ValueUnit &result)
-{
-  result = toValueUnit(value);
-}
-
-inline void fromRawValue(const PropsParserContext & /*context*/, const RawValue &value, Transform &result)
-{
-  auto transformMatrix = Transform{};
-  react_native_expect(value.hasType<std::vector<RawValue>>());
-  if (!value.hasType<std::vector<RawValue>>()) {
-    result = transformMatrix;
-    return;
-  }
-
-  auto configurations = static_cast<std::vector<RawValue>>(value);
-  for (const auto &configuration : configurations) {
-    if (!configuration.hasType<std::unordered_map<std::string, RawValue>>()) {
-      result = {};
-      return;
-    }
-
-    auto configurationPair = static_cast<std::unordered_map<std::string, RawValue>>(configuration);
-    if (configurationPair.size() != 1) {
-      result = {};
-      return;
-    }
-
-    auto pair = configurationPair.begin();
-    auto operation = pair->first;
-    auto &parameters = pair->second;
-    auto Zero = ValueUnit(0, UnitType::Point);
-    auto One = ValueUnit(1, UnitType::Point);
-
-    if (operation == "matrix") {
-      // T215634510: We should support matrix transforms as part of a list of
-      // transforms
-      if (configurations.size() > 1) {
-        result = {};
-        return;
-      }
-
-      if (!parameters.hasType<std::vector<Float>>()) {
-        result = {};
-        return;
-      }
-
-      auto numbers = (std::vector<Float>)parameters;
-      if (numbers.size() != 9 && numbers.size() != 16) {
-        result = {};
-        return;
-      }
-
-      if (numbers.size() == 16) {
-        size_t i = 0;
-
-        for (auto number : numbers) {
-          transformMatrix.matrix[i++] = number;
-        }
-      } else if (numbers.size() == 9) {
-        // We need to convert the 2d transform matrix into a 3d one as such:
-        // [
-        //   x00, x01, 0, x02
-        //   x10, x11, 0, x12
-        //   0,   0,   1, 0
-        //   x20, x21, 0, x22
-        // ]
-        transformMatrix.matrix[0] = numbers[0];
-        transformMatrix.matrix[1] = numbers[1];
-        transformMatrix.matrix[2] = 0;
-        transformMatrix.matrix[3] = numbers[2];
-        transformMatrix.matrix[4] = numbers[3];
-        transformMatrix.matrix[5] = numbers[4];
-        transformMatrix.matrix[6] = 0;
-        transformMatrix.matrix[7] = numbers[5];
-        transformMatrix.matrix[8] = 0;
-        transformMatrix.matrix[9] = 0;
-        transformMatrix.matrix[10] = 1;
-        transformMatrix.matrix[11] = 0;
-        transformMatrix.matrix[12] = numbers[6];
-        transformMatrix.matrix[13] = numbers[7];
-        transformMatrix.matrix[14] = 0;
-        transformMatrix.matrix[15] = numbers[8];
-      }
-      transformMatrix.operations.push_back(
-          TransformOperation{.type = TransformOperationType::Arbitrary, .x = Zero, .y = Zero, .z = Zero});
-    } else if (operation == "perspective") {
-      if (!parameters.hasType<Float>()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Perspective,
-              .x = ValueUnit((Float)parameters, UnitType::Point),
-              .y = Zero,
-              .z = Zero});
-    } else if (operation == "rotateX") {
-      auto radians = toRadians(parameters);
-      if (!radians.has_value()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Rotate, .x = ValueUnit(*radians, UnitType::Point), .y = Zero, .z = Zero});
-    } else if (operation == "rotateY") {
-      auto radians = toRadians(parameters);
-      if (!radians.has_value()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Rotate, .x = Zero, .y = ValueUnit(*radians, UnitType::Point), .z = Zero});
-    } else if (operation == "rotateZ" || operation == "rotate") {
-      auto radians = toRadians(parameters);
-      if (!radians.has_value()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Rotate, .x = Zero, .y = Zero, .z = ValueUnit(*radians, UnitType::Point)});
-    } else if (operation == "scale") {
-      if (!parameters.hasType<Float>()) {
-        result = {};
-        return;
-      }
-
-      auto number = ValueUnit((Float)parameters, UnitType::Point);
-      transformMatrix.operations.push_back(
-          TransformOperation{.type = TransformOperationType::Scale, .x = number, .y = number, .z = number});
-    } else if (operation == "scaleX") {
-      if (!parameters.hasType<Float>()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Scale,
-              .x = ValueUnit((Float)parameters, UnitType::Point),
-              .y = One,
-              .z = One});
-    } else if (operation == "scaleY") {
-      if (!parameters.hasType<Float>()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Scale,
-              .x = One,
-              .y = ValueUnit((Float)parameters, UnitType::Point),
-              .z = One});
-    } else if (operation == "scaleZ") {
-      if (!parameters.hasType<Float>()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Scale,
-              .x = One,
-              .y = One,
-              .z = ValueUnit((Float)parameters, UnitType::Point)});
-    } else if (operation == "translate") {
-      if (!parameters.hasType<std::vector<RawValue>>()) {
-        result = {};
-        return;
-      }
-
-      auto numbers = (std::vector<RawValue>)parameters;
-      if (numbers.size() != 2) {
-        result = {};
-        return;
-      }
-
-      auto valueX = toValueUnit(numbers[0]);
-      if (!valueX) {
-        result = {};
-        return;
-      }
-
-      auto valueY = toValueUnit(numbers[1]);
-      if (!valueY) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{.type = TransformOperationType::Translate, .x = valueX, .y = valueY, .z = Zero});
-    } else if (operation == "translateX") {
-      auto valueX = toValueUnit(parameters);
-      if (!valueX) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{.type = TransformOperationType::Translate, .x = valueX, .y = Zero, .z = Zero});
-    } else if (operation == "translateY") {
-      auto valueY = toValueUnit(parameters);
-      if (!valueY) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{.type = TransformOperationType::Translate, .x = Zero, .y = valueY, .z = Zero});
-    } else if (operation == "skewX") {
-      auto radians = toRadians(parameters);
-      if (!radians.has_value()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Skew, .x = ValueUnit(*radians, UnitType::Point), .y = Zero, .z = Zero});
-    } else if (operation == "skewY") {
-      auto radians = toRadians(parameters);
-      if (!radians.has_value()) {
-        result = {};
-        return;
-      }
-
-      transformMatrix.operations.push_back(
-          TransformOperation{
-              .type = TransformOperationType::Skew, .x = Zero, .y = ValueUnit(*radians, UnitType::Point), .z = Zero});
-    }
-  }
-
-  result = transformMatrix;
-}
-
-inline void fromRawValue(const PropsParserContext &context, const RawValue &value, TransformOrigin &result)
-{
-  if (!value.hasType<std::vector<RawValue>>()) {
-    result = {};
-    return;
-  }
-
-  auto origins = (std::vector<RawValue>)value;
-  if (origins.size() != 3) {
-    result = {};
-    return;
-  }
-
-  TransformOrigin transformOrigin;
-
-  for (size_t i = 0; i < 2; i++) {
-    auto origin = toValueUnit(origins[i]);
-    if (!origin) {
-      result = {};
-      return;
-    }
-
-    transformOrigin.xy[i] = origin;
-  }
-
-  if (!origins[2].hasType<Float>()) {
-    result = {};
-    return;
-  }
-  transformOrigin.z = (Float)origins[2];
-
-  result = transformOrigin;
-}
+void parseUnprocessedTransformOriginString(const std::string &value, TransformOrigin &result);
 
 inline void fromRawValue(const PropsParserContext &context, const RawValue &value, PointerEventsMode &result)
 {
@@ -843,6 +499,10 @@ inline std::string toString(PointerEventsMode value)
       return "box-none";
     case PointerEventsMode::BoxOnly:
       return "box-only";
+    default:
+      LOG(ERROR) << "Unsupported PointerEventsMode value: " << static_cast<int>(value);
+      react_native_expect(false);
+      return "auto";
   }
 }
 
@@ -1331,9 +991,9 @@ inline std::string toString(const std::array<float, N> vec)
 
   s.append("{");
   for (size_t i = 0; i < N - 1; i++) {
-    s.append(std::to_string(vec[i]) + ", ");
+    s.append(toString(vec[i]) + ", ");
   }
-  s.append(std::to_string(vec[N - 1]));
+  s.append(toString(vec[N - 1]));
   s.append("}");
 
   return s;
@@ -1386,9 +1046,9 @@ inline std::string toString(const yoga::Style::Length &length)
   } else if (length.isAuto()) {
     return "auto";
   } else if (length.isPoints()) {
-    return std::to_string(length.value().unwrap());
+    return toString(length.value().unwrap());
   } else if (length.isPercent()) {
-    return std::to_string(length.value().unwrap()) + "%";
+    return toString(length.value().unwrap()) + "%";
   } else {
     return "unknown";
   }
@@ -1401,9 +1061,9 @@ inline std::string toString(const yoga::Style::SizeLength &length)
   } else if (length.isAuto()) {
     return "auto";
   } else if (length.isPoints()) {
-    return std::to_string(length.value().unwrap());
+    return toString(length.value().unwrap());
   } else if (length.isPercent()) {
-    return std::to_string(length.value().unwrap()) + "%";
+    return toString(length.value().unwrap()) + "%";
   } else if (length.isMaxContent()) {
     return "max-content";
   } else if (length.isFitContent()) {
@@ -1421,7 +1081,7 @@ inline std::string toString(const yoga::FloatOptional &value)
     return "undefined";
   }
 
-  return std::to_string(value.unwrap());
+  return toString(value.unwrap());
 }
 
 inline std::string toString(const LayoutConformance &value)
@@ -1431,20 +1091,20 @@ inline std::string toString(const LayoutConformance &value)
       return "strict";
     case LayoutConformance::Compatibility:
       return "compatibility";
+    default:
+      LOG(ERROR) << "Unsupported LayoutConformance value: " << static_cast<int>(value);
+      react_native_expect(false);
+      return "strict";
   }
 }
 
 inline std::string toString(const std::array<Float, 16> &m)
 {
   std::string result;
-  result += "[ " + std::to_string(m[0]) + " " + std::to_string(m[1]) + " " + std::to_string(m[2]) + " " +
-      std::to_string(m[3]) + " ]\n";
-  result += "[ " + std::to_string(m[4]) + " " + std::to_string(m[5]) + " " + std::to_string(m[6]) + " " +
-      std::to_string(m[7]) + " ]\n";
-  result += "[ " + std::to_string(m[8]) + " " + std::to_string(m[9]) + " " + std::to_string(m[10]) + " " +
-      std::to_string(m[11]) + " ]\n";
-  result += "[ " + std::to_string(m[12]) + " " + std::to_string(m[13]) + " " + std::to_string(m[14]) + " " +
-      std::to_string(m[15]) + " ]";
+  result += "[ " + toString(m[0]) + " " + toString(m[1]) + " " + toString(m[2]) + " " + toString(m[3]) + " ]\n";
+  result += "[ " + toString(m[4]) + " " + toString(m[5]) + " " + toString(m[6]) + " " + toString(m[7]) + " ]\n";
+  result += "[ " + toString(m[8]) + " " + toString(m[9]) + " " + toString(m[10]) + " " + toString(m[11]) + " ]\n";
+  result += "[ " + toString(m[12]) + " " + toString(m[13]) + " " + toString(m[14]) + " " + toString(m[15]) + " ]";
   return result;
 }
 
@@ -1461,48 +1121,48 @@ inline std::string toString(const Transform &transform)
 
     switch (operation.type) {
       case TransformOperationType::Perspective: {
-        result += "{\"perspective\": " + std::to_string(operation.x.value) + "}";
+        result += "{\"perspective\": " + toString(operation.x.value) + "}";
         break;
       }
       case TransformOperationType::Rotate: {
         if (operation.x.value != 0 && operation.y.value == 0 && operation.z.value == 0) {
-          result += R"({"rotateX": ")" + std::to_string(operation.x.value) + "rad\"}";
+          result += R"({"rotateX": ")" + toString(operation.x.value) + "rad\"}";
         } else if (operation.x.value == 0 && operation.y.value != 0 && operation.z.value == 0) {
-          result += R"({"rotateY": ")" + std::to_string(operation.y.value) + "rad\"}";
+          result += R"({"rotateY": ")" + toString(operation.y.value) + "rad\"}";
         } else if (operation.x.value == 0 && operation.y.value == 0 && operation.z.value != 0) {
-          result += R"({"rotateZ": ")" + std::to_string(operation.z.value) + "rad\"}";
+          result += R"({"rotateZ": ")" + toString(operation.z.value) + "rad\"}";
         }
         break;
       }
       case TransformOperationType::Scale: {
         if (operation.x.value == operation.y.value && operation.x.value == operation.z.value) {
-          result += "{\"scale\": " + std::to_string(operation.x.value) + "}";
+          result += "{\"scale\": " + toString(operation.x.value) + "}";
         } else if (operation.y.value == 1 && operation.z.value == 1) {
-          result += "{\"scaleX\": " + std::to_string(operation.x.value) + "}";
+          result += "{\"scaleX\": " + toString(operation.x.value) + "}";
         } else if (operation.x.value == 1 && operation.z.value == 1) {
-          result += "{\"scaleY\": " + std::to_string(operation.y.value) + "}";
+          result += "{\"scaleY\": " + toString(operation.y.value) + "}";
         } else if (operation.x.value == 1 && operation.y.value == 1) {
-          result += "{\"scaleZ\": " + std::to_string(operation.z.value) + "}";
+          result += "{\"scaleZ\": " + toString(operation.z.value) + "}";
         }
         break;
       }
       case TransformOperationType::Translate: {
         if (operation.x.value != 0 && operation.y.value != 0 && operation.z.value == 0) {
           result += "{\"translate\": [";
-          result += std::to_string(operation.x.value) + ", " + std::to_string(operation.y.value);
+          result += toString(operation.x.value) + ", " + toString(operation.y.value);
           result += "]}";
         } else if (operation.x.value != 0 && operation.y.value == 0) {
-          result += "{\"translateX\": " + std::to_string(operation.x.value) + "}";
+          result += "{\"translateX\": " + toString(operation.x.value) + "}";
         } else if (operation.x.value == 0 && operation.y.value != 0) {
-          result += "{\"translateY\": " + std::to_string(operation.y.value) + "}";
+          result += "{\"translateY\": " + toString(operation.y.value) + "}";
         }
         break;
       }
       case TransformOperationType::Skew: {
         if (operation.x.value != 0 && operation.y.value == 0) {
-          result += R"({"skewX": ")" + std::to_string(operation.x.value) + "rad\"}";
+          result += R"({"skewX": ")" + toString(operation.x.value) + "rad\"}";
         } else if (operation.x.value == 0 && operation.y.value != 0) {
-          result += R"({"skewY": ")" + std::to_string(operation.y.value) + "rad\"}";
+          result += R"({"skewY": ")" + toString(operation.y.value) + "rad\"}";
         }
         break;
       }
@@ -1514,6 +1174,10 @@ inline std::string toString(const Transform &transform)
         result += "{\"identity\": true}";
         break;
       }
+      default:
+        LOG(ERROR) << "Unsupported TransformOperationType value: " << static_cast<int>(operation.type);
+        react_native_expect(false);
+        break;
     }
   }
 

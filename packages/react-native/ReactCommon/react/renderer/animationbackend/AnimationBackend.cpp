@@ -6,7 +6,16 @@
  */
 
 #include "AnimationBackend.h"
+#include "AnimatedPropsRegistry.h"
+#include "AnimationBackendCommitHook.h"
+
+#include <react/debug/react_native_assert.h>
+#include <react/featureflags/ReactNativeFeatureFlags.h>
+#include <react/renderer/animationbackend/AnimatedPropsSerializer.h>
+#include <react/renderer/graphics/Color.h>
+#include <algorithm>
 #include <chrono>
+#include <utility>
 
 namespace facebook::react {
 
@@ -17,10 +26,17 @@ static inline Props::Shared cloneProps(
       shadowNode.getSurfaceId(), *shadowNode.getContextContainer()};
   Props::Shared newProps;
   if (animatedProps.rawProps) {
-    newProps = shadowNode.getComponentDescriptor().cloneProps(
-        propsParserContext,
-        shadowNode.getProps(),
-        std::move(*animatedProps.rawProps));
+    if (ReactNativeFeatureFlags::enableFabricCommitBranching()) {
+      newProps = shadowNode.getComponentDescriptor().cloneProps(
+          propsParserContext,
+          shadowNode.getProps(),
+          std::move(*animatedProps.rawProps));
+    } else {
+      newProps = shadowNode.getComponentDescriptor().cloneProps(
+          propsParserContext,
+          shadowNode.getProps(),
+          RawProps(*animatedProps.rawProps));
+    }
   } else {
     newProps = shadowNode.getComponentDescriptor().cloneProps(
         propsParserContext, shadowNode.getProps(), {});
@@ -29,116 +45,220 @@ static inline Props::Shared cloneProps(
   auto viewProps = std::const_pointer_cast<BaseViewProps>(
       std::static_pointer_cast<const BaseViewProps>(newProps));
   for (auto& animatedProp : animatedProps.props) {
-    switch (animatedProp->propName) {
-      case OPACITY:
-        viewProps->opacity = get<Float>(animatedProp);
-        break;
-
-      case WIDTH:
-        viewProps->yogaStyle.setDimension(
-            yoga::Dimension::Width, get<yoga::Style::SizeLength>(animatedProp));
-        break;
-
-      case HEIGHT:
-        viewProps->yogaStyle.setDimension(
-            yoga::Dimension::Height,
-            get<yoga::Style::SizeLength>(animatedProp));
-        break;
-
-      case BORDER_RADII:
-        viewProps->borderRadii = get<CascadedBorderRadii>(animatedProp);
-        break;
-
-      case FLEX:
-        viewProps->yogaStyle.setFlex(get<yoga::FloatOptional>(animatedProp));
-        break;
-
-      case TRANSFORM:
-        viewProps->transform = get<Transform>(animatedProp);
-        break;
-    }
+    cloneProp(*viewProps, *animatedProp);
   }
   return newProps;
 }
 
-static inline bool mutationHasLayoutUpdates(
-    facebook::react::AnimationMutation& mutation) {
-  for (auto& animatedProp : mutation.props.props) {
-    // TODO: there should also be a check for the dynamic part
-    if (animatedProp->propName == WIDTH || animatedProp->propName == HEIGHT ||
-        animatedProp->propName == FLEX) {
-      return true;
+// Combines two mutations of the same view from one frame.
+static void mergeMutation(
+    AnimationMutation& existing,
+    AnimationMutation&& incoming) {
+  auto& props = existing.props;
+  for (auto& animatedProp : incoming.props.props) {
+    props.props.push_back(std::move(animatedProp));
+  }
+  if (incoming.props.rawProps) {
+    if (props.rawProps) {
+      auto merged = props.rawProps->toDynamic();
+      mergeAnimatedRawProps(merged, incoming.props.rawProps->toDynamic());
+      props.rawProps = std::make_unique<RawProps>(std::move(merged));
+    } else {
+      props.rawProps = std::move(incoming.props.rawProps);
     }
   }
-  return false;
+  existing.hasLayoutUpdates |= incoming.hasLayoutUpdates;
 }
 
 AnimationBackend::AnimationBackend(
-    StartOnRenderCallback&& startOnRenderCallback,
-    StopOnRenderCallback&& stopOnRenderCallback,
-    DirectManipulationCallback&& directManipulationCallback,
-    FabricCommitCallback&& fabricCommitCallback,
-    UIManager* uiManager)
-    : startOnRenderCallback_(std::move(startOnRenderCallback)),
-      stopOnRenderCallback_(std::move(stopOnRenderCallback)),
-      directManipulationCallback_(std::move(directManipulationCallback)),
-      fabricCommitCallback_(std::move(fabricCommitCallback)),
-      uiManager_(uiManager) {}
+    std::shared_ptr<AnimationChoreographer> animationChoreographer,
+    std::shared_ptr<UIManager> uiManager)
+    : animatedPropsRegistry_(std::make_shared<AnimatedPropsRegistry>()),
+      animationChoreographer_(std::move(animationChoreographer)),
+      commitHook_(
+          std::make_unique<AnimationBackendCommitHook>(
+              *uiManager,
+              animatedPropsRegistry_)),
+      uiManager_(std::move(uiManager)) {
+  react_native_assert(uiManager_.expired() == false);
 
-void AnimationBackend::onAnimationFrame(double timestamp) {
-  std::unordered_map<Tag, AnimatedProps> updates;
-  std::unordered_set<const ShadowNodeFamily*> families;
-  bool hasAnyLayoutUpdates = false;
-  for (auto& callback : callbacks) {
-    auto muatations = callback(static_cast<float>(timestamp));
-    for (auto& mutation : muatations) {
-      hasAnyLayoutUpdates |= mutationHasLayoutUpdates(mutation);
-      families.insert(mutation.family);
-      updates[mutation.tag] = std::move(mutation.props);
+  auto weakAnimatedPropsRegistry =
+      std::weak_ptr<AnimatedPropsRegistry>(animatedPropsRegistry_);
+  auto initializeSurfaceContext =
+      [weakAnimatedPropsRegistry](const ShadowTree& shadowTree) {
+        if (auto animatedPropsRegistry = weakAnimatedPropsRegistry.lock()) {
+          animatedPropsRegistry->initializeSurface(shadowTree.getSurfaceId());
+        }
+      };
+
+  if (auto lockedUIManager = uiManager_.lock()) {
+    lockedUIManager->addOnSurfaceStartCallback(initializeSurfaceContext);
+    lockedUIManager->getShadowTreeRegistry().enumerate(
+        [&](const ShadowTree& shadowTree, bool& /*stop*/) {
+          animatedPropsRegistry_->initializeSurface(shadowTree.getSurfaceId());
+        });
+  }
+}
+
+AnimationBackend::~AnimationBackend() = default;
+
+void AnimationBackend::unpackMutations(
+    AnimationMutations& mutations,
+    std::unordered_map<SurfaceId, SurfaceUpdates>& surfaceUpdates,
+    std::set<SurfaceId>& asyncFlushSurfaces) {
+  for (auto& mutation : mutations.batch) {
+    auto& updates = surfaceUpdates[mutation.family->getSurfaceId()];
+    const auto tag = mutation.tag;
+    if (auto it = updates.find(tag); it != updates.end()) {
+      mergeMutation(it->second, std::move(mutation));
+    } else {
+      updates.emplace(tag, std::move(mutation));
     }
   }
 
-  if (hasAnyLayoutUpdates) {
-    commitUpdatesWithFamilies(families, updates);
-  } else {
-    synchronouslyUpdateProps(updates);
+  asyncFlushSurfaces.merge(mutations.asyncFlushSurfaces);
+}
+
+void AnimationBackend::applySurfaceUpdates(
+    std::unordered_map<SurfaceId, SurfaceUpdates>& surfaceUpdates,
+    const std::set<SurfaceId>& asyncFlushSurfaces) {
+  for (auto& [surfaceId, updates] : surfaceUpdates) {
+    SurfaceUpdates layoutUpdates;
+    std::unordered_map<Tag, AnimatedProps> directProps;
+    for (auto& [tag, mutation] : updates) {
+      if (mutation.hasLayoutUpdates) {
+        layoutUpdates.emplace(tag, std::move(mutation));
+      } else {
+        directProps.emplace(tag, std::move(mutation.props));
+      }
+    }
+    if (!layoutUpdates.empty()) {
+      // A platform may re-apply a view's earlier direct writes when mounting
+      // it, so committed views are written directly too.
+      if (auto uiManager = uiManager_.lock()) {
+        for (const auto& [tag, mutation] : layoutUpdates) {
+          uiManager->synchronouslyUpdateViewOnUIThread(
+              tag, animationbackend::packAnimatedProps(mutation.props));
+        }
+      }
+      commitUpdates(surfaceId, layoutUpdates);
+    }
+    if (!directProps.empty()) {
+      synchronouslyUpdateProps(directProps);
+    }
+  }
+
+  requestAsyncFlushForSurfaces(asyncFlushSurfaces);
+}
+
+void AnimationBackend::applyMutations(std::vector<AnimationMutations> batches) {
+  animatedPropsRegistry_->update(batches);
+  std::unordered_map<SurfaceId, SurfaceUpdates> surfaceUpdates;
+  std::set<SurfaceId> asyncFlushSurfaces;
+  for (auto& mutations : batches) {
+    unpackMutations(mutations, surfaceUpdates, asyncFlushSurfaces);
+  }
+  applySurfaceUpdates(surfaceUpdates, asyncFlushSurfaces);
+}
+
+void AnimationBackend::onAnimationFrame(AnimationTimestamp timestamp) {
+  std::vector<CallbackWithId> callbacksCopy;
+
+  {
+    std::lock_guard lock(mutex_);
+    callbacksCopy = callbacks;
+  }
+
+  // Sized up front rather than grown: MSVC's std::set move isn't noexcept, so
+  // growing a vector of AnimationMutations would try to copy move-only props.
+  std::vector<AnimationMutations> batches(callbacksCopy.size());
+  std::transform(
+      callbacksCopy.begin(),
+      callbacksCopy.end(),
+      batches.begin(),
+      [timestamp](const CallbackWithId& callbackWithId) {
+        return callbackWithId.callback(timestamp);
+      });
+  applyMutations(std::move(batches));
+}
+
+CallbackId AnimationBackend::start(const Callback& callback) {
+  std::lock_guard lock(mutex_);
+
+  auto callbackId = nextCallbackId_++;
+  callbacks.push_back({.callbackId = callbackId, .callback = callback});
+  if (!isRenderCallbackStarted_) {
+    animationChoreographer_->resume();
+    isRenderCallbackStarted_ = true;
+  }
+
+  return callbackId;
+}
+
+void AnimationBackend::stop(CallbackId callbackId) {
+  std::lock_guard lock(mutex_);
+
+  auto it = std::find_if(callbacks.begin(), callbacks.end(), [&](auto& c) {
+    return c.callbackId == callbackId;
+  });
+  if (it == callbacks.end()) {
+    return;
+  }
+
+  callbacks.erase(it);
+  if (isRenderCallbackStarted_ && callbacks.empty()) {
+    animationChoreographer_->pause();
+    isRenderCallbackStarted_ = false;
   }
 }
 
-void AnimationBackend::start(const Callback& callback, bool isAsync) {
-  callbacks.push_back(callback);
-  // TODO: startOnRenderCallback_ should provide the timestamp from the platform
-  startOnRenderCallback_(
-      [this]() {
-        onAnimationFrame(
-            std::chrono::steady_clock::now().time_since_epoch().count() / 1000);
-      },
-      isAsync);
-}
-void AnimationBackend::stop(bool isAsync) {
-  stopOnRenderCallback_(isAsync);
-  callbacks.clear();
+void AnimationBackend::trigger() {
+  onAnimationFrame(std::chrono::steady_clock::now().time_since_epoch());
 }
 
-void AnimationBackend::commitUpdatesWithFamilies(
-    const std::unordered_set<const ShadowNodeFamily*>& families,
-    std::unordered_map<Tag, AnimatedProps>& updates) {
-  uiManager_->getShadowTreeRegistry().enumerate(
-      [families, &updates](const ShadowTree& shadowTree, bool& /*stop*/) {
+void AnimationBackend::pushAnimationMutations(const Callback& callback) {
+  auto timestamp = animationChoreographer_->now();
+  std::vector<AnimationMutations> batches(1);
+  batches[0] = callback(timestamp);
+  applyMutations(std::move(batches));
+}
+
+void AnimationBackend::commitUpdates(
+    SurfaceId surfaceId,
+    SurfaceUpdates& surfaceUpdates) {
+  auto uiManager = uiManager_.lock();
+  if (!uiManager) {
+    return;
+  }
+
+  std::unordered_set<std::shared_ptr<const ShadowNodeFamily>> surfaceFamilies;
+  for (const auto& [tag, mutation] : surfaceUpdates) {
+    surfaceFamilies.insert(mutation.family);
+  }
+
+  uiManager->getShadowTreeRegistry().visit(
+      surfaceId,
+      [&surfaceFamilies, &surfaceUpdates](const ShadowTree& shadowTree) {
         shadowTree.commit(
-            [families, &updates](const RootShadowNode& oldRootShadowNode) {
+            [&surfaceFamilies,
+             &surfaceUpdates](const RootShadowNode& oldRootShadowNode) {
               return std::static_pointer_cast<RootShadowNode>(
                   oldRootShadowNode.cloneMultiple(
-                      families,
-                      [families, &updates](
+                      surfaceFamilies,
+                      [&surfaceFamilies, &surfaceUpdates](
                           const ShadowNode& shadowNode,
                           const ShadowNodeFragment& fragment) {
-                        auto& animatedProps = updates.at(shadowNode.getTag());
-                        auto newProps = cloneProps(animatedProps, shadowNode);
+                        auto newProps = ShadowNodeFragment::propsPlaceholder();
+                        if (surfaceFamilies.contains(
+                                shadowNode.getFamilyShared())) {
+                          auto& animatedProps =
+                              surfaceUpdates.at(shadowNode.getTag()).props;
+                          newProps = cloneProps(animatedProps, shadowNode);
+                        }
                         return shadowNode.clone(
-                            {newProps,
-                             fragment.children,
-                             shadowNode.getState()});
+                            {.props = newProps,
+                             .children = fragment.children,
+                             .state = shadowNode.getState()});
                       }));
             },
             {.mountSynchronously = true});
@@ -147,29 +267,81 @@ void AnimationBackend::commitUpdatesWithFamilies(
 
 void AnimationBackend::synchronouslyUpdateProps(
     const std::unordered_map<Tag, AnimatedProps>& updates) {
-  for (auto& [tag, animatedProps] : updates) {
-    auto dyn = animatedProps.rawProps ? animatedProps.rawProps->toDynamic()
-                                      : folly::dynamic::object();
-    for (auto& animatedProp : animatedProps.props) {
-      // TODO: We shouldn't repack it into dynamic, but for that a rewrite of
-      // directManipulationCallback_ is needed
-      switch (animatedProp->propName) {
-        case OPACITY:
-          dyn.insert("opacity", get<Float>(animatedProp));
-          break;
-
-        case BORDER_RADII:
-        case TRANSFORM:
-          // TODO: handle other things than opacity
-          break;
-
-        case WIDTH:
-        case HEIGHT:
-        case FLEX:
-          throw "Tried to synchronously update layout props";
-      }
+  if (ReactNativeFeatureFlags::optimizedAnimatedPropUpdates()) {
+    if (auto uiManager = uiManager_.lock()) {
+      uiManager->synchronouslyUpdateAnimatedProps(updates);
     }
-    directManipulationCallback_(tag, dyn);
+    return;
+  }
+  for (auto& [tag, animatedProps] : updates) {
+    // TODO: We shouldn't repack it into dynamic, but for that a rewrite
+    // of synchronouslyUpdateViewOnUIThread is needed
+    auto dyn = animationbackend::packAnimatedProps(animatedProps);
+    if (auto uiManager = uiManager_.lock()) {
+      uiManager->synchronouslyUpdateViewOnUIThread(tag, dyn);
+    }
+  }
+}
+
+void AnimationBackend::requestAsyncFlushForSurfaces(
+    const std::set<SurfaceId>& surfaces) {
+  react_native_assert(
+      jsInvoker_ != nullptr ||
+      surfaces.empty() && "jsInvoker_ was not provided");
+  std::weak_ptr<AnimatedPropsRegistry> weakAnimatedPropsRegistry =
+      animatedPropsRegistry_;
+  for (const auto& surfaceId : surfaces) {
+    // perform an empty commit on the js thread, to force the commit hook to
+    // push updated shadow nodes to react through RSNRU
+    jsInvoker_->invokeAsync(
+        [weakUIManager = uiManager_, surfaceId, weakAnimatedPropsRegistry]() {
+          auto uiManager = weakUIManager.lock();
+          if (!uiManager) {
+            return;
+          }
+          uiManager->getShadowTreeRegistry().visit(
+              surfaceId,
+              [weakAnimatedPropsRegistry](const ShadowTree& shadowTree) {
+                auto result = shadowTree.commit(
+                    [weakAnimatedPropsRegistry](
+                        const RootShadowNode& oldRootShadowNode) {
+                      return std::static_pointer_cast<RootShadowNode>(
+                          oldRootShadowNode.ShadowNode::clone({}));
+                    },
+                    {.source = ShadowTreeCommitSource::AnimationEndSync});
+                // To clear the registry, the updates neeed to be propagated to
+                // React with RSNRU. Without
+                // updateRuntimeShadowNodeReferencesOnCommitThread this won't
+                // happen if we do any commits on the main thread, since the
+                // runtimeShadowNodeReference_ is not propagated to nodes cloned
+                // outside of the JS thread. So when the flag is disabled we
+                // keep the updates in the registry and we will reapply them in
+                // a commit hook triggered by a rerender.
+                if (result == ShadowTree::CommitStatus::Succeeded &&
+                    ReactNativeFeatureFlags::
+                        updateRuntimeShadowNodeReferencesOnCommitThread()) {
+                  if (auto animatedPropsRegistry =
+                          weakAnimatedPropsRegistry.lock()) {
+                    animatedPropsRegistry->clear(shadowTree.getSurfaceId());
+                  }
+                }
+              });
+        });
+  }
+}
+
+void AnimationBackend::clearRegistry(SurfaceId surfaceId) {
+  animatedPropsRegistry_->clear(surfaceId);
+}
+
+void AnimationBackend::clearRegistryOnSurfaceStop(SurfaceId surfaceId) {
+  animatedPropsRegistry_->clearOnSurfaceStop(surfaceId);
+}
+
+void AnimationBackend::registerJSInvoker(
+    std::shared_ptr<CallInvoker> jsInvoker) {
+  if (!jsInvoker_) {
+    jsInvoker_ = jsInvoker;
   }
 }
 

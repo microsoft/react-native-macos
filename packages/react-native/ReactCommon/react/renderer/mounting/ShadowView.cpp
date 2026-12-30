@@ -13,8 +13,7 @@
 namespace facebook::react {
 
 static LayoutMetrics layoutMetricsFromShadowNode(const ShadowNode& shadowNode) {
-  auto layoutableShadowNode =
-      dynamic_cast<const LayoutableShadowNode*>(&shadowNode);
+  auto layoutableShadowNode = shadowNode.asLayoutable();
   return layoutableShadowNode != nullptr
       ? layoutableShadowNode->getLayoutMetrics()
       : EmptyLayoutMetrics;
@@ -48,10 +47,6 @@ bool ShadowView::operator==(const ShadowView& rhs) const {
              rhs.eventEmitter,
              rhs.layoutMetrics,
              rhs.state);
-}
-
-bool ShadowView::operator!=(const ShadowView& rhs) const {
-  return !(*this == rhs);
 }
 
 #if RN_DEBUG_STRING_CONVERTIBLE

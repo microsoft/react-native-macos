@@ -4,88 +4,88 @@ version: 2
 updates:
   # Root Yarn workspace (covers root, docsite, and all workspace packages via yarn.lock).
   # Omit target-branch so Dependabot security updates inherit these options.
-  - package-ecosystem: "npm"
-    directory: "/"
+  - package-ecosystem: 'npm'
+    directory: '/'
     cooldown:
       default-days: 8
     schedule:
-      interval: "weekly"
-      time: "05:00"
-      timezone: "America/Los_Angeles"
+      interval: 'weekly'
+      time: '05:00'
+      timezone: 'America/Los_Angeles'
     groups:
       all-dependencies:
         patterns:
-          - "*"
+          - '*'
       security-updates:
         applies-to: security-updates
         patterns:
-          - "*"
+          - '*'
     ignore:
       # Filter majors before grouping; group update-types checks the latest version,
       # not the compatible version selected by lockfile-only.
-      - dependency-name: "*"
+      - dependency-name: '*'
         update-types:
-          - "version-update:semver-major"
+          - 'version-update:semver-major'
       # Keep React and React Native release lines aligned with upstream merges.
-      - dependency-name: "react"
+      - dependency-name: 'react'
         update-types:
-          - "version-update:semver-minor"
-      - dependency-name: "react-native"
+          - 'version-update:semver-minor'
+      - dependency-name: 'react-native'
         update-types:
-          - "version-update:semver-minor"
-      - dependency-name: "react-test-renderer"
+          - 'version-update:semver-minor'
+      - dependency-name: 'react-test-renderer'
         update-types:
-          - "version-update:semver-minor"
-      - dependency-name: "@types/react"
+          - 'version-update:semver-minor'
+      - dependency-name: '@types/react'
         update-types:
-          - "version-update:semver-minor"
-      - dependency-name: "@types/react-dom"
+          - 'version-update:semver-minor'
+      - dependency-name: '@types/react-dom'
         update-types:
-          - "version-update:semver-minor"
+          - 'version-update:semver-minor'
       # Upstream-only tooling not used by react-native-macos.
-      - dependency-name: "electron"
-    versioning-strategy: "lockfile-only"
+      - dependency-name: 'electron'
+    versioning-strategy: 'lockfile-only'
     open-pull-requests-limit: 1
     commit-message:
-      prefix: "chore"
-      include: "scope"
+      prefix: 'chore'
+      include: 'scope'
 
   # Suppress updates (including security PRs) for unused upstream subdirectories.
-  - package-ecosystem: "npm"
+  - package-ecosystem: 'npm'
     directories:
-      - "/packages/debugger-shell"
-      - "/private/helloworld"
+      - '/packages/debugger-shell'
+      - '/private/helloworld'
     schedule:
-      interval: "weekly"
+      interval: 'weekly'
     open-pull-requests-limit: 0
     ignore:
-      - dependency-name: "*"
+      - dependency-name: '*'
 
-  - package-ecosystem: "bundler"
-    directory: "/private/helloworld"
+  - package-ecosystem: 'bundler'
+    directory: '/private/helloworld'
     schedule:
-      interval: "weekly"
+      interval: 'weekly'
     open-pull-requests-limit: 0
     ignore:
-      - dependency-name: "*"
+      - dependency-name: '*'
 
-  - package-ecosystem: "github-actions"
-    directory: "/"
+  - package-ecosystem: 'github-actions'
+    directory: '/'
     cooldown:
       default-days: 7
     schedule:
-      interval: "weekly"
-      time: "05:00"
-      timezone: "America/Los_Angeles"
+      interval: 'weekly'
+      time: '05:00'
+      timezone: 'America/Los_Angeles'
     groups:
       github-actions:
         patterns:
-          - "*"
+          - '*'
       security-updates:
         applies-to: security-updates
         patterns:
-          - "*"
+          - '*'
     open-pull-requests-limit: 1
     commit-message:
-      prefix: "ci"
-      include: "scope"
+      prefix: 'ci'
+      include: 'scope'

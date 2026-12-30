@@ -10,10 +10,9 @@ package com.facebook.react.packagerconnection
 import android.os.Handler
 import android.os.Looper
 import com.facebook.common.logging.FLog
+import com.facebook.react.devsupport.inspector.DevSupportHttpClient
 import java.io.IOException
 import java.nio.channels.ClosedChannelException
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -40,12 +39,7 @@ public class ReconnectingWebSocket(
   }
 
   private val handler = Handler(Looper.getMainLooper())
-  private val okHttpClient: OkHttpClient =
-      OkHttpClient.Builder()
-          .connectTimeout(10, TimeUnit.SECONDS)
-          .writeTimeout(10, TimeUnit.SECONDS)
-          .readTimeout(0, TimeUnit.MINUTES) // Disable timeouts for read
-          .build()
+  private val okHttpClient = DevSupportHttpClient.websocketClient
   private var closed = false
   private var suppressConnectionErrors = false
   private var webSocket: WebSocket? = null
@@ -65,11 +59,17 @@ public class ReconnectingWebSocket(
     }
   }
 
-  private fun reconnect() {
+  private fun reconnect(detail: String? = null, cause: Throwable? = null) {
     check(!closed) { "Can't reconnect closed client" }
 
     if (!suppressConnectionErrors) {
-      FLog.w(TAG, "Couldn't connect to \"$url\", will silently retry")
+      val suffix = if (detail == null) "" else " ($detail)"
+      val message = "Couldn't connect to \"$url\"$suffix, will silently retry"
+      if (cause == null) {
+        FLog.w(TAG, message)
+      } else {
+        FLog.w(TAG, message, cause)
+      }
       suppressConnectionErrors = true
     }
 
@@ -113,7 +113,10 @@ public class ReconnectingWebSocket(
     }
     if (!closed) {
       connectionCallback?.onDisconnected()
-      reconnect()
+      // `t` distinguishes a rejected upgrade from never reaching the server: okhttp
+      // reports the former as `Expected HTTP 101 response but was '<code> <message>'`,
+      // so `response` carries nothing extra worth reading off it here.
+      reconnect(cause = t)
     }
   }
 
@@ -132,7 +135,7 @@ public class ReconnectingWebSocket(
     this.webSocket = null
     if (!closed) {
       connectionCallback?.onDisconnected()
-      reconnect()
+      reconnect("closed by peer with code $code: \"$reason\"")
     }
   }
 

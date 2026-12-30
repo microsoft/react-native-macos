@@ -37,15 +37,14 @@ using namespace facebook::react;
   // hence we wrap a value into `optional` to workaround it.
   std::optional<SurfaceHandler> _surfaceHandler;
 
-  // Protects Surface's start and stop processes.
-  // Even though SurfaceHandler is tread-safe, it will crash if we try to stop a surface that is not running.
-  // To make the API easy to use, we check the status of the surface before calling `start` or `stop`,
-  // and we need this mutex to prevent races.
   std::mutex _surfaceMutex;
+  BOOL _startPending;
 
   // Can be accessed from the main thread only.
   RCTSurfaceView *_Nullable _view;
+#if !TARGET_OS_TV
   RCTSurfaceTouchHandler *_Nullable _touchHandler;
+#endif
 }
 
 @synthesize delegate = _delegate;
@@ -57,7 +56,7 @@ using namespace facebook::react;
   if (self = [super init]) {
     _surfacePresenter = surfacePresenter;
 
-    _surfaceHandler = SurfaceHandler{RCTStringFromNSString(moduleName), getNextRootViewTag()};
+    _surfaceHandler.emplace(RCTStringFromNSString(moduleName), getNextRootViewTag());
     _surfaceHandler->setProps(convertIdToFollyDynamic(initialProperties));
 
     [_surfacePresenter registerSurface:self];
@@ -93,29 +92,44 @@ using namespace facebook::react;
 
 - (void)start
 {
-  std::lock_guard<std::mutex> lock(_surfaceMutex);
+  {
+    std::lock_guard<std::mutex> lock(_surfaceMutex);
 
-  if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
-    return;
+    if (_startPending || _surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
+      return;
+    }
+
+    _startPending = YES;
   }
 
-  // We need to register a root view component here synchronously because right after
-  // we start a surface, it can initiate an update that can query the root component.
   RCTExecuteOnMainQueue(^{
-    [self->_surfacePresenter.mountingManager attachSurfaceToView:self.view
-                                                       surfaceId:self->_surfaceHandler->getSurfaceId()];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+    {
+      std::lock_guard<std::mutex> lock(self->_surfaceMutex);
+
+      if (!self->_startPending || self->_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
+        self->_startPending = NO;
+        return;
+      }
+
+      // We need to register a root view component here synchronously because right after
+      // we start a surface, it can initiate an update that can query the root component.
+      [self->_surfacePresenter.mountingManager attachSurfaceToView:self.view
+                                                         surfaceId:self->_surfaceHandler->getSurfaceId()];
       self->_surfaceHandler->start();
-      [self _propagateStageChange];
+      self->_startPending = NO;
 
       [self->_surfacePresenter setupAnimationDriverWithSurfaceHandler:*self->_surfaceHandler];
-    });
+    }
+
+    [self _propagateStageChange];
   });
 }
 
 - (void)stop
 {
   std::lock_guard<std::mutex> lock(_surfaceMutex);
+
+  _startPending = NO;
 
   if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Running) {
     return;
@@ -146,8 +160,10 @@ using namespace facebook::react;
   if (!_view) {
     _view = [[RCTSurfaceView alloc] initWithSurface:self];
     [self _updateLayoutContext];
+#if !TARGET_OS_TV
     _touchHandler = [RCTSurfaceTouchHandler new];
     [_touchHandler attachToView:_view];
+#endif
   }
 
   return _view;
@@ -212,6 +228,7 @@ using namespace facebook::react;
   if (!isnan(viewportOffset.x) && !isnan(viewportOffset.y)) {
     layoutContext.viewportOffset = RCTPointFromCGPoint(viewportOffset);
   }
+  layoutContext.viewportSize = layoutConstraints.maximumSize;
 
   _surfaceHandler->constraintLayout(layoutConstraints, layoutContext);
 }
@@ -233,6 +250,8 @@ using namespace facebook::react;
 
   layoutConstraints.minimumSize = RCTSizeFromCGSize(minimumSize);
   layoutConstraints.maximumSize = RCTSizeFromCGSize(maximumSize);
+
+  layoutContext.viewportSize = layoutConstraints.maximumSize;
 
   return RCTCGSizeFromSize(_surfaceHandler->measure(layoutConstraints, layoutContext));
 }
@@ -281,17 +300,6 @@ using namespace facebook::react;
 - (const SurfaceHandler &)surfaceHandler;
 {
   return *_surfaceHandler;
-}
-
-#pragma mark - Deprecated
-
-- (instancetype)initWithBridge:(RCTBridge *)bridge
-                    moduleName:(NSString *)moduleName
-             initialProperties:(NSDictionary *)initialProperties
-{
-  return [self initWithSurfacePresenter:bridge.surfacePresenter
-                             moduleName:moduleName
-                      initialProperties:initialProperties];
 }
 
 - (NSNumber *)rootViewTag

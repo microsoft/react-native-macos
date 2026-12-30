@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <cmath>
 #include <string_view>
 
@@ -67,6 +69,8 @@ class CSSTokenizer {
         } else {
           return consumeDelim();
         }
+      default:
+        break;
     }
 
     if (isDigit(nextChar)) {

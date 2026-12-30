@@ -13,7 +13,7 @@
 // [macOS
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {PasteEvent} from 'react-native/Libraries/Components/TextInput/TextInput.flow';
+import type {PasteEvent} from 'react-native';
 
 import ExampleTextInput from '../TextInput/ExampleTextInput';
 import React from 'react';

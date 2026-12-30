@@ -11,17 +11,17 @@
 'use strict';
 
 const {ParserError} = require('./errors');
-const path = require('path');
+const path = require('node:path');
 
 export type TypeDeclarationMap = {[declarationName: string]: $FlowFixMe};
 
 export type TypeResolutionStatus =
-  | $ReadOnly<{
+  | Readonly<{
       type: 'alias' | 'enum',
       successful: true,
       name: string,
     }>
-  | $ReadOnly<{
+  | Readonly<{
       successful: false,
     }>;
 
@@ -34,10 +34,10 @@ function extractNativeModuleName(filename: string): string {
 export type ParserErrorCapturer = <T>(fn: () => T) => ?T;
 
 // $FlowFixMe[unclear-type] there's no flowtype for ASTs
-export type PropAST = Object;
+export type PropAST = any;
 
 // $FlowFixMe[unclear-type] there's no flowtype for ASTs
-export type ASTNode = Object;
+export type ASTNode = any;
 
 function createParserErrorCapturer(): [
   Array<ParserError>,
@@ -66,7 +66,7 @@ function createParserErrorCapturer(): [
 function verifyPlatforms(
   hasteModuleName: string,
   moduleName: string,
-): $ReadOnly<{
+): Readonly<{
   cxxOnly: boolean,
   excludedPlatforms: Array<'iOS' | 'android'>,
 }> {
@@ -177,22 +177,18 @@ function isModuleRegistryCall(node: $FlowFixMe): boolean {
   }
 
   const memberExpression = callExpression.callee;
-  if (
-    !(
-      memberExpression.object.type === 'Identifier' &&
-      memberExpression.object.name === 'TurboModuleRegistry'
-    )
-  ) {
+  if (!(
+    memberExpression.object.type === 'Identifier' &&
+    memberExpression.object.name === 'TurboModuleRegistry'
+  )) {
     return false;
   }
 
-  if (
-    !(
-      memberExpression.property.type === 'Identifier' &&
-      (memberExpression.property.name === 'get' ||
-        memberExpression.property.name === 'getEnforcing')
-    )
-  ) {
+  if (!(
+    memberExpression.property.type === 'Identifier' &&
+    (memberExpression.property.name === 'get' ||
+      memberExpression.property.name === 'getEnforcing')
+  )) {
     return false;
   }
 

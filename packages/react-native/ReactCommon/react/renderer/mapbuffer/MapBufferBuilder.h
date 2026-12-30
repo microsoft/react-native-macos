@@ -7,8 +7,12 @@
 
 #pragma once
 
-#include <react/debug/react_native_assert.h>
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
+#include <cstdint>
+#include <string>
 #include <vector>
+
 #include "MapBuffer.h"
 
 namespace facebook::react {
@@ -38,6 +42,10 @@ class MapBufferBuilder {
   void putMapBuffer(MapBuffer::Key key, const MapBuffer &map);
 
   void putMapBufferList(MapBuffer::Key key, const std::vector<MapBuffer> &mapBufferList);
+
+  void putIntBuffer(MapBuffer::Key key, const std::vector<int32_t> &value);
+
+  void putDoubleBuffer(MapBuffer::Key key, const std::vector<double> &value);
 
   MapBuffer build();
 

@@ -7,7 +7,8 @@
 
 #pragma once
 
-#include "ExecutionContextManager.h"
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include "HostCommand.h"
 #include "InspectorInterfaces.h"
 #include "InstanceTarget.h"
@@ -16,11 +17,17 @@
 #include "ScopedExecutor.h"
 #include "WeakList.h"
 
+#include <functional>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 
+#include <jsinspector-modern/tracing/FrameTimingSequence.h>
+#include <jsinspector-modern/tracing/HostTracingProfile.h>
+#include <jsinspector-modern/tracing/TraceRecordingState.h>
+#include <jsinspector-modern/tracing/TracingCategory.h>
 #include <jsinspector-modern/tracing/TracingMode.h>
-#include <jsinspector-modern/tracing/TracingState.h>
 
 #ifndef JSINSPECTOR_EXPORT
 #ifdef _MSC_VER
@@ -36,6 +43,7 @@
 
 namespace facebook::react::jsinspector_modern {
 
+class ExecutionContextManager;
 class HostTargetSession;
 class HostAgent;
 class HostTracingAgent;
@@ -51,6 +59,36 @@ struct HostTargetMetadata {
   std::optional<std::string> integrationName;
   std::optional<std::string> platform{};
   std::optional<std::string> reactNativeVersion{};
+};
+
+/**
+ * Receives any performance-related events from a HostTarget: could be Tracing, Performance Monitor, etc.
+ */
+class HostTargetTracingDelegate {
+ public:
+  HostTargetTracingDelegate() = default;
+  virtual ~HostTargetTracingDelegate() = default;
+
+  /**
+   * Fired when the corresponding HostTarget started recording a tracing session.
+   * The tracing state is expected to be initialized at this point and the delegate should be able to record events
+   * through HostTarget.
+   */
+  virtual void onTracingStarted(tracing::Mode /* tracingMode */, bool /* screenshotsCategoryEnabled */) {}
+
+  /**
+   * Fired when the corresponding HostTarget is about to end recording a tracing session.
+   * The tracing state is expected to be still initialized during the call and the delegate should be able to record
+   * events through HostTarget.
+   *
+   * Any attempts to record events after this callback is finished will fail.
+   */
+  virtual void onTracingStopped() {}
+
+  HostTargetTracingDelegate(const HostTargetTracingDelegate &) = delete;
+  HostTargetTracingDelegate(HostTargetTracingDelegate &&) = delete;
+  HostTargetTracingDelegate &operator=(const HostTargetTracingDelegate &) = delete;
+  HostTargetTracingDelegate &operator=(HostTargetTracingDelegate &&) = delete;
 };
 
 /**
@@ -97,6 +135,32 @@ class HostTargetDelegate : public LoadNetworkResourceDelegate {
     inline bool operator==(const OverlaySetPausedInDebuggerMessageRequest &rhs) const
     {
       return message == rhs.message;
+    }
+  };
+
+  struct PageCaptureScreenshotRequest {
+    /**
+     * Image compression format. Defaults to "png".
+     * Allowed values: "jpeg", "png", "webp".
+     */
+    std::optional<std::string> format;
+
+    /**
+     * Compression quality from range [0..100] (jpeg only).
+     */
+    std::optional<int> quality;
+  };
+
+  struct SetEmulatedMediaRequest {
+    /**
+     * The color scheme to emulate: "light", "dark", or "" (reset to system
+     * default).
+     */
+    std::string colorScheme;
+
+    inline bool operator==(const SetEmulatedMediaRequest &rhs) const
+    {
+      return colorScheme == rhs.colorScheme;
     }
   };
 
@@ -148,16 +212,34 @@ class HostTargetDelegate : public LoadNetworkResourceDelegate {
   }
 
   /**
-   * [Experimental] Will be called at the CDP session initialization to get the
-   * trace recording that may have been stashed by the Host from the previous
-   * background session.
-   *
-   * \return the trace recording state if there is one that needs to be
-   * displayed, otherwise std::nullopt.
+   * Called when the debugger requests a screenshot of the current page via
+   * @cdp Page.captureScreenshot. The delegate should capture the current
+   * view, encode it to the requested format, and return base64-encoded
+   * image data. Return std::nullopt on failure.
    */
-  virtual std::optional<tracing::TraceRecordingState> unstable_getTraceRecordingThatWillBeEmittedOnInitialization()
+  virtual std::optional<std::string> captureScreenshot(const PageCaptureScreenshotRequest & /*request*/)
   {
     return std::nullopt;
+  }
+
+  /**
+   * Called when the debugger requests an emulated media override via
+   * @cdp Emulation.setEmulatedMedia. Currently only supports the
+   * prefers-color-scheme media feature.
+   *
+   * \returns true if the override was applied successfully.
+   */
+  virtual bool onSetEmulatedMedia(const SetEmulatedMediaRequest & /*request*/)
+  {
+    return false;
+  }
+
+  /**
+   * An optional delegate that will be used by HostTarget to notify about tracing-related events.
+   */
+  virtual HostTargetTracingDelegate *getTracingDelegate()
+  {
+    return nullptr;
   }
 };
 
@@ -172,13 +254,6 @@ class HostTargetController final {
   HostTargetDelegate &getDelegate();
 
   bool hasInstance() const;
-
-  /**
-   * [Experimental] Install a runtime binding subscribing to new Performance
-   * Issues, which we broadcast to the V2 Perf Monitor overlay via
-   * \ref HostTargetDelegate::unstable_onPerfIssueAdded.
-   */
-  void installPerfIssuesBinding();
 
   /**
    * Increments the target's pause overlay counter. The counter represents the
@@ -203,14 +278,22 @@ class HostTargetController final {
    * Starts trace recording for this HostTarget.
    *
    * \param mode In which mode to start the trace recording.
+   * \param enabledCategories The set of categories to enable.
+   *
    * \return false if already tracing, true otherwise.
    */
-  bool startTracing(tracing::Mode mode);
+  bool startTracing(tracing::Mode mode, std::set<tracing::Category> enabledCategories);
 
   /**
    * Stops previously started trace recording.
    */
-  tracing::TraceRecordingState stopTracing();
+  tracing::HostTracingProfile stopTracing();
+
+  /**
+   * If there is a stashed background trace, emit it to all eligible sessions.
+   * \return true if an eligible session is found (even if there was no stashed background trace).
+   */
+  bool maybeEmitStashedBackgroundTrace();
 
  private:
   HostTarget &target_;
@@ -226,12 +309,15 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
  public:
   /**
    * Constructs a new HostTarget.
+   *
    * \param delegate The HostTargetDelegate that will
    * receive events from this HostTarget. The caller is responsible for ensuring
    * that the HostTargetDelegate outlives this object.
+   *
    * \param executor An executor that may be used to call methods on this
    * HostTarget while it exists. \c create additionally guarantees that the
    * executor will not be called after the HostTarget is destroyed.
+   *
    * \note Copies of the provided executor may be destroyed on arbitrary
    * threads, including after the HostTarget is destroyed. Callers must ensure
    * that such destructor calls are safe - e.g. if using a lambda as the
@@ -279,6 +365,7 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
    */
   void sendCommand(HostCommand command);
 
+#pragma region Tracing
   /**
    * Creates a new HostTracingAgent.
    * This Agent is not owned by the HostTarget. The Agent will be destroyed at
@@ -292,38 +379,38 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
    * Starts trace recording for this HostTarget.
    *
    * \param mode In which mode to start the trace recording.
+   * \param enabledCategories The set of categories to enable.
+   *
    * \return false if already tracing, true otherwise.
    */
-  bool startTracing(tracing::Mode mode);
+  bool startTracing(tracing::Mode mode, std::set<tracing::Category> enabledCategories);
 
   /**
    * Stops previously started trace recording.
    */
-  tracing::TraceRecordingState stopTracing();
+  tracing::HostTracingProfile stopTracing();
 
   /**
-   * Returns the state of the background trace, running, stopped, or disabled
+   * Stops previously started trace recording and:
+   *  - If there is an active CDP session with ReactNativeApplication domain
+   *    enabled, emits the trace and returns true.
+   *  - Otherwise, stashes the captured trace, that will be emitted when a CDP
+   *    session enables ReactNativeApplication. Returns false.
    */
-  tracing::TracingState tracingState() const;
+  bool stopAndMaybeEmitBackgroundTrace();
 
   /**
-   * Returns whether there is an active session with the Fusebox client, i.e.
-   * with Chrome DevTools Frontend fork for React Native.
+   * An endpoint for the Host to report frame timings that will be recorded if and only if there is currently an active
+   * tracing session.
    */
-  bool hasActiveSessionWithFuseboxClient() const;
-
-  /**
-   * Emits the trace recording for the first active session with the Fusebox
-   * client.
-   *
-   * @see \c hasActiveFrontendSession
-   */
-  void emitTraceRecordingForFirstFuseboxClient(tracing::TraceRecordingState traceRecording) const;
+  void recordFrameTimings(tracing::FrameTimingSequence frameTimingSequence);
+#pragma endregion
 
  private:
   /**
    * Constructs a new HostTarget.
    * The caller must call setExecutor immediately afterwards.
+   *
    * \param delegate The HostTargetDelegate that will
    * receive events from this HostTarget. The caller is responsible for ensuring
    * that the HostTargetDelegate outlives this object.
@@ -342,6 +429,7 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
   std::unique_ptr<PerfMonitorUpdateHandler> perfMonitorUpdateHandler_;
   std::unique_ptr<HostRuntimeBinding> perfMetricsBinding_;
 
+#pragma region Tracing
   /**
    * Current pending trace recording, which encapsulates the configuration of
    * the tracing session and the state.
@@ -349,6 +437,19 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
    * Should only be allocated when there is an active tracing session.
    */
   std::unique_ptr<HostTargetTraceRecording> traceRecording_{nullptr};
+  /**
+   * Previously recorded HostTracingProfile that will be emitted when CDP session is created
+   * and enables ReactNativeApplication. Once emitted, the value will be cleared.
+   */
+  std::optional<tracing::HostTracingProfile> stashedTracingProfile_;
+  /**
+   * Protects the state inside traceRecording_.
+   *
+   * Calls to tracing subsystem could happen from different threads, depending on the mode (Background or CDP) and
+   * the method: the Host could report frame timings from any arbitrary thread.
+   */
+  std::mutex tracingMutex_;
+#pragma endregion
 
   inline HostTargetDelegate &getDelegate()
   {
@@ -366,6 +467,12 @@ class JSINSPECTOR_EXPORT HostTarget : public EnableExecutorFromThis<HostTarget> 
    * \ref HostTargetDelegate::unstable_onPerfMonitorUpdate.
    */
   void installPerfIssuesBinding();
+
+  /**
+   * If there is a stashed background trace, emit it to the first eligible session.
+   * \return true if an eligible session is found (even if there was no stashed background trace).
+   */
+  bool maybeEmitStashedBackgroundTrace();
 
   // Necessary to allow HostAgent to access HostTarget's internals in a
   // controlled way (i.e. only HostTargetController gets friend access, while

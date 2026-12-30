@@ -7,8 +7,11 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <memory>
 
+#include <React/Debug.h>
 #include <react/renderer/attributedstring/AttributedString.h>
 
 namespace facebook::react {
@@ -34,6 +37,7 @@ class AttributedStringBox final {
    * Custom explicit constructors.
    */
   explicit AttributedStringBox(const AttributedString &value);
+  explicit AttributedStringBox(AttributedString &&value);
   explicit AttributedStringBox(std::shared_ptr<void> opaquePointer);
 
   /*
@@ -58,7 +62,6 @@ class AttributedStringBox final {
 };
 
 bool operator==(const AttributedStringBox &lhs, const AttributedStringBox &rhs);
-bool operator!=(const AttributedStringBox &lhs, const AttributedStringBox &rhs);
 
 } // namespace facebook::react
 
@@ -71,6 +74,9 @@ struct std::hash<facebook::react::AttributedStringBox> {
         return std::hash<facebook::react::AttributedString>()(attributedStringBox.getValue());
       case facebook::react::AttributedStringBox::Mode::OpaquePointer:
         return std::hash<std::shared_ptr<void>>()(attributedStringBox.getOpaquePointer());
+      default:
+        react_native_assert(false && "Invalid AttributedStringBox::Mode");
+        return 0;
     }
   }
 };

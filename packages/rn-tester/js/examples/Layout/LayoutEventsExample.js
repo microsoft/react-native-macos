@@ -11,22 +11,19 @@
 'use strict';
 
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
-import type {
-  ViewLayout,
-  ViewLayoutEvent,
-} from 'react-native/Libraries/Components/View/ViewPropTypes';
+import type {LayoutChangeEvent, LayoutRectangle} from 'react-native';
 
 import RNTesterText from '../../components/RNTesterText';
-import React from 'react';
+import * as React from 'react';
 import {Image, LayoutAnimation, Platform, StyleSheet, View} from 'react-native'; // [macOS]
 
-type Props = $ReadOnly<{}>;
+type Props = Readonly<{}>;
 type State = {
   containerStyle?: {width: number},
   extraText?: string,
-  imageLayout?: ViewLayout,
-  textLayout?: ViewLayout,
-  viewLayout?: ViewLayout,
+  imageLayout?: LayoutRectangle,
+  textLayout?: LayoutRectangle,
+  viewLayout?: LayoutRectangle,
   viewStyle: {margin: number},
   ...
 };
@@ -66,17 +63,17 @@ class LayoutEventExample extends React.Component<Props, State> {
     this.setState({containerStyle: {width: 280}});
   };
 
-  onViewLayout = (e: ViewLayoutEvent) => {
+  onViewLayout = (e: LayoutChangeEvent) => {
     console.log('received view layout event\n', e.nativeEvent);
     this.setState({viewLayout: e.nativeEvent.layout});
   };
 
-  onTextLayout = (e: ViewLayoutEvent) => {
+  onTextLayout = (e: LayoutChangeEvent) => {
     console.log('received text layout event\n', e.nativeEvent);
     this.setState({textLayout: e.nativeEvent.layout});
   };
 
-  onImageLayout = (e: ViewLayoutEvent) => {
+  onImageLayout = (e: LayoutChangeEvent) => {
     console.log('received image layout event\n', e.nativeEvent);
     this.setState({imageLayout: e.nativeEvent.layout});
   };
@@ -161,7 +158,7 @@ const styles = StyleSheet.create({
 exports.title = 'Layout Events';
 exports.category = 'UI';
 exports.description = ('Examples that show how Layout events can be used to ' +
-  'measure view size and position.': string);
+  'measure view size and position.') as string;
 exports.examples = [
   {
     title: 'LayoutEventExample',

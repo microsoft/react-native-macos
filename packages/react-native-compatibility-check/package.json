@@ -1,15 +1,14 @@
 {
   "name": "@react-native/compatibility-check",
-  "version": "0.83.0-main",
-  "private": true,
+  "version": "0.87.0-main",
   "description": "Check a React Native app's boundary between JS and Native for incompatibilities",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/facebook/react-native.git",
+    "url": "git+https://github.com/react/react-native.git",
     "directory": "packages/react-native-compatibility-check"
   },
-  "homepage": "https://github.com/facebook/react-native/tree/HEAD/packages/react-native-compatibility-check#readme",
+  "homepage": "https://github.com/react/react-native/tree/HEAD/packages/react-native-compatibility-check#readme",
   "keywords": [
     "boundary",
     "crashes",
@@ -18,22 +17,32 @@
     "tools",
     "react-native"
   ],
-  "bugs": "https://github.com/facebook/react-native/issues",
+  "bugs": "https://github.com/react/react-native/issues",
   "engines": {
-    "node": ">= 20.19.4"
+    "node": "^22.13.0 || ^24.3.0 || >= 26.0.0"
   },
   "exports": {
     ".": "./src/index.js",
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.js",
+      "./package.json": "./package.json"
+    }
+  },
   "files": [
     "dist"
   ],
+  "scripts": {
+    "prepack": "node ../../scripts/build/prepack.js"
+  },
   "dependencies": {
     "@react-native/codegen": "workspace:*"
   },
   "devDependencies": {
-    "flow-remove-types": "^2.237.2",
+    "flow-remove-types": "^2.336.0",
     "rimraf": "^3.0.2"
-  }
+  },
+  "private": true
 }

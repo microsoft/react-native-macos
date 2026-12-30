@@ -8,8 +8,9 @@
  */
 
 import * as React from 'react';
+import {useState} from 'react';
 import {
-  SafeAreaView,
+  type SafeAreaInsets,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -20,16 +21,30 @@ import {
 
 function App(): React.ReactNode {
   const isDarkMode = useColorScheme() === 'dark';
+  const [insets, setInsets] = useState<SafeAreaInsets | null>(null);
 
   return (
-    <SafeAreaView>
+    <View
+      style={
+        insets && {
+          paddingTop: insets.top,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+        }
+      }
+      experimental_onSafeAreaInsetsChange={event =>
+        setInsets(event.nativeEvent.insets)
+      }>
       <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
       <ScrollView contentInsetAdjustmentBehavior="automatic">
         <View>
-          <Text style={styles.title}>Hello, World!</Text>
+          <Text style={[styles.title, {color: isDarkMode ? 'white' : 'black'}]}>
+            Hello, World!
+          </Text>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

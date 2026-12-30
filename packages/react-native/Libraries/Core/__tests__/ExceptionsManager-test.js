@@ -14,8 +14,8 @@ import type {ExceptionData} from '../NativeExceptionsManager';
 
 const ExceptionsManager = require('../ExceptionsManager').default;
 const ReactFiberErrorDialog = require('../ReactFiberErrorDialog').default;
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const capturedErrorDefaults = {
   componentName: 'A',
@@ -38,7 +38,7 @@ describe('checkVersion', () => {
   });
 });
 
-function setDevelopmentModeForTests(dev: mixed) {
+function setDevelopmentModeForTests(dev: unknown) {
   let originalDev;
 
   beforeAll(() => {
@@ -1076,7 +1076,7 @@ function runExceptionsManagerTests() {
     });
   });
 }
-const linesByFile = new Map<string, $ReadOnlyArray<string>>();
+const linesByFile = new Map<string, ReadonlyArray<string>>();
 
 function getLineFromFrame({lineNumber /* 1-based */, file}: $FlowFixMe) {
   if (file == null) {

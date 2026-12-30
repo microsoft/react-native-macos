@@ -7,11 +7,13 @@
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <limits>
 
+#include <React/Graphics.h>
+#include <React/Utils.h>
 #include <react/renderer/core/LayoutPrimitives.h>
-#include <react/renderer/graphics/Size.h>
-#include <react/utils/hash_combine.h>
 
 namespace facebook::react {
 
@@ -34,11 +36,6 @@ inline bool operator==(const LayoutConstraints &lhs, const LayoutConstraints &rh
 {
   return std::tie(lhs.minimumSize, lhs.maximumSize, lhs.layoutDirection) ==
       std::tie(rhs.minimumSize, rhs.maximumSize, rhs.layoutDirection);
-}
-
-inline bool operator!=(const LayoutConstraints &lhs, const LayoutConstraints &rhs)
-{
-  return !(lhs == rhs);
 }
 
 } // namespace facebook::react

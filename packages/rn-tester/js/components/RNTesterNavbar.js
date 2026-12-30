@@ -57,7 +57,7 @@ const ComponentTab = ({
   isComponentActive,
   handleNavBarPress,
   theme,
-}: $ReadOnly<{
+}: Readonly<{
   handleNavBarPress: NavBarOnPressHandler,
   isComponentActive: boolean,
   theme: RNTesterTheme,
@@ -78,7 +78,7 @@ const PlaygroundTab = ({
   isComponentActive,
   handleNavBarPress,
   theme,
-}: $ReadOnly<{
+}: Readonly<{
   handleNavBarPress: NavBarOnPressHandler,
   isComponentActive: boolean,
   theme: RNTesterTheme,
@@ -99,7 +99,7 @@ const APITab = ({
   isAPIActive,
   handleNavBarPress,
   theme,
-}: $ReadOnly<{
+}: Readonly<{
   handleNavBarPress: NavBarOnPressHandler,
   isAPIActive: boolean,
   theme: RNTesterTheme,
@@ -116,7 +116,7 @@ const APITab = ({
   />
 );
 
-type Props = $ReadOnly<{
+type Props = Readonly<{
   handleNavBarPress: NavBarOnPressHandler,
   screen: string,
   isExamplePageOpen: boolean,
@@ -141,13 +141,13 @@ const RNTesterNavbar = ({
           handleNavBarPress={handleNavBarPress}
           theme={theme}
         />
-        <PlaygroundTab
-          isComponentActive={isPlaygroundActive}
+        <APITab
+          isAPIActive={isAPIActive}
           handleNavBarPress={handleNavBarPress}
           theme={theme}
         />
-        <APITab
-          isAPIActive={isAPIActive}
+        <PlaygroundTab
+          isComponentActive={isPlaygroundActive}
           handleNavBarPress={handleNavBarPress}
           theme={theme}
         />

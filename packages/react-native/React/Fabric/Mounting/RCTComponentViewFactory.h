@@ -7,10 +7,10 @@
 
 #import <React/RCTUIKit.h> // [macOS]
 
+#import <React/ComponentRegistry.h>
 #import <React/RCTComponentViewDescriptor.h>
 #import <React/RCTComponentViewProtocol.h>
 #import <jsi/jsi.h>
-#import <react/renderer/componentregistry/ComponentDescriptorRegistry.h>
 
 NS_ASSUME_NONNULL_BEGIN
 

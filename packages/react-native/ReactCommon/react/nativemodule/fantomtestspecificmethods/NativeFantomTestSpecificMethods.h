@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/PrivateGuard.h>
+
 #include <FBReactNativeSpec/FBReactNativeSpecJSI.h>
 
 namespace facebook::react {
@@ -20,6 +22,8 @@ class NativeFantomTestSpecificMethods : public NativeFantomTestSpecificMethodsCx
   void registerForcedCloneCommitHook(jsi::Runtime &runtime);
 
   void takeFunctionAndNoop(jsi::Runtime &runtime, jsi::Function callback);
+
+  void setRootNodeSize(jsi::Runtime &runtime, int surfaceId, float width, float height);
 
  private:
   std::shared_ptr<FantomForcedCloneCommitHook> fantomForcedCloneCommitHook_{};

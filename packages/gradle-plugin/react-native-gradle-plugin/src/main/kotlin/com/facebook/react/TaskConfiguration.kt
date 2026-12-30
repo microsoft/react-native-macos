@@ -10,10 +10,10 @@ package com.facebook.react
 import com.android.build.api.variant.Variant
 import com.facebook.react.tasks.BundleHermesCTask
 import com.facebook.react.utils.BackwardCompatUtils.showJSCRemovalMessage
-import com.facebook.react.utils.KotlinStdlibCompatUtils.capitalizeCompat
 import com.facebook.react.utils.NdkConfiguratorUtils.configureJsEnginePackagingOptions
 import com.facebook.react.utils.NdkConfiguratorUtils.configureNewArchPackagingOptions
 import com.facebook.react.utils.ProjectUtils.isHermesEnabled
+import com.facebook.react.utils.ProjectUtils.shouldResetMetroCacheBeforeBundling
 import com.facebook.react.utils.ProjectUtils.useThirdPartyJSC
 import com.facebook.react.utils.detectedCliFile
 import com.facebook.react.utils.detectedEntryFile
@@ -22,7 +22,7 @@ import org.gradle.api.Project
 
 @Suppress("SpreadOperator", "UnstableApiUsage")
 internal fun Project.configureReactTasks(variant: Variant, config: ReactExtension) {
-  val targetName = variant.name.capitalizeCompat()
+  val targetName = variant.name.replaceFirstChar { it.titlecase() }
   val targetPath = variant.name
 
   val buildDir = layout.buildDirectory.get().asFile
@@ -72,6 +72,7 @@ internal fun Project.configureReactTasks(variant: Variant, config: ReactExtensio
           task.cliFile.set(cliFile)
           task.bundleCommand.set(config.bundleCommand)
           task.entryFile.set(detectedEntryFile(config, entryFileEnvVariable))
+          task.resetMetroCacheBeforeBundling.set(project.shouldResetMetroCacheBeforeBundling)
           task.extraPackagerArgs.set(config.extraPackagerArgs)
           task.bundleConfig.set(config.bundleConfig)
           task.bundleAssetName.set(config.bundleAssetName)

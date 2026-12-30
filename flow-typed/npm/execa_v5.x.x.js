@@ -13,12 +13,7 @@
 
 declare module 'execa' {
   declare type StdIoOption =
-    | 'pipe'
-    | 'ipc'
-    | 'ignore'
-    | 'inherit'
-    | stream$Stream
-    | number;
+    'pipe' | 'ipc' | 'ignore' | 'inherit' | stream$Stream | number;
 
   declare type CommonOptions = {
     argv0?: string,
@@ -37,7 +32,7 @@ declare module 'execa' {
     shell?: boolean | string,
     stderr?: ?StdIoOption,
     stdin?: ?StdIoOption,
-    stdio?: 'pipe' | 'ignore' | 'inherit' | $ReadOnlyArray<?StdIoOption>,
+    stdio?: 'pipe' | 'ignore' | 'inherit' | ReadonlyArray<?StdIoOption>,
     stdout?: ?StdIoOption,
     stripEof?: boolean,
     timeout?: number,
@@ -74,8 +69,7 @@ declare module 'execa' {
   };
 
   declare interface ExecaPromise
-    extends Promise<Result>,
-      child_process$ChildProcess {}
+    extends Promise<Result>, child_process$ChildProcess {}
 
   declare interface ExecaError extends ErrnoError {
     stdout: string;
@@ -90,26 +84,26 @@ declare module 'execa' {
   declare interface Execa {
     (
       file: string,
-      args?: $ReadOnlyArray<string>,
-      options?: $ReadOnly<Options>,
+      args?: ReadonlyArray<string>,
+      options?: Readonly<Options>,
     ): ExecaPromise;
-    (file: string, options?: $ReadOnly<Options>): ExecaPromise;
+    (file: string, options?: Readonly<Options>): ExecaPromise;
 
-    command(command: string, options?: $ReadOnly<Options>): ExecaPromise;
-    commandSync(command: string, options?: $ReadOnly<Options>): ExecaPromise;
+    command(command: string, options?: Readonly<Options>): ExecaPromise;
+    commandSync(command: string, options?: Readonly<Options>): ExecaPromise;
 
     node(
       path: string,
-      args?: $ReadOnlyArray<string>,
-      options?: $ReadOnly<Options>,
+      args?: ReadonlyArray<string>,
+      options?: Readonly<Options>,
     ): void;
 
     sync(
       file: string,
-      args?: $ReadOnlyArray<string>,
-      options?: $ReadOnly<SyncOptions>,
+      args?: ReadonlyArray<string>,
+      options?: Readonly<SyncOptions>,
     ): SyncResult;
-    sync(file: string, options?: $ReadOnly<SyncOptions>): SyncResult;
+    sync(file: string, options?: Readonly<SyncOptions>): SyncResult;
   }
 
   declare module.exports: Execa;

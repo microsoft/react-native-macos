@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.UiThreadUtil
-import java.util.WeakHashMap
 
 @Suppress("DEPRECATION")
 public abstract class ViewGroupManager<T : ViewGroup>
@@ -26,8 +25,10 @@ constructor(reactContext: ReactApplicationContext? = null) :
 
   public override fun updateExtraData(root: T, extraData: Any): Unit = Unit
 
-  public override fun addView(parent: T, child: View, index: Int): Unit =
-      parent.addView(child, index)
+  public override fun addView(parent: T, child: View, index: Int) {
+    parent.addView(child, index)
+    HasElevatedDescendantCache.invalidateAncestors(parent)
+  }
 
   /**
    * Convenience method for batching a set of addView calls Note that this adds the views to the
@@ -48,6 +49,7 @@ constructor(reactContext: ReactApplicationContext? = null) :
   public override fun removeViewAt(parent: T, index: Int) {
     UiThreadUtil.assertOnUiThread()
     parent.removeViewAt(index)
+    HasElevatedDescendantCache.invalidateAncestors(parent)
   }
 
   /**
@@ -76,13 +78,4 @@ constructor(reactContext: ReactApplicationContext? = null) :
    * that case, onLayout for this View type must *not* call layout on its children.
    */
   public override fun needsCustomLayoutForChildren(): Boolean = false
-
-  public companion object {
-    private val zIndexHash: WeakHashMap<View, Int> = WeakHashMap()
-
-    @JvmStatic
-    public fun setViewZIndex(view: View, zIndex: Int): Unit = zIndexHash.set(view, zIndex)
-
-    @JvmStatic public fun getViewZIndex(view: View?): Int? = zIndexHash[view]
-  }
 }

@@ -14,6 +14,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.DisplayMetrics
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlagsForTests
 import com.facebook.testutils.shadows.ShadowNativeLoader
 import com.facebook.testutils.shadows.ShadowSoLoader
 import kotlin.math.abs
@@ -36,15 +38,15 @@ class PixelUtilTest {
 
   @Before
   fun setUp() {
+    ReactNativeFeatureFlagsForTests.setUp()
     context = RuntimeEnvironment.getApplication()
-    DisplayMetricsHolder.setWindowDisplayMetrics(null)
     DisplayMetricsHolder.setScreenDisplayMetrics(null)
   }
 
   @After
   fun tearDown() {
-    DisplayMetricsHolder.setWindowDisplayMetrics(null)
     DisplayMetricsHolder.setScreenDisplayMetrics(null)
+    ReactNativeFeatureFlags.dangerouslyReset()
   }
 
   @Test
@@ -57,7 +59,6 @@ class PixelUtilTest {
     displayMetrics.heightPixels = 1920
     displayMetrics.densityDpi = DisplayMetrics.DENSITY_XXHIGH
 
-    DisplayMetricsHolder.setWindowDisplayMetrics(displayMetrics)
     DisplayMetricsHolder.setScreenDisplayMetrics(displayMetrics)
 
     // Test that toPixelFromSP respects fontScale < 1.0
@@ -80,7 +81,6 @@ class PixelUtilTest {
     displayMetrics.heightPixels = 1920
     displayMetrics.densityDpi = DisplayMetrics.DENSITY_XXHIGH
 
-    DisplayMetricsHolder.setWindowDisplayMetrics(displayMetrics)
     DisplayMetricsHolder.setScreenDisplayMetrics(displayMetrics)
 
     // Test that toPixelFromSP respects fontScale > 1.0
@@ -103,7 +103,6 @@ class PixelUtilTest {
     displayMetrics.heightPixels = 1920
     displayMetrics.densityDpi = DisplayMetrics.DENSITY_XXHIGH
 
-    DisplayMetricsHolder.setWindowDisplayMetrics(displayMetrics)
     DisplayMetricsHolder.setScreenDisplayMetrics(displayMetrics)
 
     // Test that maxFontScale limits the scaling
@@ -128,7 +127,6 @@ class PixelUtilTest {
     displayMetrics.heightPixels = 1920
     displayMetrics.densityDpi = DisplayMetrics.DENSITY_XXHIGH
 
-    DisplayMetricsHolder.setWindowDisplayMetrics(displayMetrics)
     DisplayMetricsHolder.setScreenDisplayMetrics(displayMetrics)
 
     // Test that maxFontScale doesn't prevent scaling down

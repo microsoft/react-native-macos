@@ -7,7 +7,13 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
+#include <cstdint>
 #include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
 
 #include <jsi/jsi.h>
 #include <react/renderer/uimanager/PointerHoverTracker.h>
@@ -47,9 +53,7 @@ using PointerHoverTrackerRegistry = std::unordered_map<PointerIdentifier, Pointe
 
 class PointerEventsProcessor final {
  public:
-  static std::shared_ptr<const ShadowNode> getShadowNodeFromEventTarget(
-      jsi::Runtime &runtime,
-      const EventTarget *target);
+  static std::shared_ptr<const ShadowNode> getShadowNodeFromEventTarget(jsi::Runtime &runtime, EventTarget *target);
 
   void interceptPointerEvent(
       const std::shared_ptr<const ShadowNode> &target,

@@ -10,9 +10,8 @@
 
 import type {HostComponent, ViewProps} from 'react-native';
 
-import ReactNative from '../../../react-native/Libraries/Renderer/shims/ReactNative';
 import * as React from 'react';
-import {UIManager, requireNativeComponent} from 'react-native';
+import {UIManager, findNodeHandle, requireNativeComponent} from 'react-native';
 
 type ColorChangedEvent = {
   nativeEvent: {
@@ -25,7 +24,7 @@ type ColorChangedEvent = {
   },
 };
 
-type NativeProps = $ReadOnly<{
+type NativeProps = Readonly<{
   ...ViewProps,
   opacity?: number,
   color?: string,
@@ -42,7 +41,7 @@ export function callNativeMethodToChangeBackgroundColor(
     console.log('viewRef is null');
     return;
   }
-  const reactTag = ReactNative.findNodeHandle<$FlowFixMe>(viewRef);
+  const reactTag = findNodeHandle<MyLegacyViewType>(viewRef);
   if (reactTag == null) {
     console.log('reactTag is null');
     return;
@@ -57,13 +56,13 @@ export function callNativeMethodToChangeBackgroundColor(
 
 export function callNativeMethodToAddOverlays(
   viewRef: React.ElementRef<MyLegacyViewType> | null,
-  overlayColors: $ReadOnlyArray<string>,
+  overlayColors: ReadonlyArray<string>,
 ) {
   if (!viewRef) {
     console.log('viewRef is null');
     return;
   }
-  const reactTag = ReactNative.findNodeHandle<$FlowFixMe>(viewRef);
+  const reactTag = findNodeHandle<MyLegacyViewType>(viewRef);
   if (reactTag == null) {
     console.log('reactTag is null');
     return;
@@ -84,7 +83,7 @@ export function callNativeMethodToRemoveOverlays(
     console.log('viewRef is null');
     return;
   }
-  const reactTag = ReactNative.findNodeHandle<$FlowFixMe>(viewRef);
+  const reactTag = findNodeHandle<MyLegacyViewType>(viewRef);
   if (reactTag == null) {
     console.log('reactTag is null');
     return;
@@ -98,6 +97,6 @@ export function callNativeMethodToRemoveOverlays(
   );
 }
 
-export default (requireNativeComponent(
+export default requireNativeComponent(
   'RNTMyLegacyNativeView',
-): HostComponent<NativeProps>);
+) as HostComponent<NativeProps>;

@@ -13,7 +13,7 @@
 import type {RNTesterModuleExample} from '../../types/RNTesterTypes';
 
 import AnExSet from './AnExSet';
-import React from 'react';
+import * as React from 'react';
 import {
   Animated,
   LayoutAnimation,
@@ -121,7 +121,7 @@ class Circle extends React.Component<any, any> {
         },
       };
     }
-    const animatedStyle: Object = {
+    const animatedStyle: any = {
       shadowOpacity: this.state.pop, // no need for interpolation            (step2d: uncomment)
       transform: [
         {

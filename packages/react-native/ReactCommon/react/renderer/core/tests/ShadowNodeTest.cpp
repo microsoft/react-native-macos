@@ -17,6 +17,29 @@
 
 using namespace facebook::react;
 
+TEST(ShadowNodeTraitsTest, constexprMutation) {
+  static_assert(ShadowNodeTraits{}.get() == ShadowNodeTraits::Trait::None);
+  static_assert(ShadowNodeTraits{}.check(ShadowNodeTraits::Trait::None));
+
+  constexpr auto traits = [] {
+    auto result = ShadowNodeTraits{};
+    result.set(ShadowNodeTraits::Trait::ViewKind);
+    result.set(ShadowNodeTraits::Trait::FormsView);
+    result.unset(ShadowNodeTraits::Trait::ViewKind);
+    return result;
+  }();
+
+  static_assert(traits.get() == ShadowNodeTraits::Trait::FormsView);
+  static_assert(traits.check(ShadowNodeTraits::Trait::FormsView));
+  static_assert(!traits.check(ShadowNodeTraits::Trait::ViewKind));
+
+  auto runtimeTraits = traits;
+  runtimeTraits.set(ShadowNodeTraits::Trait::Hidden);
+  EXPECT_TRUE(runtimeTraits.check(ShadowNodeTraits::Trait::Hidden));
+  runtimeTraits.unset(ShadowNodeTraits::Trait::FormsView);
+  EXPECT_EQ(runtimeTraits.get(), ShadowNodeTraits::Trait::Hidden);
+}
+
 class ShadowNodeTest : public testing::Test {
  protected:
   ShadowNodeTest()
@@ -176,6 +199,18 @@ class ShadowNodeTest : public testing::Test {
   SurfaceId surfaceId_ = 1;
 };
 
+TEST_F(ShadowNodeTest, constexprBaseTraits) {
+  static_assert(
+      ShadowNode::BaseTraits().get() == ShadowNodeTraits::Trait::None);
+
+  constexpr auto traits = TestShadowNode::BaseTraits();
+  static_assert(traits.check(ShadowNodeTraits::Trait::ViewKind));
+  static_assert(traits.check(ShadowNodeTraits::Trait::FormsStackingContext));
+  static_assert(traits.check(ShadowNodeTraits::Trait::FormsView));
+
+  EXPECT_EQ(traits.get(), componentDescriptor_.getTraits().get());
+}
+
 TEST_F(ShadowNodeTest, handleShadowNodeCreation) {
   EXPECT_FALSE(nodeZ_->getSealed());
   EXPECT_STREQ(nodeZ_->getComponentName(), "Test");
@@ -316,7 +351,7 @@ TEST_F(ShadowNodeTest, handleRuntimeReferenceTransferOnClone) {
 TEST_F(ShadowNodeTest, cloneMultiple) {
   auto newProps = std::make_shared<const TestProps>();
   auto newRoot = nodeA_->cloneMultiple(
-      {&nodeA_->getFamily(), &nodeAB_->getFamily()},
+      {nodeA_->getFamilyShared(), nodeAB_->getFamilyShared()},
       [&](const ShadowNode& oldShadowNode, const ShadowNodeFragment& fragment) {
         return oldShadowNode.clone({
             .props = newProps,
@@ -341,4 +376,125 @@ TEST_F(ShadowNodeTest, cloneMultiple) {
   auto newNodeABA = newNodeAB->getChildren()[0];
   EXPECT_EQ(newNodeABA->getTag(), nodeABA_->getTag());
   EXPECT_EQ(newNodeABA.get(), nodeABA_.get());
+}
+
+TEST_F(ShadowNodeTest, cloneMultipleWithSingleFamily) {
+  auto newProps = std::make_shared<const TestProps>();
+  auto newRoot = nodeA_->cloneMultiple(
+      {nodeAB_->getFamilyShared()},
+      [&](const ShadowNode& oldShadowNode, const ShadowNodeFragment& fragment) {
+        return oldShadowNode.clone({
+            .props = newProps,
+            .children = fragment.children,
+            .state = fragment.state,
+        });
+      });
+
+  EXPECT_EQ(newRoot->getTag(), nodeA_->getTag());
+  // The callback is called for each cloned node, so the root props are also
+  // updated
+  EXPECT_EQ(newRoot->getProps(), newProps);
+
+  auto newNodeAA = newRoot->getChildren()[0];
+  EXPECT_EQ(newNodeAA->getTag(), nodeAA_->getTag());
+  EXPECT_EQ(newNodeAA->getProps(), nodeAA_->getProps());
+  // AA was cloned when its parent was cloned as it was shared
+  EXPECT_NE(newNodeAA.get(), nodeAA_.get());
+
+  auto newNodeAB = newRoot->getChildren()[1];
+  EXPECT_EQ(newNodeAB->getTag(), nodeAB_->getTag());
+  EXPECT_EQ(newNodeAB->getProps(), newProps);
+
+  auto newNodeABA = newNodeAB->getChildren()[0];
+  EXPECT_EQ(newNodeABA->getTag(), nodeABA_->getTag());
+  EXPECT_EQ(newNodeABA.get(), nodeABA_.get());
+}
+
+TEST_F(ShadowNodeTest, cloneMultipleReturnsNullptrWhenFamilyHasNoPathToRoot) {
+  auto newProps = std::make_shared<const TestProps>();
+  // nodeZ_ is not part of nodeA_'s tree
+  auto result = nodeA_->cloneMultiple(
+      {nodeZ_->getFamilyShared()},
+      [&](const ShadowNode& oldShadowNode, const ShadowNodeFragment& fragment) {
+        return oldShadowNode.clone({
+            .props = newProps,
+            .children = fragment.children,
+            .state = fragment.state,
+        });
+      });
+
+  // cloneMultiple should return nullptr when the family has no path to the root
+  EXPECT_EQ(result, nullptr);
+}
+
+TEST_F(ShadowNodeTest, cloneMultipleWithMixOfValidAndInvalidFamilies) {
+  auto newProps = std::make_shared<const TestProps>();
+  // nodeAB_ is in the tree, nodeZ_ is not
+  auto result = nodeA_->cloneMultiple(
+      {nodeAB_->getFamilyShared(), nodeZ_->getFamilyShared()},
+      [&](const ShadowNode& oldShadowNode, const ShadowNodeFragment& fragment) {
+        return oldShadowNode.clone({
+            .props = newProps,
+            .children = fragment.children,
+            .state = fragment.state,
+        });
+      });
+
+  // Should still succeed and clone the valid family (nodeAB_)
+  EXPECT_NE(result, nullptr);
+  EXPECT_EQ(result->getTag(), nodeA_->getTag());
+  EXPECT_EQ(result->getProps(), newProps);
+
+  auto newNodeAB = result->getChildren()[1];
+  EXPECT_EQ(newNodeAB->getTag(), nodeAB_->getTag());
+  EXPECT_EQ(newNodeAB->getProps(), newProps);
+}
+
+TEST_F(ShadowNodeTest, cloneMultipleWithEmptyFamilySet) {
+  auto newProps = std::make_shared<const TestProps>();
+  auto result = nodeA_->cloneMultiple(
+      {},
+      [&](const ShadowNode& oldShadowNode, const ShadowNodeFragment& fragment) {
+        return oldShadowNode.clone({
+            .props = newProps,
+            .children = fragment.children,
+            .state = fragment.state,
+        });
+      });
+
+  EXPECT_EQ(result, nullptr);
+}
+
+TEST_F(ShadowNodeTest, cloneTree) {
+  auto newProps = std::make_shared<const TestProps>();
+  auto newRoot = nodeA_->cloneTree(
+      nodeABB_->getFamily(), [&](const ShadowNode& oldShadowNode) {
+        return oldShadowNode.clone({.props = newProps});
+      });
+
+  EXPECT_EQ(newRoot->getTag(), nodeA_->getTag());
+  EXPECT_NE(newRoot.get(), nodeA_.get());
+  EXPECT_EQ(newRoot->getChildren().size(), 3);
+  EXPECT_EQ(newRoot->getChildren()[0]->getTag(), nodeAA_->getTag());
+  EXPECT_EQ(newRoot->getChildren()[0]->getProps(), nodeAA_->getProps());
+  EXPECT_EQ(newRoot->getChildren()[2]->getTag(), nodeAC_->getTag());
+  EXPECT_EQ(newRoot->getChildren()[2]->getProps(), nodeAC_->getProps());
+
+  auto newNodeAB = newRoot->getChildren()[1];
+  EXPECT_EQ(newNodeAB->getTag(), nodeAB_->getTag());
+  EXPECT_NE(newNodeAB.get(), nodeAB_.get());
+  EXPECT_EQ(newNodeAB->getChildren().size(), 2);
+  EXPECT_EQ(newNodeAB->getChildren()[0]->getTag(), nodeABA_->getTag());
+  EXPECT_EQ(newNodeAB->getChildren()[0]->getProps(), nodeABA_->getProps());
+
+  auto newNodeABB = newNodeAB->getChildren()[1];
+  EXPECT_EQ(newNodeABB->getTag(), nodeABB_->getTag());
+  EXPECT_NE(newNodeABB.get(), nodeABB_.get());
+  EXPECT_EQ(newNodeABB->getProps(), newProps);
+
+  // The original tree is left untouched.
+  EXPECT_EQ(nodeA_->getChildren().size(), 3);
+  EXPECT_EQ(nodeA_->getChildren()[1].get(), nodeAB_.get());
+  EXPECT_EQ(nodeAB_->getChildren().size(), 2);
+  EXPECT_EQ(nodeAB_->getChildren()[1].get(), nodeABB_.get());
 }

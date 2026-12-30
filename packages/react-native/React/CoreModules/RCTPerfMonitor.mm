@@ -17,12 +17,11 @@
 
 #import <React/RCTDevSettings.h>
 
-#import <React/RCTBridge+Private.h>
-#import <React/RCTBridge.h>
+#import <React/RCTBridgeModule.h>
+#import <React/RCTEventDispatcherProtocol.h>
 #import <React/RCTFPSGraph.h>
 #import <React/RCTInitializing.h>
 #import <React/RCTInvalidating.h>
-#import <React/RCTJavaScriptExecutor.h>
 #import <React/RCTPerformanceLogger.h>
 #import <React/RCTPerformanceLoggerLabels.h>
 #import <React/RCTRootView.h>
@@ -40,8 +39,6 @@ static NSString *const RCTPerfMonitorCellIdentifier = @"RCTPerfMonitorCellIdenti
 
 static const CGFloat RCTPerfMonitorBarHeight = 50;
 static const CGFloat RCTPerfMonitorExpandHeight = 250;
-
-using RCTJSCSetOptionType = BOOL (*)(const char *);
 
 NSArray<NSString *> *LabelsForRCTPerformanceLoggerTags();
 
@@ -63,11 +60,21 @@ static vm_size_t RCTGetResidentMemorySize(void)
 }
 
 #if !TARGET_OS_OSX // [macOS]
-@interface RCTPerfMonitor
-    : NSObject <RCTBridgeModule, RCTTurboModule, RCTInvalidating, UITableViewDataSource, UITableViewDelegate>
+@interface RCTPerfMonitor : NSObject <
+                                RCTBridgeModule,
+                                RCTTurboModule,
+                                RCTInvalidating,
+                                RCTJSDispatcherModule,
+                                UITableViewDataSource,
+                                UITableViewDelegate>
 #else // [macOS
-@interface RCTPerfMonitor
-    : NSObject <RCTBridgeModule, RCTTurboModule, RCTInvalidating, NSTableViewDataSource, NSTableViewDelegate>
+@interface RCTPerfMonitor : NSObject <
+                                RCTBridgeModule,
+                                RCTTurboModule,
+                                RCTInvalidating,
+                                RCTJSDispatcherModule,
+                                NSTableViewDataSource,
+                                NSTableViewDelegate>
 #endif // macOS]
 
 #if __has_include(<React/RCTDevMenu.h>)
@@ -81,7 +88,6 @@ static vm_size_t RCTGetResidentMemorySize(void)
 #endif // macOS]
 @property (nonatomic, strong, readonly) RCTUILabel *memory; // [macOS]
 @property (nonatomic, strong, readonly) RCTUILabel *heap; // [macOS]
-@property (nonatomic, strong, readonly) RCTUILabel *views; // [macOS]
 @property (nonatomic, strong, readonly) RCTFPSGraph *jsGraph;
 @property (nonatomic, strong, readonly) RCTFPSGraph *uiGraph;
 @property (nonatomic, strong, readonly) RCTUILabel *jsGraphLabel; // [macOS]
@@ -104,7 +110,6 @@ static vm_size_t RCTGetResidentMemorySize(void)
 #endif // macOS]
   RCTUILabel *_memory; // [macOS]
   RCTUILabel *_heap; // [macOS]
-  RCTUILabel *_views; // [macOS]
   RCTUILabel *_uiGraphLabel; // [macOS]
   RCTUILabel *_jsGraphLabel; // [macOS]
 
@@ -127,8 +132,9 @@ static vm_size_t RCTGetResidentMemorySize(void)
   NSArray *_perfLoggerMarks;
 }
 
-@synthesize bridge = _bridge;
+@synthesize dispatchToJSThread = _dispatchToJSThread;
 @synthesize moduleRegistry = _moduleRegistry;
+@synthesize performanceLogger = _performanceLogger;
 
 RCT_EXPORT_MODULE()
 
@@ -152,7 +158,7 @@ RCT_EXPORT_MODULE()
 {
   if (_devMenuItem == nullptr) {
     __weak __typeof__(self) weakSelf = self;
-    __weak RCTDevSettings *devSettings = [[self bridge] devSettings]; // [macOS]
+    __weak RCTDevSettings *devSettings = [_moduleRegistry moduleForName:"DevSettings"];
     if (devSettings.isPerfMonitorShown) {
       [weakSelf show];
     }
@@ -218,30 +224,13 @@ RCT_EXPORT_MODULE()
   return _heap;
 }
 
-- (RCTUILabel *)views // [macOS]
-{
-  if (_views == nullptr) {
-#if !TARGET_OS_OSX // [macOS]
-    _views = [[RCTUILabel alloc] initWithFrame:CGRectMake(88, 0, 44, RCTPerfMonitorBarHeight)];
-#else // [macOS
-    _views = [[RCTUILabel alloc] initWithFrame:CGRectMake(118, 0, 52, RCTPerfMonitorBarHeight)];
-    _views.autoresizingMask = NSViewMinYMargin;
-#endif // macOS]
-    _views.font = [UIFont systemFontOfSize:12];
-    _views.numberOfLines = 3;
-    _views.textAlignment = NSTextAlignmentCenter;
-  }
-
-  return _views;
-}
-
 - (RCTFPSGraph *)uiGraph
 {
   if (_uiGraph == nullptr) {
 #if !TARGET_OS_OSX // [macOS]
-    _uiGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(134, 14, 40, 30) color:[RCTPlatformColor lightGrayColor]];
+    _uiGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(90, 14, 40, 30) color:[RCTPlatformColor lightGrayColor]];
 #else // [macOS
-    _uiGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(175, 14, 46, 30) color:[RCTPlatformColor lightGrayColor]];
+    _uiGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(118, 14, 46, 30) color:[RCTPlatformColor lightGrayColor]];
     _uiGraph.autoresizingMask = NSViewMinYMargin;
 #endif // macOS]
   }
@@ -252,9 +241,9 @@ RCT_EXPORT_MODULE()
 {
   if (_jsGraph == nullptr) {
 #if !TARGET_OS_OSX // [macOS]
-    _jsGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(178, 14, 40, 30) color:[RCTPlatformColor lightGrayColor]];
+    _jsGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(134, 14, 40, 30) color:[RCTPlatformColor lightGrayColor]];
 #else // [macOS
-    _jsGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(226, 14, 46, 30) color:[RCTPlatformColor lightGrayColor]];
+    _jsGraph = [[RCTFPSGraph alloc] initWithFrame:CGRectMake(169, 14, 46, 30) color:[RCTPlatformColor lightGrayColor]];
     _jsGraph.autoresizingMask = NSViewMinYMargin;
 #endif // macOS]
   }
@@ -265,9 +254,9 @@ RCT_EXPORT_MODULE()
 {
   if (_uiGraphLabel == nullptr) {
 #if !TARGET_OS_OSX // [macOS]
-    _uiGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(134, 3, 40, 10)];
+    _uiGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(90, 3, 40, 10)];
 #else // [macOS
-    _uiGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(175, 3, 46, 12)];
+    _uiGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(118, 3, 46, 12)];
     _uiGraphLabel.autoresizingMask = NSViewMinYMargin;
 #endif // macOS]
     _uiGraphLabel.font = [UIFont systemFontOfSize:11];
@@ -282,9 +271,9 @@ RCT_EXPORT_MODULE()
 {
   if (_jsGraphLabel == nullptr) {
 #if !TARGET_OS_OSX // [macOS]
-    _jsGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(178, 3, 38, 10)];
+    _jsGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(134, 3, 38, 10)];
 #else // [macOS
-    _jsGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(226, 3, 46, 12)];
+    _jsGraphLabel = [[RCTUILabel alloc] initWithFrame:CGRectMake(169, 3, 46, 12)];
     _jsGraphLabel.autoresizingMask = NSViewMinYMargin;
 #endif // macOS]
     _jsGraphLabel.font = [UIFont systemFontOfSize:11];
@@ -302,13 +291,17 @@ RCT_EXPORT_MODULE()
     UIEdgeInsets safeInsets = RCTKeyWindow().safeAreaInsets;
 
     _container =
-        [[RCTPlatformView alloc] initWithFrame:CGRectMake(safeInsets.left, safeInsets.top, 180, RCTPerfMonitorBarHeight)]; // [macOS]
+        [[RCTPlatformView alloc] initWithFrame:CGRectMake(safeInsets.left, safeInsets.top, 136, RCTPerfMonitorBarHeight)]; // [macOS]
     _container.layer.borderWidth = 2;
     _container.layer.borderColor = [UIColor lightGrayColor].CGColor;
     [_container addGestureRecognizer:self.gestureRecognizer];
     [_container addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tap)]];
 
+#if TARGET_OS_TV
+    _container.backgroundColor = [UIColor whiteColor];
+#else
     _container.backgroundColor = [UIColor systemBackgroundColor];
+#endif
   }
 
   return _container;
@@ -339,7 +332,6 @@ RCT_EXPORT_MODULE()
 
   [self.container addSubview:self.memory];
   [self.container addSubview:self.heap];
-  [self.container addSubview:self.views];
   [self.container addSubview:self.uiGraph];
   [self.container addSubview:self.uiGraphLabel];
 
@@ -359,12 +351,12 @@ RCT_EXPORT_MODULE()
   [self.container addSubview:self.jsGraph];
   [self.container addSubview:self.jsGraphLabel];
 
-  [_bridge
-      dispatchBlock:^{
-        self->_jsDisplayLink = [RCTPlatformDisplayLink displayLinkWithTarget:self selector:@selector(threadUpdate:)]; // [macOS]
-        [self->_jsDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
-      }
-              queue:RCTJSThread];
+  if (_dispatchToJSThread != nullptr) {
+    _dispatchToJSThread(^{
+      self->_jsDisplayLink = [RCTPlatformDisplayLink displayLinkWithTarget:self selector:@selector(threadUpdate:)]; // [macOS]
+      [self->_jsDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
+    });
+  }
 }
 
 - (void)hide
@@ -394,7 +386,7 @@ RCT_EXPORT_MODULE()
 - (NSWindow *)containerWindow
 {
   if (!_containerWindow) {
-    CGFloat windowWidth = 300;
+    CGFloat windowWidth = 220;
     // Initial frame - will be repositioned when attached to parent
     NSRect frame = NSMakeRect(0, 0, windowWidth, RCTPerfMonitorBarHeight);
     _containerWindow = [[NSWindow alloc] initWithContentRect:frame
@@ -472,7 +464,6 @@ RCT_EXPORT_MODULE()
 
   [self.container addSubview:self.memory];
   [self.container addSubview:self.heap];
-  [self.container addSubview:self.views];
   [self.container addSubview:self.uiGraph];
   [self.container addSubview:self.uiGraphLabel];
   [self.container addSubview:self.jsGraph];
@@ -505,12 +496,12 @@ RCT_EXPORT_MODULE()
   _uiDisplayLink = [RCTPlatformDisplayLink displayLinkWithTarget:self selector:@selector(threadUpdate:)];
   [_uiDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
 
-  [_bridge
-      dispatchBlock:^{
-        self->_jsDisplayLink = [RCTPlatformDisplayLink displayLinkWithTarget:self selector:@selector(threadUpdate:)];
-        [self->_jsDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
-      }
-              queue:RCTJSThread];
+  if (_dispatchToJSThread != nil) {
+    _dispatchToJSThread(^{
+      self->_jsDisplayLink = [RCTPlatformDisplayLink displayLinkWithTarget:self selector:@selector(threadUpdate:)];
+      [self->_jsDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
+    });
+  }
 }
 
 - (void)hide
@@ -621,15 +612,6 @@ RCT_EXPORT_MODULE()
 - (void)updateStats
 {
 #if !TARGET_OS_OSX // [macOS]
-  NSDictionary<NSNumber *, UIView *> *views = [_bridge.uiManager valueForKey:@"viewRegistry"];
-  NSUInteger viewCount = views.count;
-  NSUInteger visibleViewCount = 0;
-  for (UIView *view in views.allValues) {
-    if ((view.window != nullptr) || (view.superview.window != nullptr)) {
-      visibleViewCount++;
-    }
-  }
-
   // Ensure the container always stays on top of newly added views
   if ([_container.superview.subviews lastObject] != _container) {
     [_container.superview bringSubviewToFront:_container];
@@ -638,8 +620,6 @@ RCT_EXPORT_MODULE()
   double mem = (double)RCTGetResidentMemorySize() / 1024 / 1024;
   self.memory.text = [NSString stringWithFormat:@"RAM\n%.2lf\nMB", mem];
   self.heap.text = [NSString stringWithFormat:@"JSC\n%.2lf\nMB", (double)_heapSize / 1024];
-  self.views.text =
-      [NSString stringWithFormat:@"Views\n%lu\n%lu", (unsigned long)visibleViewCount, (unsigned long)viewCount];
 
   __weak __typeof__(self) weakSelf = self;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -649,20 +629,9 @@ RCT_EXPORT_MODULE()
     }
   });
 #else // [macOS
-  NSDictionary<NSNumber *, NSView *> *views = [_bridge.uiManager valueForKey:@"viewRegistry"];
-  NSUInteger viewCount = views.count;
-  NSUInteger visibleViewCount = 0;
-  for (NSView *view in views.allValues) {
-    if (view.window || view.superview.window) {
-      visibleViewCount++;
-    }
-  }
-
   double mem = (double)RCTGetResidentMemorySize() / 1024 / 1024;
   self.memory.text = [NSString stringWithFormat:@"RAM\n%.1lfMB", mem];
   self.heap.text = [NSString stringWithFormat:@"JSC\n%.1lfMB", (double)_heapSize / 1024];
-  self.views.text =
-      [NSString stringWithFormat:@"Views\n%lu/%lu", (unsigned long)visibleViewCount, (unsigned long)viewCount];
 
   __weak __typeof__(self) weakSelf = self;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -755,7 +724,7 @@ RCT_EXPORT_MODULE()
 {
   NSUInteger i = 0;
   NSMutableArray<NSString *> *data = [NSMutableArray new];
-  RCTPerformanceLogger *performanceLogger = [_bridge performanceLogger];
+  RCTPerformanceLogger *performanceLogger = _performanceLogger;
   NSArray<NSNumber *> *values = [performanceLogger valuesForTags];
   for (NSString *label in LabelsForRCTPerformanceLoggerTags()) {
     long long value = values[i + 1].longLongValue - values[i].longLongValue;

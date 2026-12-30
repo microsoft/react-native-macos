@@ -117,7 +117,7 @@ public object ReactNativeVersion {
 "
 `;
 
-exports[`updateReactNativeArtifacts should set nightly version: packages/react-native/ReactCommon/cxxreact/ReactNativeVersion.h 1`] = `
+exports[`updateReactNativeArtifacts should set nightly version: packages/react-native/ReactCommon/react/utils/ReactNativeVersion.h 1`] = `
 "/**
  * Copyright (c) Meta Platforms, Inc. and affiliates.
  *
@@ -129,6 +129,8 @@ exports[`updateReactNativeArtifacts should set nightly version: packages/react-n
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <cstdint>
 #include <string_view>
 
@@ -138,12 +140,14 @@ exports[`updateReactNativeArtifacts should set nightly version: packages/react-n
 
 namespace facebook::react {
 
-constexpr struct {
+struct ReactNativeVersionType {
   int32_t Major = 0;
   int32_t Minor = 81;
   int32_t Patch = 0;
   std::string_view Prerelease = \\"nightly-29282302-abcd1234\\";
-} ReactNativeVersion;
+};
+
+constexpr ReactNativeVersionType ReactNativeVersion;
 
 } // namespace facebook::react
 "
@@ -272,7 +276,7 @@ public object ReactNativeVersion {
 "
 `;
 
-exports[`updateReactNativeArtifacts should set release version: packages/react-native/ReactCommon/cxxreact/ReactNativeVersion.h 1`] = `
+exports[`updateReactNativeArtifacts should set release version: packages/react-native/ReactCommon/react/utils/ReactNativeVersion.h 1`] = `
 "/**
  * Copyright (c) Meta Platforms, Inc. and affiliates.
  *
@@ -284,6 +288,8 @@ exports[`updateReactNativeArtifacts should set release version: packages/react-n
 
 #pragma once
 
+#include <react/cxxstableapi/UmbrellaGuard.h>
+
 #include <cstdint>
 #include <string_view>
 
@@ -293,12 +299,14 @@ exports[`updateReactNativeArtifacts should set release version: packages/react-n
 
 namespace facebook::react {
 
-constexpr struct {
+struct ReactNativeVersionType {
   int32_t Major = 0;
   int32_t Minor = 81;
   int32_t Patch = 0;
   std::string_view Prerelease = \\"\\";
-} ReactNativeVersion;
+};
+
+constexpr ReactNativeVersionType ReactNativeVersion;
 
 } // namespace facebook::react
 "

@@ -12,6 +12,7 @@ package com.facebook.react.views.view
 import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -28,14 +29,17 @@ import com.facebook.react.R
 import com.facebook.react.bridge.ReactNoCrashSoftException
 import com.facebook.react.bridge.ReactSoftExceptionLogger
 import com.facebook.react.bridge.ReactSoftExceptionLogger.logSoftException
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.UiThreadUtil.assertOnUiThread
 import com.facebook.react.bridge.UiThreadUtil.runOnUiThread
 import com.facebook.react.common.ReactConstants.TAG
 import com.facebook.react.config.ReactFeatureFlags
+import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags
 import com.facebook.react.touch.OnInterceptTouchEventListener
 import com.facebook.react.touch.ReactHitSlopView
 import com.facebook.react.touch.ReactInterceptingViewGroup
 import com.facebook.react.uimanager.BackgroundStyleApplicator.clipToPaddingBox
+import com.facebook.react.uimanager.BackgroundStyleApplicator.getPaddingBoxRect
 import com.facebook.react.uimanager.BackgroundStyleApplicator.setBackgroundColor
 import com.facebook.react.uimanager.BackgroundStyleApplicator.setBorderColor
 import com.facebook.react.uimanager.BackgroundStyleApplicator.setBorderRadius
@@ -43,6 +47,7 @@ import com.facebook.react.uimanager.BackgroundStyleApplicator.setBorderStyle
 import com.facebook.react.uimanager.BackgroundStyleApplicator.setBorderWidth
 import com.facebook.react.uimanager.BackgroundStyleApplicator.setFeedbackUnderlay
 import com.facebook.react.uimanager.BlendModeHelper.needsIsolatedLayer
+import com.facebook.react.uimanager.HasElevatedDescendantCache
 import com.facebook.react.uimanager.LengthPercentage
 import com.facebook.react.uimanager.LengthPercentageType
 import com.facebook.react.uimanager.MeasureSpecAssertions.assertExplicitMeasureSpec
@@ -56,10 +61,6 @@ import com.facebook.react.uimanager.ReactClippingViewGroup
 import com.facebook.react.uimanager.ReactClippingViewGroupHelper.calculateClippingRect
 import com.facebook.react.uimanager.ReactOverflowViewWithInset
 import com.facebook.react.uimanager.ReactPointerEventsView
-import com.facebook.react.uimanager.ReactZIndexedViewGroup
-import com.facebook.react.uimanager.ViewGroupDrawingOrderHelper
-import com.facebook.react.uimanager.common.UIManagerType
-import com.facebook.react.uimanager.common.ViewUtil.getUIManagerType
 import com.facebook.react.uimanager.style.BorderRadiusProp
 import com.facebook.react.uimanager.style.BorderStyle
 import com.facebook.react.uimanager.style.LogicalEdge
@@ -82,8 +83,8 @@ public open class ReactViewGroup public constructor(context: Context?) :
     ReactClippingViewGroup,
     ReactPointerEventsView,
     ReactHitSlopView,
-    ReactZIndexedViewGroup,
-    ReactOverflowViewWithInset {
+    ReactOverflowViewWithInset,
+    HasElevatedDescendantCache {
 
   public override val overflowInset: Rect = Rect()
 
@@ -128,7 +129,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
    * override all possible add methods for [ViewGroup] so that we can control this process whenever
    * the option is set. We also override [ViewGroup#getChildAt] and [ViewGroup#getChildCount] so
    * those methods may return views that are not attached. This is risky but allows us to perform a
-   * correct cleanup in `NativeViewHierarchyManager`.
+   * correct cleanup.
    */
   internal var _removeClippedSubviews = false
 
@@ -141,6 +142,10 @@ public open class ReactViewGroup public constructor(context: Context?) :
 
   public override var hitSlopRect: Rect? = null
   public override var pointerEvents: PointerEvents = PointerEvents.AUTO
+    set(value) {
+      field = value
+      ImportantForInteractionHelper.setImportantForInteraction(this, value, _overflow)
+    }
 
   public var axOrderList: MutableList<String>? = null
 
@@ -154,6 +159,17 @@ public open class ReactViewGroup public constructor(context: Context?) :
       AccessibilityManager.AccessibilityStateChangeListener? =
       null
   private var focusOnAttach = false
+
+  internal var nativeBackgroundMap: ReadableMap? = null
+  internal var nativeForegroundMap: ReadableMap? = null
+
+  // Cached result of the descendant-elevation scan so the per-draw [hasOverlappingRendering]
+  // callback reads an O(1) value instead of walking the subtree each time. null means invalid
+  // (recomputed lazily on the next query); true/false is the memoized answer. Marked stale from the
+  // logical mount/unmount and elevation hooks via [HasElevatedDescendantCache.invalidateAncestors]
+  // -- never from the subview-clipping/scroll path. Declared before init { initView() } so
+  // initView()'s reset is not overwritten by the field initializer.
+  private var hasElevatedDescendantCache: Boolean? = null
 
   init {
     initView()
@@ -173,15 +189,19 @@ public open class ReactViewGroup public constructor(context: Context?) :
     allChildrenCount = 0
     clippingRect = null
     hitSlopRect = null
+    axOrderList = null
+    // pointerEvents setter reads _overflow, so _overflow must be assigned first.
     _overflow = Overflow.VISIBLE
     pointerEvents = PointerEvents.AUTO
     childrenLayoutChangeListener = null
     onInterceptTouchEventListener = null
     needsOffscreenAlphaCompositing = false
-    _drawingOrderHelper = null
+    hasElevatedDescendantCache = null
     backfaceOpacity = 1f
     backfaceVisible = true
     childrenRemovedWhileTransitioning = null
+    nativeBackgroundMap = null
+    nativeForegroundMap = null
   }
 
   internal open fun recycleView() {
@@ -206,6 +226,9 @@ public open class ReactViewGroup public constructor(context: Context?) :
     // If the view is still attached to a parent, we need to remove it from the parent
     // before we can recycle it.
     if (parent != null) {
+      // Detaching via ViewGroup.removeView bypasses the ViewManager hooks, so invalidate the
+      // ancestor caches here.
+      HasElevatedDescendantCache.invalidateAncestors(parent)
       (parent as ViewGroup).removeView(this)
     }
 
@@ -217,15 +240,6 @@ public open class ReactViewGroup public constructor(context: Context?) :
     // In case a focus was attempted but the view never attached, reset to false
     focusOnAttach = false
   }
-
-  private var _drawingOrderHelper: ViewGroupDrawingOrderHelper? = null
-  private val drawingOrderHelper: ViewGroupDrawingOrderHelper
-    get() {
-      if (_drawingOrderHelper == null) {
-        _drawingOrderHelper = ViewGroupDrawingOrderHelper(this)
-      }
-      return requireNotNull(_drawingOrderHelper)
-    }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
     assertExplicitMeasureSpec(widthMeasureSpec, heightMeasureSpec)
@@ -243,7 +257,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
   @SuppressLint("MissingSuperCall")
   override fun requestLayout() {
     // No-op, terminate `requestLayout` here, UIManager handles laying out children and
-    // `layout` is called on all RN-managed views by `NativeViewHierarchyManager`
+    // `layout` is called on all RN-managed views by the UIManager
   }
 
   @TargetApi(23)
@@ -260,7 +274,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
   }
 
   @Deprecated(
-      "setTranslucentBackgroundDrawable is deprecated since React Native 0.76.0 and will be removed in a future version"
+      "setTranslucentBackgroundDrawable is deprecated since React Native 0.76.0 and will be removed in a future version",
   )
   public fun setTranslucentBackgroundDrawable(background: Drawable?) {
     setFeedbackUnderlay(this, background)
@@ -315,8 +329,74 @@ public open class ReactViewGroup public constructor(context: Context?) :
   /**
    * We override this to allow developers to determine whether they need offscreen alpha compositing
    * or not. See the documentation of needsOffscreenAlphaCompositing in View.js.
+   *
+   * When [ReactNativeFeatureFlags.enableAndroidAutoOffscreenCompositingForElevation] is enabled we
+   * also report overlapping rendering for a view drawn with reduced alpha that contains a
+   * descendant with elevation, so the framework composites the subtree offscreen before applying
+   * the alpha and the elevation shadow fades uniformly instead of rendering as banded per-primitive
+   * alpha (see https://github.com/facebook/react-native/issues/23090). We report this whenever an
+   * elevated descendant is present -- not only while currently faded -- so the decision is baked
+   * into the RenderNode at record time; alpha applied later (static, JS-driven, or a native-driver
+   * opacity animation that sets alpha directly on the RenderNode) then composites through the layer
+   * uniformly. A layer is only allocated when alpha < 1, so full opacity is unaffected.
    */
-  override fun hasOverlappingRendering(): Boolean = needsOffscreenAlphaCompositing
+  override fun hasOverlappingRendering(): Boolean {
+    if (needsOffscreenAlphaCompositing) {
+      return true
+    }
+    // Report overlapping rendering whenever an elevated descendant is present -- not only while
+    // currently faded -- so the decision is baked into the RenderNode at record time. Alpha applied
+    // later, including native-driver opacity animations that set alpha directly on the RenderNode
+    // without re-recording, then composites through that layer and the shadow fades uniformly. A
+    // layer is only actually allocated when alpha < 1, so this costs nothing at full opacity.
+    return ReactNativeFeatureFlags.enableAndroidAutoOffscreenCompositingForElevation() &&
+        hasElevatedDescendant()
+  }
+
+  internal fun hasElevatedDescendant(): Boolean =
+      hasElevatedDescendantCache
+          ?: anyDescendantHasElevation(this).also { hasElevatedDescendantCache = it }
+
+  private fun anyDescendantHasElevation(parent: ViewGroup): Boolean {
+    // For a clipping ReactViewGroup, scan the logical child list (allChildren) so an elevated
+    // descendant that is currently clipped out -- detached, present only in allChildren -- is still
+    // counted; otherwise re-attaching it during scroll would not refresh the cache and it would
+    // band.
+    val clipped = (parent as? ReactViewGroup)?.takeIf { it.removeClippedSubviews }
+    val count = clipped?.allChildrenCount ?: parent.childCount
+    for (i in 0 until count) {
+      val child =
+          (if (clipped != null) clipped.getChildAtWithSubviewClippingEnabled(i)
+          else parent.getChildAt(i)) ?: continue
+      if (child.elevation > 0f) {
+        return true
+      }
+      // Reuse a child ReactViewGroup's own memoized result instead of re-descending its subtree, so
+      // the scan is bounded at cached boundaries rather than O(subtree) on every recompute. A
+      // cached
+      // child that reports false must NOT fall through to a full re-descent below.
+      val cachedChild = child as? ReactViewGroup
+      if (cachedChild != null) {
+        if (cachedChild.hasElevatedDescendant()) {
+          return true
+        }
+      } else if (child is ViewGroup && anyDescendantHasElevation(child)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  override fun invalidateElevatedDescendantCache(): Boolean {
+    // Already stale: report so an ancestor walk can stop -- its ancestors were invalidated already.
+    if (hasElevatedDescendantCache == null) {
+      return false
+    }
+    // Only clear the value; the subtree is rescanned lazily on the next [hasElevatedDescendant]
+    // query, keeping mount/unmount O(1) instead of rescanning on every child change.
+    hasElevatedDescendantCache = null
+    return true
+  }
 
   /** See the documentation of needsOffscreenAlphaCompositing in View.js. */
   public fun setNeedsOffscreenAlphaCompositing(needsOffscreenAlphaCompositing: Boolean) {
@@ -362,8 +442,17 @@ public open class ReactViewGroup public constructor(context: Context?) :
   }
 
   override var removeClippedSubviews: Boolean
-    get() = _removeClippedSubviews
+    get() {
+      if (ReactNativeFeatureFlags.disableSubviewClippingAndroid()) {
+        return false
+      }
+      return _removeClippedSubviews
+    }
     set(newValue) {
+      if (ReactNativeFeatureFlags.disableSubviewClippingAndroid()) {
+        return
+      }
+
       if (newValue == _removeClippedSubviews) {
         return
       }
@@ -475,7 +564,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
       }
       if (i - clippedSoFar > childCount) {
         throw IllegalStateException(
-            "Invalid clipping state. i=$i clippedSoFar=$clippedSoFar count=$childCount allChildrenCount=$allChildrenCount recycleCount=$recycleCount  excludedViews=${excludedViewsSet?.size ?: 0}"
+            "Invalid clipping state. i=$i clippedSoFar=$clippedSoFar count=$childCount allChildrenCount=$allChildrenCount recycleCount=$recycleCount  excludedViews=${excludedViewsSet?.size ?: 0}",
         )
       }
     }
@@ -588,36 +677,38 @@ public open class ReactViewGroup public constructor(context: Context?) :
     }
   }
 
-  private fun customDrawOrderDisabled(): Boolean {
-    if (id == NO_ID) {
-      return false
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (nativeBackgroundMap != null) {
+      applyNativeBackground(nativeBackgroundMap)
     }
+    if (nativeForegroundMap != null) {
+      applyNativeForeground(nativeForegroundMap)
+    }
+  }
 
-    // Custom draw order is disabled for Fabric.
-    return getUIManagerType(id) == UIManagerType.FABRIC
+  internal fun applyNativeBackground(map: ReadableMap?) {
+    nativeBackgroundMap = map
+    setFeedbackUnderlay(
+        this,
+        map?.let { ReactDrawableHelper.createDrawableFromJSDescription(context, it) },
+    )
+  }
+
+  internal fun applyNativeForeground(map: ReadableMap?) {
+    nativeForegroundMap = map
+    foreground = map?.let { ReactDrawableHelper.createDrawableFromJSDescription(context, it) }
   }
 
   override fun onViewAdded(child: View) {
     assertOnUiThread()
     checkViewClippingTag(child, false)
-    if (!customDrawOrderDisabled()) {
-      drawingOrderHelper.handleAddView(child)
-      isChildrenDrawingOrderEnabled = drawingOrderHelper.shouldEnableCustomDrawingOrder()
-    } else {
-      isChildrenDrawingOrderEnabled = false
-    }
     super.onViewAdded(child)
   }
 
   override fun onViewRemoved(child: View) {
     assertOnUiThread()
     checkViewClippingTag(child, true)
-    if (!customDrawOrderDisabled()) {
-      drawingOrderHelper.handleRemoveView(child)
-      isChildrenDrawingOrderEnabled = drawingOrderHelper.shouldEnableCustomDrawingOrder()
-    } else {
-      isChildrenDrawingOrderEnabled = false
-    }
 
     // The parent might not be null in case the child is transitioning.
     if (child.parent != null) {
@@ -644,36 +735,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
     }
   }
 
-  override fun getChildDrawingOrder(childCount: Int, index: Int): Int {
-    assertOnUiThread()
-
-    return if (!customDrawOrderDisabled()) {
-      drawingOrderHelper.getChildDrawingOrder(childCount, index)
-    } else {
-      index
-    }
-  }
-
-  override fun getZIndexMappedChildIndex(index: Int): Int {
-    assertOnUiThread()
-
-    if (!customDrawOrderDisabled() && drawingOrderHelper.shouldEnableCustomDrawingOrder()) {
-      return drawingOrderHelper.getChildDrawingOrder(childCount, index)
-    }
-
-    // Fabric behavior
-    return index
-  }
-
-  override fun updateDrawingOrder() {
-    if (customDrawOrderDisabled()) {
-      return
-    }
-
-    drawingOrderHelper.update()
-    isChildrenDrawingOrderEnabled = drawingOrderHelper.shouldEnableCustomDrawingOrder()
-    invalidate()
-  }
+  override fun shouldDelayChildPressedState(): Boolean = false
 
   override fun dispatchSetPressed(pressed: Boolean) {
     // Prevents the ViewGroup from dispatching the pressed state
@@ -718,12 +780,12 @@ public open class ReactViewGroup public constructor(context: Context?) :
                 logSoftException(
                     ReactSoftExceptionLogger.Categories.CLIPPING_PROHIBITED_VIEW,
                     ReactNoCrashSoftException(
-                        "Child view has been added to Parent view in which it is clipped and not visible. This is not legal for this particular child view. Child: [${child.id}] $child Parent: [$id] ${toString()}"
+                        "Child view has been added to Parent view in which it is clipped and not visible. This is not legal for this particular child view. Child: [${child.id}] $child Parent: [$id] ${toString()}",
                     ),
                 )
               }
             }
-          }
+          },
       )
     }
   }
@@ -775,7 +837,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
       logSoftException(
           ReactSoftExceptionLogger.Categories.RVG_IS_VIEW_CLIPPED,
           ReactNoCrashSoftException(
-              "View missing clipping tag: index=$index parentNull=${parent == null} parentThis=${parent === this} transitioning=$transitioning"
+              "View missing clipping tag: index=$index parentNull=${parent == null} parentThis=${parent === this} transitioning=$transitioning",
           ),
       )
     }
@@ -841,24 +903,48 @@ public open class ReactViewGroup public constructor(context: Context?) :
     }
   }
 
-  private var _overflow: Overflow? = null
+  private var _overflow: Overflow = Overflow.VISIBLE
   override var overflow: String?
     get() =
         when (_overflow) {
           Overflow.HIDDEN -> "hidden"
           Overflow.SCROLL -> "scroll"
           Overflow.VISIBLE -> "visible"
-          else -> null
         }
     set(overflow) {
-      _overflow =
-          if (overflow == null) {
-            Overflow.VISIBLE
-          } else {
-            Overflow.fromString(overflow)
-          }
+      _overflow = Overflow.fromString(overflow)
+      ImportantForInteractionHelper.setImportantForInteraction(this, pointerEvents, _overflow)
       invalidate()
     }
+
+  /**
+   * Returns the clip bounds for this view based on the overflow property.
+   *
+   * When overflow is hidden or scroll, returns the padding box rect (the area inside the borders)
+   * so that systems querying [View.getClipBounds] can determine the view's clipping region. Returns
+   * null when overflow is visible (no clipping).
+   */
+  override fun getClipBounds(): Rect? {
+    if (
+        ReactNativeFeatureFlags.syncAndroidClipBoundsWithOverflow() && _overflow != Overflow.VISIBLE
+    ) {
+      val rect = Rect()
+      getPaddingBoxRect(this, rect)
+      return rect
+    }
+    return super.getClipBounds()
+  }
+
+  /** See [getClipBounds]. */
+  override fun getClipBounds(outRect: Rect): Boolean {
+    if (
+        ReactNativeFeatureFlags.syncAndroidClipBoundsWithOverflow() && _overflow != Overflow.VISIBLE
+    ) {
+      getPaddingBoxRect(this, outRect)
+      return true
+    }
+    return super.getClipBounds(outRect)
+  }
 
   override fun setOverflowInset(left: Int, top: Int, right: Int, bottom: Int) {
     if (
@@ -883,11 +969,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
   }
 
   override fun draw(canvas: Canvas) {
-    if (
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            getUIManagerType(this) == UIManagerType.FABRIC &&
-            needsIsolatedLayer(this)
-    ) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && needsIsolatedLayer(this)) {
       // Check if the view is a stacking context and has children, if it does, do the rendering
       // offscreen and then composite back. This follows the idea of group isolation on blending
       // https://www.w3.org/TR/compositing-1/#isolationblending
@@ -922,11 +1004,7 @@ public open class ReactViewGroup public constructor(context: Context?) :
     }
 
     var mixBlendMode: BlendMode? = null
-    if (
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            getUIManagerType(this) == UIManagerType.FABRIC &&
-            needsIsolatedLayer(this)
-    ) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       mixBlendMode = child.getTag(R.id.mix_blend_mode) as? BlendMode
       if (mixBlendMode != null) {
         val p = Paint()
@@ -1029,12 +1107,12 @@ public open class ReactViewGroup public constructor(context: Context?) :
     } else if (axOrderParentOrderList != null) {
       // view is a container so add its children normally
       if (!isFocusable) {
-        super.addChildrenForAccessibility(outChildren)
+        safeAddChildrenForAccessibility(outChildren)
         return
 
         // If this view can coopt, turn the focusability off its children but add them to the tree
       } else if (isFocusable && (contentDescription == null || contentDescription == "")) {
-        super.addChildrenForAccessibility(outChildren)
+        safeAddChildrenForAccessibility(outChildren)
         for (i in 0..<childCount) {
           ReactAxOrderHelper.disableFocusForSubtree(getChildAt(i), axOrderParentOrderList)
         }
@@ -1044,7 +1122,23 @@ public open class ReactViewGroup public constructor(context: Context?) :
         return
       }
     } else {
+      safeAddChildrenForAccessibility(outChildren)
+    }
+  }
+
+  private fun safeAddChildrenForAccessibility(outChildren: ArrayList<View>) {
+    try {
       super.addChildrenForAccessibility(outChildren)
+    } catch (error: IllegalArgumentException) {
+      // Android 16 can race while building accessibility child lists during fast re-parenting.
+      if (error.message?.contains("descendant of this view") == true) {
+        logSoftException(
+            ReactSoftExceptionLogger.Categories.RVG_ADD_CHILDREN_FOR_ACCESSIBILITY,
+            error,
+        )
+      } else {
+        throw error
+      }
     }
   }
 

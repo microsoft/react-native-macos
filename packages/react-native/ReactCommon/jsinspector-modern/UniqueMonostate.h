@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <react/cxxstableapi/FrameworksGuard.h>
+
 #include <functional>
 
 namespace facebook::react::jsinspector_modern {
@@ -21,10 +23,6 @@ struct UniqueMonostate {
   constexpr bool operator==(const UniqueMonostate<key> & /*unused*/) const noexcept
   {
     return true;
-  }
-  constexpr bool operator!=(const UniqueMonostate<key> & /*unused*/) const noexcept
-  {
-    return false;
   }
   constexpr bool operator<(const UniqueMonostate<key> & /*unused*/) const noexcept
   {

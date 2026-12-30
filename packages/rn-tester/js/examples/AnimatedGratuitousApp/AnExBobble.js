@@ -10,7 +10,7 @@
 
 'use strict';
 
-import React from 'react';
+import * as React from 'react';
 import {Animated, PanResponder, StyleSheet, View} from 'react-native';
 
 const NUM_BOBBLES = 5;
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
   },
 });
 
-function computeNewSelected(gestureState: Object): ?number {
+function computeNewSelected(gestureState: any): ?number {
   const {dx, dy} = gestureState;
   let minDist = Infinity;
   let newSelected = null;
