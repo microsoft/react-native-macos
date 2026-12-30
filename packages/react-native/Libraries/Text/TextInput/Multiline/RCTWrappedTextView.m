@@ -102,6 +102,8 @@
     }
     
     _scrollView.documentView = _forwardingTextView;
+    // Attaching a zero-size text view makes AppKit grow it upwards, which leaves it above the clip view's origin.
+    [_forwardingTextView setFrameOrigin:NSZeroPoint];
     _scrollView.contentView.postsBoundsChangedNotifications = YES;
     
     // Enable the focus ring by default
