@@ -198,16 +198,19 @@ static BOOL RCTIsIPhoneNotched()
 #if TARGET_OS_OSX // [macOS
 static NSWindow *RCTDimensionsWindow(void)
 {
-  NSWindow *window = RCTKeyWindow() ?: NSApp.mainWindow;
-  if (window != nil) {
-    return window;
+  if (NSApp.mainWindow != nil) {
+    return NSApp.mainWindow;
   }
   for (NSWindow *candidate in NSApp.orderedWindows) {
-    if (candidate.isVisible && ![candidate isKindOfClass:[NSPanel class]]) {
+    if (candidate.isVisible && candidate.canBecomeMainWindow) {
       return candidate;
     }
   }
-  return nil;
+  // An app whose only window is a panel has no main window.
+  NSWindow *keyWindow = RCTKeyWindow();
+  BOOL isTransient = keyWindow.sheetParent != nil || keyWindow == NSApp.modalWindow ||
+      keyWindow.level >= NSModalPanelWindowLevel;
+  return isTransient ? nil : keyWindow;
 }
 #endif // macOS]
 
@@ -361,6 +364,13 @@ static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
 
 - (void)_interfaceFrameDidChange
 {
+#if TARGET_OS_OSX // [macOS
+  // With no window to measure, the screen's size would be reported; keep the last dimensions. A
+  // provider answers for itself.
+  if (_dimensionsProvider == nil && RCTDimensionsWindow() == nil) {
+    return;
+  }
+#endif // macOS]
   NSDictionary *nextInterfaceDimensions = [self _exportedDimensions];
 
   // update and publish the even only when the app is in active state
