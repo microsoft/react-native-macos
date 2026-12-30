@@ -279,6 +279,13 @@ RCT_EXPORT_MODULE()
       self->_container.wantsLayer = YES;
       self->_container.layer.masksToBounds = YES;
       [self->_container addSubview:self->_label];
+
+      [NSLayoutConstraint activateConstraints:@[
+        [self->_label.centerXAnchor constraintEqualToAnchor:self->_container.centerXAnchor],
+        [self->_label.centerYAnchor constraintEqualToAnchor:self->_container.centerYAnchor],
+        [self->_label.leadingAnchor constraintGreaterThanOrEqualToAnchor:self->_container.leadingAnchor constant:10],
+        [self->_label.trailingAnchor constraintLessThanOrEqualToAnchor:self->_container.trailingAnchor constant:-10],
+      ]];
     }
     self->_container.backgroundColor = backgroundColor;
     
@@ -294,21 +301,14 @@ RCT_EXPORT_MODULE()
       [self->_window.contentView addSubview:self->_container];
       self->_container.layer.cornerRadius = NSHeight(self->_window.contentView.bounds) / 2;
       self->_container.layer.cornerCurve = kCACornerCurveContinuous;
+
+      [NSLayoutConstraint activateConstraints:@[
+        [self->_container.topAnchor constraintEqualToAnchor:self->_window.contentView.topAnchor],
+        [self->_container.leadingAnchor constraintEqualToAnchor:self->_window.contentView.leadingAnchor],
+        [self->_container.trailingAnchor constraintEqualToAnchor:self->_window.contentView.trailingAnchor],
+        [self->_container.bottomAnchor constraintEqualToAnchor:self->_window.contentView.bottomAnchor],
+      ]];
     }
-    
-    // Container constraints
-    [NSLayoutConstraint activateConstraints:@[
-      [self->_container.topAnchor constraintEqualToAnchor:self->_window.contentView.topAnchor],
-      [self->_container.leadingAnchor constraintEqualToAnchor:self->_window.contentView.leadingAnchor],
-      [self->_container.trailingAnchor constraintEqualToAnchor:self->_window.contentView.trailingAnchor],
-      [self->_container.bottomAnchor constraintEqualToAnchor:self->_window.contentView.bottomAnchor],
-      
-      // Label constraints
-      [self->_label.centerXAnchor constraintEqualToAnchor:self->_container.centerXAnchor],
-      [self->_label.centerYAnchor constraintEqualToAnchor:self->_container.centerYAnchor],
-      [self->_label.leadingAnchor constraintGreaterThanOrEqualToAnchor:self->_container.leadingAnchor constant:10],
-      [self->_label.trailingAnchor constraintLessThanOrEqualToAnchor:self->_container.trailingAnchor constant:-10],
-    ]];
 
     NSWindow *parentWindow = RCTKeyWindow();
     if (![[parentWindow childWindows] doesContain:self->_window]) {
