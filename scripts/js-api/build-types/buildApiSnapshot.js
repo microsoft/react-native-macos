@@ -30,18 +30,20 @@ const osTempDir = require('temp-dir');
 const {globSync} = require('tinyglobby');
 const {styleText} = require('util');
 
-const inputFilesPostTransforms: $ReadOnlyArray<PluginObj<unknown>> = [
+const inputFilesPostTransforms: ReadonlyArray<PluginObj<unknown>> = [
   require('./transforms/typescript/renameDefaultExportedIdentifiers'),
   require('./transforms/typescript/stripUnstableApis'),
 ];
 
 const postTransforms = (
   options: BuildApiSnapshotOptions,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
-): $ReadOnlyArray<PluginObj<unknown>> => [
+  packages: ReadonlyArray<{directory: string, name: string}>, // [macOS]
+): ReadonlyArray<PluginObj<unknown>> => [
+  // [macOS
   require('./transforms/typescript/canonicalizeLocalPackageImports')(
     packages.map(pkg => pkg.name),
   ),
+  // macOS]
   require('./transforms/typescript/simplifyTypes'),
   require('./transforms/typescript/sortProperties'),
   require('./transforms/typescript/sortUnions'),
@@ -52,7 +54,7 @@ const postTransforms = (
   ),
 ];
 
-type BuildApiSnapshotOptions = $ReadOnly<{
+type BuildApiSnapshotOptions = Readonly<{
   validate: boolean,
   debugVersionAnnotations: boolean,
 }>;
@@ -89,7 +91,7 @@ async function buildAPISnapshot(options: BuildApiSnapshotOptions) {
 
   console.log(styleText('yellow', '  >') + ' Applying additional transforms');
   const apiSnapshot = apiSnapshotTemplate(
-    await getProcessedSnapshotResult(tempDirectory, options, packages),
+    await getProcessedSnapshotResult(tempDirectory, options, packages), // [macOS]
   ) as string;
 
   console.log(styleText('yellow', '  >') + ' Removing temp dir');
@@ -193,7 +195,7 @@ async function findPackagesWithTypedef() {
 
 async function preparePackagesInTempDir(
   tempDirectory: string,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ) {
   await generateConfigFiles(tempDirectory);
 
@@ -229,7 +231,7 @@ async function preparePackagesInTempDir(
  */
 async function rewriteLocalImports(
   tempDirectory: string,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>,
 ) {
   const definitions = globSync('**/*.d.ts', {
     cwd: tempDirectory,
@@ -254,7 +256,7 @@ async function rewriteLocalImports(
 async function getProcessedSnapshotResult(
   tempDirectory: string,
   options: BuildApiSnapshotOptions,
-  packages: $ReadOnlyArray<{directory: string, name: string}>,
+  packages: ReadonlyArray<{directory: string, name: string}>, // [macOS]
 ): Promise<string> {
   const rollupPath = path.join(
     tempDirectory,
@@ -272,7 +274,7 @@ async function getProcessedSnapshotResult(
 
   const transformedRollup = await applyBabelTransformsSeq(
     cleanedRollup,
-    postTransforms(options, packages),
+    postTransforms(options, packages), // [macOS]
   );
 
   return (

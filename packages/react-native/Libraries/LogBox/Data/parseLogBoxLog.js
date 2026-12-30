@@ -10,6 +10,7 @@
 
 import type {ExceptionData} from '../../Core/NativeExceptionsManager';
 import type {LogBoxLogData} from './LogBoxLog';
+import type {Stack} from './LogBoxSymbolication';
 
 import parseErrorStack from '../../Core/Devtools/parseErrorStack';
 import UTFSequence from '../../UTFSequence';
@@ -19,10 +20,7 @@ import ansiRegex from 'ansi-regex';
 const ANSI_REGEX = ansiRegex().source;
 
 const RE_TRANSFORM_ERROR = /^TransformError /;
-const RE_COMPONENT_STACK_LINE = /\n {4}(in|at) /;
-const RE_COMPONENT_STACK_LINE_GLOBAL = /\n {4}(in|at) /g;
-const RE_COMPONENT_STACK_LINE_OLD = / {4}in/;
-const RE_COMPONENT_STACK_LINE_NEW = / {4}at/;
+const RE_COMPONENT_STACK_LINE = /\n {4}at/;
 
 // https://github.com/babel/babel/blob/33dbb85e9e9fe36915273080ecc42aee62ed0ade/packages/babel-code-frame/src/index.ts#L183-L184
 const RE_BABEL_CODE_FRAME_MARKER_PATTERN = new RegExp(
@@ -45,21 +43,12 @@ const RE_BABEL_CODE_FRAME_MARKER_PATTERN = new RegExp(
   'm',
 );
 
-export function hasComponentStack(args: $ReadOnlyArray<unknown>): boolean {
-  for (const arg of args) {
-    if (typeof arg === 'string' && isComponentStack(arg)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export type ExtendedExceptionData = ExceptionData & {
   isComponentError: boolean,
   ...
 };
 export type Category = string;
-export type CodeFrame = $ReadOnly<{
+export type CodeFrame = Readonly<{
   content: string,
   location: ?{
     row: number,
@@ -73,22 +62,19 @@ export type CodeFrame = $ReadOnly<{
   // it is not integrated into the LogBox UI.
   collapse?: boolean,
 }>;
-export type Message = $ReadOnly<{
+export type Message = Readonly<{
   content: string,
-  substitutions: $ReadOnlyArray<
-    $ReadOnly<{
+  substitutions: ReadonlyArray<
+    Readonly<{
       length: number,
       offset: number,
     }>,
   >,
 }>;
 
-export type ComponentStack = $ReadOnlyArray<CodeFrame>;
-export type ComponentStackType = 'legacy' | 'stack';
-
 const SUBSTITUTION = UTFSequence.BOM + '%s';
 
-export function parseInterpolation(args: $ReadOnlyArray<unknown>): $ReadOnly<{
+export function parseInterpolation(args: ReadonlyArray<unknown>): Readonly<{
   category: Category,
   message: Message,
 }> {
@@ -164,25 +150,23 @@ export function parseInterpolation(args: $ReadOnlyArray<unknown>): $ReadOnly<{
 }
 
 function isComponentStack(consoleArgument: string) {
-  const isOldComponentStackFormat =
-    RE_COMPONENT_STACK_LINE_OLD.test(consoleArgument);
-  const isNewComponentStackFormat =
-    RE_COMPONENT_STACK_LINE_NEW.test(consoleArgument);
+  // Component stacks are formatted as call stack frames:
+  // - Hermes format: "    at Component (/path/to/file.js:1:2)"
+  // - JSC format: "Component@/path/to/file.js:1:2"
+  // [macOS
   const stackFrameStart = consoleArgument.indexOf('@');
-  const isNewJSCComponentStackFormat =
-    stackFrameStart !== -1 &&
-    consoleArgument.indexOf('\n', stackFrameStart + 1) !== -1;
-
   return (
-    isOldComponentStackFormat ||
-    isNewComponentStackFormat ||
-    isNewJSCComponentStackFormat
+    RE_COMPONENT_STACK_LINE.test(consoleArgument) ||
+    (stackFrameStart !== -1 &&
+      consoleArgument.indexOf('\n', stackFrameStart + 1) !== -1)
   );
+  // macOS]
 }
 
+// [macOS Parse with linear scans, because backtracking regexes can hang on long messages.
 function parseErrorWithLocation(
   message: string,
-  prefixes: $ReadOnlyArray<string>,
+  prefixes: ReadonlyArray<string>,
   splitFromEnd: boolean,
 ): ?[string, string, string, string, string] {
   const prefix = prefixes.find(candidate => message.startsWith(candidate));
@@ -232,53 +216,6 @@ function parseErrorWithLocation(
     column,
     message.slice(codeFrameStart + 2),
   ];
-}
-
-function parseLegacyStackWithSource(
-  stackLine: string,
-): ?[string, string, string] {
-  const marker = ' (at ';
-  let markerStart = stackLine.lastIndexOf(marker);
-
-  while (markerStart !== -1) {
-    const sourceStart = markerStart + marker.length;
-    const sourceEnd = stackLine.indexOf(')', sourceStart);
-    if (sourceEnd !== -1) {
-      const sourceAndRow = stackLine.slice(sourceStart, sourceEnd);
-      const rowSeparator = sourceAndRow.lastIndexOf(':');
-      if (rowSeparator !== -1) {
-        const fileName = sourceAndRow.slice(0, rowSeparator);
-        const row = sourceAndRow.slice(rowSeparator + 1);
-        const hasSupportedExtension = ['.js', '.jsx', '.ts', '.tsx'].some(
-          extension => fileName.endsWith(extension),
-        );
-        if (
-          hasSupportedExtension &&
-          !fileName.includes(':') &&
-          /^\d+$/.test(row)
-        ) {
-          return [stackLine.slice(0, markerStart), fileName, row];
-        }
-      }
-    }
-    markerStart = stackLine.lastIndexOf(marker, markerStart - 1);
-  }
-
-  return null;
-}
-
-function parseLegacyStackWithoutSource(stackLine: string): ?string {
-  const marker = ' (created by ';
-  let markerStart = stackLine.lastIndexOf(marker);
-
-  while (markerStart !== -1) {
-    if (stackLine.indexOf(')', markerStart + marker.length) !== -1) {
-      return stackLine.slice(0, markerStart);
-    }
-    markerStart = stackLine.lastIndexOf(marker, markerStart - 1);
-  }
-
-  return null;
 }
 
 function isPlainCodeFrameLine(line: string): boolean {
@@ -350,62 +287,14 @@ function parseBabelCodeFrameError(message: string): ?[string, string, string] {
     message.slice(codeFrameStart),
   ];
 }
+// macOS]
 
 export function parseComponentStack(message: string): {
-  type: ComponentStackType,
-  stack: ComponentStack,
+  stack: Stack,
 } {
-  // In newer versions of React, the component stack is formatted as a call stack frame.
-  // First try to parse the component stack as a call stack frame, and if that doesn't
-  // work then we'll fallback to the old custom component stack format parsing.
   const stack = parseErrorStack(message);
-  if (stack && stack.length > 0) {
-    return {
-      type: 'stack',
-      stack: stack.map(frame => ({
-        content: frame.methodName,
-        collapse: frame.collapse || false,
-        fileName: frame.file == null ? 'unknown' : frame.file,
-        location: {
-          column: frame.column == null ? -1 : frame.column,
-          row: frame.lineNumber == null ? -1 : frame.lineNumber,
-        },
-      })),
-    };
-  }
-  const legacyStack = message
-    .split(RE_COMPONENT_STACK_LINE_GLOBAL)
-    .map(s => {
-      if (!s) {
-        return null;
-      }
-      const match = parseLegacyStackWithSource(s);
-      if (match) {
-        const [content, fileName, row] = match;
-        return {
-          content,
-          fileName,
-          location: {column: -1, row: parseInt(row, 10)},
-        };
-      }
-
-      // In some cases, the component stack doesn't have a source.
-      const contentWithoutSource = parseLegacyStackWithoutSource(s);
-      if (contentWithoutSource != null) {
-        return {
-          content: contentWithoutSource,
-          fileName: '',
-          location: null,
-        };
-      }
-
-      return null;
-    })
-    .filter(Boolean);
-
   return {
-    type: 'legacy',
-    stack: legacyStack,
+    stack: stack ?? [],
   };
 }
 
@@ -419,16 +308,15 @@ export function parseLogBoxException(
     message,
     ['InternalError Metro has encountered an error: '],
     true,
-  );
+  ); // [macOS]
   if (metroInternalError) {
-    const [content, fileName, row, column, codeFrame] = metroInternalError;
+    const [content, fileName, row, column, codeFrame] = metroInternalError; // [macOS]
 
     return {
       level: 'fatal',
       type: 'Metro Error',
       stack: [],
       isComponentError: false,
-      componentStackType: 'legacy',
       componentStack: [],
       codeFrame: {
         fileName,
@@ -456,16 +344,15 @@ export function parseLogBoxException(
       'ReferenceError: ',
     ],
     false,
-  );
+  ); // [macOS]
   if (babelTransformError) {
     // Transform errors are thrown from inside the Babel transformer.
-    const [fileName, content, row, column, codeFrame] = babelTransformError;
+    const [fileName, content, row, column, codeFrame] = babelTransformError; // [macOS]
 
     return {
       level: 'syntax',
       stack: [],
       isComponentError: false,
-      componentStackType: 'legacy',
       componentStack: [],
       codeFrame: {
         fileName,
@@ -487,16 +374,15 @@ export function parseLogBoxException(
   // Perform a cheap match first before trying to parse the full message, which
   // can get expensive for arbitrary input.
   if (RE_BABEL_CODE_FRAME_MARKER_PATTERN.test(message)) {
-    const babelCodeFrameError = parseBabelCodeFrameError(message);
+    const babelCodeFrameError = parseBabelCodeFrameError(message); // [macOS]
 
     if (babelCodeFrameError) {
       // Codeframe errors are thrown from any use of buildCodeFrameError.
-      const [fileName, content, codeFrame] = babelCodeFrameError;
+      const [fileName, content, codeFrame] = babelCodeFrameError; // [macOS]
       return {
         level: 'syntax',
         stack: [],
         isComponentError: false,
-        componentStackType: 'legacy',
         componentStack: [],
         codeFrame: {
           fileName,
@@ -518,7 +404,6 @@ export function parseLogBoxException(
       level: 'syntax',
       stack: error.stack,
       isComponentError: error.isComponentError,
-      componentStackType: 'legacy',
       componentStack: [],
       message: {
         content: message,
@@ -532,12 +417,11 @@ export function parseLogBoxException(
   const componentStack = error.componentStack;
   if (error.isFatal || error.isComponentError) {
     if (componentStack != null) {
-      const {type, stack} = parseComponentStack(componentStack);
+      const {stack} = parseComponentStack(componentStack);
       return {
         level: 'fatal',
         stack: error.stack,
         isComponentError: error.isComponentError,
-        componentStackType: type,
         componentStack: stack,
         extraData: error.extraData,
         ...parseInterpolation([message]),
@@ -547,7 +431,6 @@ export function parseLogBoxException(
         level: 'fatal',
         stack: error.stack,
         isComponentError: error.isComponentError,
-        componentStackType: 'legacy',
         componentStack: [],
         extraData: error.extraData,
         ...parseInterpolation([message]),
@@ -557,12 +440,11 @@ export function parseLogBoxException(
 
   if (componentStack != null) {
     // It is possible that console errors have a componentStack.
-    const {type, stack} = parseComponentStack(componentStack);
+    const {stack} = parseComponentStack(componentStack);
     return {
       level: 'error',
       stack: error.stack,
       isComponentError: error.isComponentError,
-      componentStackType: type,
       componentStack: stack,
       extraData: error.extraData,
       ...parseInterpolation([message]),
@@ -592,16 +474,14 @@ export function withoutANSIColorStyles(message: unknown): unknown {
   );
 }
 
-export function parseLogBoxLog(args: $ReadOnlyArray<unknown>): {
-  componentStack: ComponentStack,
-  componentStackType: ComponentStackType,
+export function parseLogBoxLog(args: ReadonlyArray<unknown>): {
+  componentStack: Stack,
   category: Category,
   message: Message,
 } {
   const message = withoutANSIColorStyles(args[0]);
   let argsWithoutComponentStack: Array<unknown> = [];
-  let componentStack: ComponentStack = [];
-  let componentStackType = 'legacy';
+  let componentStack: Stack = [];
 
   // Extract component stack from warnings like "Some warning%s".
   if (
@@ -613,9 +493,8 @@ export function parseLogBoxLog(args: $ReadOnlyArray<unknown>): {
     if (typeof lastArg === 'string' && isComponentStack(lastArg)) {
       argsWithoutComponentStack = args.slice(0, -1);
       argsWithoutComponentStack[0] = message.slice(0, -2);
-      const {type, stack} = parseComponentStack(lastArg);
+      const {stack} = parseComponentStack(lastArg);
       componentStack = stack;
-      componentStackType = type;
     }
   }
 
@@ -633,9 +512,8 @@ export function parseLogBoxLog(args: $ReadOnlyArray<unknown>): {
           argsWithoutComponentStack.push(arg.slice(0, messageEndIndex));
         }
 
-        const {type, stack} = parseComponentStack(arg);
+        const {stack} = parseComponentStack(arg);
         componentStack = stack;
-        componentStackType = type;
       } else {
         argsWithoutComponentStack.push(arg);
       }
@@ -645,8 +523,5 @@ export function parseLogBoxLog(args: $ReadOnlyArray<unknown>): {
   return {
     ...parseInterpolation(argsWithoutComponentStack),
     componentStack,
-    /* $FlowFixMe[incompatible-type] Natural Inference rollout. See
-     * https://fburl.com/workplace/6291gfvu */
-    componentStackType,
   };
 }

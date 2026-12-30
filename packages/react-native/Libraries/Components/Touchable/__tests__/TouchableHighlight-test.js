@@ -15,7 +15,7 @@ import View from '../../View/View';
 import TouchableHighlight from '../TouchableHighlight';
 import * as React from 'react';
 
-const render = require('../../../../jest/renderer');
+const render = require('@react-native/jest-preset/jest/renderer');
 
 describe('TouchableHighlight', () => {
   it('renders correctly', async () => {
@@ -31,6 +31,19 @@ describe('TouchableHighlight', () => {
   it('has displayName', () => {
     expect(TouchableHighlight.displayName).toEqual('TouchableHighlight');
   });
+
+  // [macOS
+  it('passes onAuxClick to its view', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await render.create(
+      <TouchableHighlight onAuxClick={onAuxClick}>
+        <Text>Touchable</Text>
+      </TouchableHighlight>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });
 
 describe('TouchableHighlight with disabled state', () => {

@@ -192,12 +192,9 @@ fix_*.patch
 
 # ADO
 .ado/Brewfile.lock.json
-.ado/verdaccio/htpasswd
-.ado/verdaccio/storage/.verdaccio-db.json
-
-# Nx
-.nx/cache
-.nx/workspace-data
-.cursor/rules/nx-rules.mdc
-.github/instructions/nx.instructions.md
 # macOS]
+
+# Doxygen XML output used for C++ API tracking
+/packages/react-native/**/api/xml
+/packages/react-native/**/.doxygen.config.generated
+/scripts/cxx-api/codegen

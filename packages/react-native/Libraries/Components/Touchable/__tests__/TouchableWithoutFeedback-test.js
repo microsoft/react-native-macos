@@ -10,10 +10,10 @@
 
 'use strict';
 
-import {create} from '../../../../jest/renderer';
 import Text from '../../../Text/Text';
 import View from '../../View/View';
 import TouchableWithoutFeedback from '../TouchableWithoutFeedback';
+import {create} from '@react-native/jest-preset/jest/renderer';
 import * as React from 'react';
 
 describe('TouchableWithoutFeedback', () => {
@@ -26,6 +26,19 @@ describe('TouchableWithoutFeedback', () => {
 
     expect(instance.toJSON()).toMatchSnapshot();
   });
+
+  // [macOS
+  it('passes onAuxClick to its child', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await create(
+      <TouchableWithoutFeedback onAuxClick={onAuxClick}>
+        <View />
+      </TouchableWithoutFeedback>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });
 
 describe('TouchableWithoutFeedback with disabled state', () => {

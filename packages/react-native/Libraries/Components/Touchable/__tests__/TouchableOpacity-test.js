@@ -10,9 +10,9 @@
 
 'use strict';
 
-const {create} = require('../../../../jest/renderer');
 const Text = require('../../../Text/Text').default;
 const TouchableOpacity = require('../TouchableOpacity').default;
+const {create} = require('@react-native/jest-preset/jest/renderer');
 const React = require('react');
 
 describe('TouchableOpacity', () => {
@@ -49,4 +49,17 @@ describe('TouchableOpacity', () => {
   it('has displayName', () => {
     expect(TouchableOpacity.displayName).toEqual('TouchableOpacity');
   });
+
+  // [macOS
+  it('passes onAuxClick to its view', async () => {
+    const onAuxClick = jest.fn();
+    const instance = await create(
+      <TouchableOpacity onAuxClick={onAuxClick}>
+        <Text>Touchable</Text>
+      </TouchableOpacity>,
+    );
+
+    expect(instance.toJSON()?.props.onAuxClick).toBe(onAuxClick);
+  });
+  // macOS]
 });

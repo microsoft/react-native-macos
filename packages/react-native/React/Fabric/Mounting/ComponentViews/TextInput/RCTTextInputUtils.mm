@@ -33,8 +33,12 @@ void RCTCopyBackedTextInput(
   toTextInput.accessibilityHelp = fromTextInput.accessibilityHelp;
   toTextInput.accessibilityIdentifier = fromTextInput.accessibilityIdentifier;
   toTextInput.accessibilityLabel = fromTextInput.accessibilityLabel;
-  toTextInput.accessibilityRole = fromTextInput.accessibilityRole;
+  // An unset role reads back as NSAccessibilityUnknownRole; copying it would hide the new view's default role.
+  if (![fromTextInput.accessibilityRole isEqualToString:NSAccessibilityUnknownRole]) {
+    toTextInput.accessibilityRole = fromTextInput.accessibilityRole;
+  }
   toTextInput.autoresizingMask = fromTextInput.autoresizingMask;
+  toTextInput.enabled = fromTextInput.enabled;
 #endif // macOS]
 #if TARGET_OS_IOS // [macOS] [visionOS]
   toTextInput.inputAccessoryView = fromTextInput.inputAccessoryView;
@@ -68,14 +72,14 @@ void RCTCopyBackedTextInput(
   toTextInput.passwordRules = fromTextInput.passwordRules;
 
   [toTextInput setSelectedTextRange:fromTextInput.selectedTextRange notifyDelegate:NO];
-#else // [macOS]
+#else // [macOS
   toTextInput.enableFocusRing = fromTextInput.enableFocusRing;
   toTextInput.pointScaleFactor = fromTextInput.pointScaleFactor;
   toTextInput.automaticSpellingCorrectionEnabled = fromTextInput.automaticSpellingCorrectionEnabled;
   toTextInput.grammarCheckingEnabled = fromTextInput.grammarCheckingEnabled;
   toTextInput.continuousSpellCheckingEnabled = fromTextInput.continuousSpellCheckingEnabled;
   [toTextInput setSelectedTextRange:[fromTextInput selectedTextRange] notifyDelegate:NO];
-#endif // [macOS]
+#endif // macOS]
 }
 
 #if !TARGET_OS_OSX // [macOS]
@@ -244,7 +248,7 @@ UITextContentType RCTUITextContentTypeFromString(const std::string &contentType)
       @"oneTimeCode" : UITextContentTypeOneTimeCode,
     }];
 
-    if (@available(iOS 15.0, *)) {
+    if (@available(iOS 15.0, tvOS 15.0, *)) {
       [mutableContentTypeMap addEntriesFromDictionary:@{
         @"dateTime" : UITextContentTypeDateTime,
         @"flightNumber" : UITextContentTypeFlightNumber,
@@ -253,7 +257,7 @@ UITextContentType RCTUITextContentTypeFromString(const std::string &contentType)
     }
 
 #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 170000 /* __IPHONE_17_0 */
-    if (@available(iOS 17.0, *)) {
+    if (@available(iOS 17.0, tvOS 17.0, *)) {
       [mutableContentTypeMap addEntriesFromDictionary:@{
         @"creditCardExpiration" : UITextContentTypeCreditCardExpiration,
         @"creditCardExpirationMonth" : UITextContentTypeCreditCardExpirationMonth,
@@ -299,6 +303,7 @@ UITextSmartInsertDeleteType RCTUITextSmartInsertDeleteTypeFromOptionalBool(std::
       : UITextSmartInsertDeleteTypeDefault;
 }
 
+#if !TARGET_OS_TV
 UIDataDetectorTypes RCTUITextViewDataDetectorTypesFromStringVector(const std::vector<std::string> &dataDetectorTypes)
 {
   static dispatch_once_t onceToken;
@@ -326,5 +331,5 @@ UIDataDetectorTypes RCTUITextViewDataDetectorTypesFromStringVector(const std::ve
   }
   return ret;
 }
-
+#endif
 #endif // [macOS]

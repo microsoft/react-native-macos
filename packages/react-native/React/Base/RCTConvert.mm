@@ -447,6 +447,7 @@ RCT_ENUM_CONVERTER(
   return type;
 }
 
+#if !TARGET_OS_TV
 RCT_MULTI_ENUM_CONVERTER(
     UIDataDetectorTypes,
     (@{
@@ -462,6 +463,7 @@ RCT_MULTI_ENUM_CONVERTER(
     }),
     UIDataDetectorTypePhoneNumber,
     unsignedLongLongValue)
+#endif
 
 RCT_ENUM_CONVERTER(
     UIKeyboardAppearance,
@@ -519,8 +521,12 @@ RCT_ENUM_CONVERTER(
     UIModalPresentationStyle,
     (@{
       @"fullScreen" : @(UIModalPresentationFullScreen),
+#if !TARGET_OS_TV
       @"pageSheet" : @(UIModalPresentationPageSheet),
+#endif
+#if !TARGET_OS_TV || __TV_OS_VERSION_MIN_REQUIRED >= 260000
       @"formSheet" : @(UIModalPresentationFormSheet),
+#endif
       @"overFullScreen" : @(UIModalPresentationOverFullScreen),
     }),
     UIModalPresentationFullScreen,
@@ -1666,6 +1672,7 @@ RCT_ENUM_CONVERTER(
       @"tab": NSAccessibilityButtonRole, // no exact match on macOS
       @"tablist": NSAccessibilityTabGroupRole,
       @"text": NSAccessibilityStaticTextRole, // also a legacy iOS accessibilityTraits
+      @"textbox": NSAccessibilityTextFieldRole,
       @"timer": NSAccessibilityStaticTextRole, // no exact match on macOS
       @"toolbar": NSAccessibilityToolbarRole,
       // Roles/traits that are macOS specific and are used by some of the core components (Lists):
@@ -1691,7 +1698,7 @@ RCT_ENUM_CONVERTER(
     return useAriaMappings ? [RCTConvert accessibilityRoleFromAriaRole:json] : [RCTConvert accessibilityRoleFromTrait:json];
   } else if ([json isKindOfClass:[NSArray class]]) {
     for (NSString *trait in json) {
-      NSString *accessibilityRole = useAriaMappings ? [RCTConvert accessibilityRoleFromAriaRole:json] : [RCTConvert accessibilityRoleFromTrait:trait];
+      NSString *accessibilityRole = useAriaMappings ? [RCTConvert accessibilityRoleFromAriaRole:trait] : [RCTConvert accessibilityRoleFromTrait:trait];
       if (![accessibilityRole isEqualToString:NSAccessibilityUnknownRole]) {
         return accessibilityRole;
       }
