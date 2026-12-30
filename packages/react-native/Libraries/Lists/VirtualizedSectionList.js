@@ -10,7 +10,7 @@
 
 'use strict';
 
-import VirtualizedLists from '@react-native-macos/virtualized-lists'; // [macOS]
+import VirtualizedLists from '@react-native/virtualized-lists';
 import * as React from 'react';
 
 type VirtualizedSectionListType =
@@ -25,5 +25,5 @@ export type {
   SectionBase,
   ScrollToLocationParamsType,
   VirtualizedSectionListProps,
-} from '@react-native-macos/virtualized-lists'; // [macOS]
+} from '@react-native/virtualized-lists';
 export default VirtualizedSectionList;

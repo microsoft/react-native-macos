@@ -26,18 +26,23 @@
 
 @end
 
+// Defined in RCTUITextField.mm.
+extern CGFloat RCTTextFieldCellHorizontalPadding(void);
+
 @implementation RCTUISecureTextFieldCell
 
 - (NSRect)titleRectForBounds:(NSRect)rect
 {
   NSRect titleRect = UIEdgeInsetsInsetRect([super titleRectForBounds:rect], self.textContainerInset);
-  // Center the intrinsic text height within the padded control bounds.
+  // Center the intrinsic text height within the padded control bounds. Padding that leaves less
+  // than a line would clip it, so the line then moves only as far as it must to stay in the field.
   CGFloat contentHeight = self.cellSize.height;
-  if (contentHeight < titleRect.size.height) {
-    titleRect.origin.y += (titleRect.size.height - contentHeight) / 2;
+  if (contentHeight <= rect.size.height) {
+    CGFloat centeredY = NSMinY(titleRect) + (NSHeight(titleRect) - contentHeight) / 2;
+    titleRect.origin.y = MIN(MAX(centeredY, NSMinY(rect)), NSMaxY(rect) - contentHeight);
     titleRect.size.height = contentHeight;
   }
-  return titleRect;
+  return NSInsetRect(titleRect, -RCTTextFieldCellHorizontalPadding(), 0);
 }
 
 - (void)editWithFrame:(NSRect)rect inView:(NSView *)controlView editor:(NSText *)textObj delegate:(id)delegate event:(NSEvent *)event
@@ -83,6 +88,18 @@
 + (Class)cellClass
 {
   return RCTUISecureTextFieldCell.class;
+}
+
+// NSSecureTextView throws on focus unless its delegate answers as an NSSecureTextField.
+- (BOOL)isKindOfClass:(Class)aClass
+{
+  return aClass == [NSSecureTextField class] || [super isKindOfClass:aClass];
+}
+
+// Required by NSSecureTextView when drawing a delegate that answers as NSSecureTextField.
+- (BOOL)_shouldShowIndicators
+{
+  return NO;
 }
 
 @end

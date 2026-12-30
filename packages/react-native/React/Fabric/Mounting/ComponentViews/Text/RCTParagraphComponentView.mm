@@ -10,8 +10,8 @@
 
 #if !TARGET_OS_OSX // [macOS]
 #import <MobileCoreServices/UTCoreTypes.h>
-#import <react/featureflags/ReactNativeFeatureFlags.h>
 #endif // [macOS]
+#import <react/featureflags/ReactNativeFeatureFlags.h>
 #if TARGET_OS_OSX // [macOS
 #import <QuartzCore/CAShapeLayer.h>
 #endif // macOS]
@@ -253,8 +253,6 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _textView.drawingFrame = CGRectOffset(drawingFrame, -textViewFrame.origin.x, -textViewFrame.origin.y);
   if (_selectableTextView) {
     _selectableTextView.frame = self.bounds;
-  } else {
-    _textView.frame = self.bounds;
   }
 }
 
@@ -314,8 +312,8 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
   _selectableTextView = nil;
 
   self.contentView = _textView;
-  _textView.frame = self.bounds;
   [_textView setNeedsDisplay];
+  [self setNeedsLayout];
 }
 
 - (void)updateSelectableTextStorage
@@ -711,6 +709,20 @@ Class<RCTComponentViewProtocol> RCTParagraphCls(void)
 {
   return nil;
 }
+
+#if TARGET_OS_OSX // [macOS
+// AppKit ignores layer transforms, so it treats text that a transform moves into view (for example in
+// a sticky header) as scrolled away and discards its drawn content. Report such text as visible.
+- (NSRect)visibleRect
+{
+  for (NSView *view = self; view != nil; view = view.superview) {
+    if (!CATransform3DIsIdentity(view.layer.transform)) {
+      return self.bounds;
+    }
+  }
+  return [super visibleRect];
+}
+#endif // macOS]
 
 - (void)drawRect:(CGRect)rect
 {

@@ -105,6 +105,10 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   NSMutableString *str = nil;
   for (RCTUIView *subview in view.subviews) { // [macOS]
 #if !TARGET_OS_OSX // [macOS]
+    // Skip subviews that have accessibilityElementsHidden set to YES
+    if (subview.accessibilityElementsHidden) {
+      continue;
+    }
     NSString *label = subview.accessibilityLabel;
 #else // [macOS
     NSString *label;
@@ -144,6 +148,7 @@ static NSString *RCTRecursiveAccessibilityLabel(RCTUIView *view) // [macOS]
   NSTrackingArea *_trackingArea;
   BOOL _hasMouseOver;
   BOOL _mouseDownCanMoveWindow;
+  NSColor *_innerShadowColor;
 #endif // macOS]
   NSMutableDictionary<NSString *, NSDictionary *> *accessibilityActionsNameMap;
   NSMutableDictionary<NSString *, NSDictionary *> *accessibilityActionsLabelMap;
@@ -732,11 +737,8 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
 #if TARGET_OS_OSX // [macOS
 - (void)setShadowColor:(CGColorRef)shadowColor
 {
-    if (_shadowColor != shadowColor)
-    {
-        _shadowColor = shadowColor;
-        [self didUpdateShadow];
-    }
+  _innerShadowColor = shadowColor != NULL ? [NSColor colorWithCGColor:shadowColor] : nil;
+  [self didUpdateShadow];
 }
 
 - (void)setShadowOffset:(CGSize)shadowOffset
@@ -769,11 +771,7 @@ RCT_NOT_IMPLEMENTED(-(instancetype)initWithCoder : unused)
 -(void)didUpdateShadow
 {
     NSShadow *shadow = [NSShadow new];
-    NSColor *baseShadowColor = nil;
-    if (_shadowColor != NULL) {
-      baseShadowColor = [NSColor colorWithCGColor:_shadowColor];
-    }
-    shadow.shadowColor = [baseShadowColor colorWithAlphaComponent:[self shadowOpacity]];
+    shadow.shadowColor = [_innerShadowColor colorWithAlphaComponent:[self shadowOpacity]];
     shadow.shadowOffset = [self shadowOffset];
     shadow.shadowBlurRadius = [self shadowRadius];
     [self setShadow:shadow];
@@ -1769,7 +1767,7 @@ setBorderColor() setBorderColor(Top) setBorderColor(Right) setBorderColor(Bottom
   static const char kRCTViewKeyboardEventEmittedKey = 0;
   NSNumber *emitted = objc_getAssociatedObject(event, &kRCTViewKeyboardEventEmittedKey);
   BOOL alreadyEmitted = [emitted boolValue];
-  if (!alreadyEmitted) {
+  if (keyboardEvent && !alreadyEmitted) {
     [_eventDispatcher sendEvent:keyboardEvent];
     objc_setAssociatedObject(event, &kRCTViewKeyboardEventEmittedKey, @(YES), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   }
