@@ -14,7 +14,7 @@
 
 const mockAlertWithArgs = jest.fn();
 jest.mock('../RCTAlertManager', () => ({
-  alertWithArgs: (...args: Array<mixed>) => mockAlertWithArgs(...args),
+  alertWithArgs: (...args: Array<unknown>) => mockAlertWithArgs(...args),
 }));
 
 const Platform = require('../../Utilities/Platform').default;
