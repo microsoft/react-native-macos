@@ -1,11 +1,12 @@
 {
-  "name": "@react-native-macos/virtualized-lists",
-  "version": "1000.0.0",
-  "description": "Virtualized lists for React Native macOS.",
+  "name": "@react-native/virtualized-lists",
+  "version": "0.87.0-main",
+  "private": true,
+  "description": "Virtualized lists for React Native.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/microsoft/react-native-macos.git",
+    "url": "git+https://github.com/react/react-native.git",
     "directory": "packages/virtualized-lists"
   },
   "homepage": "https://github.com/react/react-native/tree/HEAD/packages/virtualized-lists#readme",
@@ -59,6 +60,5 @@
     "@types/react": {
       "optional": true
     }
-  },
-  "private": true
+  }
 }

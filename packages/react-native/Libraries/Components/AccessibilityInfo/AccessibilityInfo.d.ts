@@ -70,6 +70,15 @@ export interface AccessibilityInfoStatic {
    */
   isGrayscaleEnabled: () => Promise<boolean>;
 
+  // [macOS
+  /**
+   * Query whether high contrast is currently enabled.
+   *
+   * @platform macos
+   */
+  isHighContrastEnabled: () => Promise<boolean>;
+  // macOS]
+
   /**
    * Query whether invert colors is currently enabled.
    *
